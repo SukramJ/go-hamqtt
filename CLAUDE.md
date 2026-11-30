@@ -12,8 +12,9 @@ go test -run TestName ./...
 
 No third-party dependencies. The only requires are `go-ha-catalog` (Home
 Assistant's vocabulary) and `go-mqtt`, and the latter is imported by
-`publisher/gomqtt` alone — the runtime itself takes a transport interface of
-its own so it stays testable without a broker.
+`publisher/gomqtt` alone in library code (a few `publisher` tests use it as
+an oracle) — the runtime itself takes a transport interface of its own so it
+stays testable without a broker.
 
 ## What this repository is
 
@@ -36,15 +37,19 @@ payload/    struct-tag partitioning; no domain knowledge at all
 topic/      the ONLY place that turns a Slot into a string
 discovery/  the device bundle, the render pipeline, the validator,
             Inspect (scoped findings) and Contain (what HA would accept)
-publisher/  the publish loop: hash-dedup, retract-then-publish, the orphan
+publisher/  the publish loop: byte dedup, retract-then-publish, the orphan
             sweep over both topic forms, birth/LWT availability
 cmd/        the tools: hacheck validates payloads one at a time,
             hadoctor reads a whole capture and sees between them
 internal/   dump/ reads an NDJSON capture; shared by the tools only
 ```
 
-Dependencies point strictly downward:
-`discovery → {topic, model} → go-ha-catalog` and `publisher → discovery`.
+Dependencies point strictly downward: `topic → model → go-ha-catalog`,
+`discovery → {topic, model, go-ha-catalog}`, `publisher → {discovery,
+topic, model}`, `publisher/gomqtt → {publisher, go-mqtt}`; `payload`
+imports nothing of the family, and the tools reach `discovery` through
+`internal/dump`. `TestPackageImportsStayInsideTheCut`
+(`model/import_cut_test.go`) holds the cut.
 
 **Nothing in `model` imports `topic`.** That is not a style preference — it is
 what mechanically prevents the model from formatting a topic, which is what
@@ -103,6 +108,11 @@ change that makes `model` depend on `topic` breaks the whole premise.
 - **Suppression hides the entity, not the datapoint.** The suppressed slots
   must keep publishing, because the suppressing entity's discovery references
   those topics.
+- **Home Assistant core is read at one version: 2026.11.3**, the snapshot
+  go-ha-catalog v0.5.0 carries (`hacatalog.SnapshotVersion`; review
+  decision 59). Every core citation names that version, in its sentence or
+  in its file's pin note, and `TestCoreCitationsArePinned` turns red when
+  the catalog's snapshot moves: a catalog bump re-reads every citation.
 - **`UniqueID`'s namespace must be a constant of the bridge.** One reference
   bridge derived it from the configurable MQTT root, so changing the root
   orphaned every entity at once — and the cleanup sweep could no longer
