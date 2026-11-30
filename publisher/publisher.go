@@ -905,7 +905,7 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		seen[topic] = true
 		mu.Unlock()
 	}
-	if err := r.snapshot(ctx, topicPrefix(r.cfg.Prefix)+"#", r.cfg.SweepWindow, collect); err != nil {
+	if err := r.snapshot(ctx, configFilters(r.cfg.Prefix), r.cfg.SweepWindow, collect); err != nil {
 		if ctx.Err() != nil {
 			return nil, err
 		}

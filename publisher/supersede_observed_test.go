@@ -61,8 +61,8 @@ func TestSupersedeObservedIsSilentOnAMigratedTree(t *testing.T) {
 		if got := f.retractions(); len(got) != 0 {
 			t.Fatalf("retracted %v on a tree that holds no per-entity config", got)
 		}
-		if n := f.count("subscribe"); n != 1 {
-			t.Fatalf("snapshots on this connection = %d, want 1", n)
+		if n := f.count("subscribe"); n != len(configFilters("")) {
+			t.Fatalf("snapshot subscribes on this connection = %d, want one window's", n)
 		}
 		f.reconnect()
 	}
@@ -85,8 +85,8 @@ func TestSupersedeObservedSnapshotsOncePerConnection(t *testing.T) {
 	if _, err := r.PublishBundle(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if n := f.count("subscribe"); n != 1 {
-		t.Fatalf("snapshots = %d, want 1 for the connection", n)
+	if n := f.count("subscribe"); n != len(configFilters("")) {
+		t.Fatalf("snapshot subscribes = %d, want one window's for the connection", n)
 	}
 }
 
