@@ -614,6 +614,11 @@ type CommandRouter struct {
 	unroutable noise
 	// rejected limits the warning for a `set` payload that does not parse.
 	rejected noise
+	// afterStop, superseded and retainedDrop limit the debug lines for a
+	// delivery dropped after Stop, to an overlapping route, and for being
+	// retained: a peer repeats each at line rate, and one `loglevel`
+	// message makes debug visible.
+	afterStop, superseded, retainedDrop noise
 }
 
 // NewCommandRouter builds a router over tr. A nil transport panics here
@@ -1291,11 +1296,15 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 	out := r.deliverLocked(filter, topic, payload, retained)
 	switch out.kind {
 	case deliverAfterStop:
-		r.log.Debug("publisher.command.after_stop", peerAttr("topic", topic))
+		if n, ok := r.afterStop.tick(); ok {
+			r.log.Debug("publisher.command.after_stop", peerAttr("topic", topic), slog.Uint64("count", n))
+		}
 	case deliverSuperseded:
-		r.log.Debug("publisher.command.superseded",
-			peerAttr("topic", topic), slog.String("filter", filter),
-			slog.String("winner", out.winner))
+		if n, ok := r.superseded.tick(); ok {
+			r.log.Debug("publisher.command.superseded",
+				peerAttr("topic", topic), slog.String("filter", filter),
+				slog.String("winner", out.winner), slog.Uint64("count", n))
+		}
 	case deliverUnroutable:
 		// Nothing claims it. A shared broker carries traffic that is not
 		// this consumer's, and a route removed while its subscription
@@ -1309,7 +1318,9 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 				peerAttr("topic", topic), slog.String("filter", filter), slog.Uint64("count", n))
 		}
 	case deliverRetainedDrop:
-		r.log.Debug("publisher.command.retained_drop", peerAttr("topic", topic))
+		if n, ok := r.retainedDrop.tick(); ok {
+			r.log.Debug("publisher.command.retained_drop", peerAttr("topic", topic), slog.Uint64("count", n))
+		}
 	case deliverQueued:
 		r.logPush(topic, out.push)
 	}
