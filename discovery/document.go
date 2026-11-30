@@ -43,6 +43,11 @@ type DocumentComponent struct {
 	// child's `child_device` block for a child's component) and `origin`.
 	// `platform` is kept.
 	Body map[string]any
+	// Inherited lists the shared options Body took from the document,
+	// sorted. A platform whose schema does not know one strips it
+	// silently (every platform's DISCOVERY_SCHEMA is REMOVE_EXTRA), so a
+	// checker does not blame the component for it.
+	Inherited []string
 }
 
 // DocumentComponents returns the components of a device document — its own,
@@ -81,14 +86,17 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 			for k, v := range raw {
 				body[k] = v
 			}
+			var inherited []string
 			if !isRemoval(body) {
 				for _, opt := range sharedOptions {
 					if v, set := doc[opt]; set {
 						if _, own := body[opt]; !own {
 							body[opt] = copyJSON(v)
+							inherited = append(inherited, opt)
 						}
 					}
 				}
+				sort.Strings(inherited)
 				if device != nil {
 					d := copyJSON(device).(map[string]any)
 					if childBlock != nil {
@@ -103,7 +111,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 			if _, ok := body[topicBase]; ok {
 				replaceTopicBase(body)
 			}
-			out = append(out, DocumentComponent{ID: id, Child: child, Body: body})
+			out = append(out, DocumentComponent{ID: id, Child: child, Body: body, Inherited: inherited})
 		}
 	}
 	own, _ := doc["components"].(map[string]any)

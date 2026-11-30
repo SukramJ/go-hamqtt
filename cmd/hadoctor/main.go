@@ -51,8 +51,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"sukramj.dev/go-hamqtt/discovery"
@@ -295,18 +295,31 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		}
 		// Abbreviated keys and the `~` topic base are expanded before Home
 		// Assistant reads a topic; everything below reads keys literally.
+		raw := body
 		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
 		cfg := &config{form: topic.Form}
 		if topic.Form == dump.FormBundle {
 			cfg.frame = availabilityTopics(body)
-			for _, bc := range bundleComponents(topic.Node, body) {
-				comp, ok := bc.value.(map[string]any)
-				if !ok || len(comp) <= 1 {
-					// Not an object, or a platform-only tombstone.
+			// Each component as core builds it: the document's shared
+			// options (state and command topics among them) merged where
+			// the component sets none, then its topic base applied
+			// (HQ-P2-tool-52).
+			for _, dc := range discovery.DocumentComponents(raw) {
+				if len(dc.Body) <= 1 {
+					// A platform-only tombstone.
 					continue
 				}
-				platform, _ := comp["platform"].(string)
-				cfg.decls = append(cfg.decls, declare(bc.label, platform, comp))
+				label := topic.Node + "/" + dc.ID
+				if dc.Child != "" {
+					label = topic.Node + "/" + dc.Child + "/" + dc.ID
+				}
+				platform, _ := dc.Body["platform"].(string)
+				d := declare(label, platform, dc.Body)
+				if slices.Contains(dc.Inherited, "availability") || slices.Contains(dc.Inherited, "availability_topic") {
+					// The frame's list, built once per document (settle).
+					d.avail = nil
+				}
+				cfg.decls = append(cfg.decls, d)
 			}
 		} else {
 			cfg.decls = append(cfg.decls, declare(topic.Label(), topic.Platform, body))
@@ -368,56 +381,6 @@ func (c *capture) settle() {
 		}
 	}
 	c.configs, c.seen = nil, nil
-}
-
-// bundleComponent is one entry of a device document's component lists.
-type bundleComponent struct {
-	label string
-	value any
-}
-
-// bundleComponents lists a document's components: its own `components`,
-// labelled `<node>/<key>`, then those of each `child_devices` entry,
-// labelled `<node>/<child>/<key>` — Home Assistant creates both as entities
-// of the document. A child is named by its first identifier, or by its
-// index when it has none.
-func bundleComponents(node string, body map[string]any) []bundleComponent {
-	var out []bundleComponent
-	add := func(prefix string, comps map[string]any) {
-		keys := make([]string, 0, len(comps))
-		for k := range comps {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			out = append(out, bundleComponent{label: prefix + "/" + k, value: comps[k]})
-		}
-	}
-	comps, _ := body["components"].(map[string]any)
-	add(node, comps)
-	children, _ := body["child_devices"].([]any)
-	for i, c := range children {
-		child, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		comps, _ := child["components"].(map[string]any)
-		add(node+"/"+childName(child, i), comps)
-	}
-	return out
-}
-
-// childName is a child device's first identifier, or its index.
-func childName(child map[string]any, i int) string {
-	if ids, ok := child["identifiers"].([]any); ok && len(ids) > 0 {
-		if s, ok := ids[0].(string); ok && s != "" {
-			return s
-		}
-	}
-	if s, ok := child["identifiers"].(string); ok && s != "" {
-		return s
-	}
-	return strconv.Itoa(i)
 }
 
 // maxLabels bounds the entity labels a diagnosis about a shared topic
