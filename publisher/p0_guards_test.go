@@ -365,3 +365,43 @@ func TestRestartLatchAndOnce(t *testing.T) {
 		t.Errorf("Shutdown ran %d times, want once", calls.Load())
 	}
 }
+
+// TestSweepIgnoresLivePublishes: a config published live inside the
+// window is somebody's current state, not a retained orphan; the pass
+// neither counts, inspects nor retracts it.
+func TestSweepIgnoresLivePublishes(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	f.seed("homeassistant/sensor/ccu_old/x/config", []byte(`{"old":1}`))
+	r := New(f, Config{})
+	var inspected atomic.Int64
+	type out struct {
+		res SweepResult
+		err error
+	}
+	done := make(chan out, 1)
+	go func() {
+		res, err := r.Sweep(context.Background(), SweepRequest{
+			Owns:    ownsNode("ccu_"),
+			Window:  300 * time.Millisecond,
+			Inspect: func(ConfigTopic, []byte) { inspected.Add(1) },
+		})
+		done <- out{res, err}
+	}()
+	for deadline := time.Now().Add(5 * time.Second); inspected.Load() == 0 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	}
+	for i := range 50 {
+		topic := "homeassistant/sensor/ccu_live" + string(rune('a'+i%26)) + "/x/config"
+		if err := f.Publish(context.Background(), topic, []byte(`{"live":1}`), 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := <-done
+	if o.err != nil {
+		t.Fatal(o.err)
+	}
+	if o.res.Inspected != 1 || inspected.Load() != 1 || len(o.res.Retracted) != 1 {
+		t.Errorf("inspected %d (callback %d), retracted %v; want only the one retained orphan",
+			o.res.Inspected, inspected.Load(), o.res.Retracted)
+	}
+}

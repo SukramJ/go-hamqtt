@@ -148,6 +148,15 @@ type SweepRequest struct {
 	// needs — the config retraction is what removes the entity, and
 	// clearing availability first only greys it out in between, which an
 	// operator reads as a fault.
+	//
+	// The body is peer data: whoever may publish retained under the
+	// discovery prefix wrote it, and its size is bounded only by the
+	// transport. A topic read from it may name anything, including another
+	// system's retained topics, and the retract paths clear any topic they
+	// are handed with this bridge's credentials — so retract a topic taken
+	// from a body only after checking it lies under the consumer's own
+	// layout root. body is valid only for the duration of the call; copy
+	// what is kept. Only retained deliveries reach Inspect.
 	Inspect func(t ConfigTopic, body []byte)
 }
 
@@ -263,7 +272,14 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		owned     []string
 		inspected int
 	)
-	collect := func(topic string, payload []byte, _ bool) {
+	collect := func(topic string, payload []byte, retained bool) {
+		// Only the subscribe-time replay is what this pass is about. A live
+		// publish inside the window is somebody's current config, not an
+		// orphan, and counting it would let any publisher under the prefix
+		// fill the window's lists at line rate.
+		if !retained {
+			return
+		}
 		// An empty retained payload is a topic the broker is already
 		// clearing. Retracting it again would be a message for nothing.
 		if len(payload) == 0 {
@@ -424,9 +440,14 @@ func (r *Runtime) snapshot(
 	// a window it cannot finish and return having cleared nothing. A short
 	// window only means fewer retained messages are seen, and the sweep
 	// clears strictly what it saw.
+	//
+	// The reserve — a quarter of the budget, at most snapshotReserve — is
+	// what the teardown and the retractions get. A broker whose UNSUBACK
+	// takes longer than it turns a full window into the context's error;
+	// the window's result is still returned with it.
 	if deadline, ok := ctx.Deadline(); ok {
 		remaining := time.Until(deadline)
-		usable := remaining - min(time.Second, remaining/4)
+		usable := remaining - min(snapshotReserve, remaining/4)
 		if usable <= 0 {
 			return errors.New("publisher: no budget left for a snapshot window")
 		}
@@ -463,6 +484,10 @@ func (r *Runtime) snapshot(
 	}
 	return ctx.Err()
 }
+
+// snapshotReserve caps the part of a caller's budget [Runtime.snapshot]
+// keeps back from the window for the teardown and the retractions.
+const snapshotReserve = 2 * time.Second
 
 // acquireSweepSlot takes the snapshot lock, giving up if ctx ends first.
 // Reported rather than waited out unconditionally, so a shutdown during a
