@@ -216,6 +216,72 @@ func TestCLIExitCodes(t *testing.T) {
 	}
 }
 
+// TestANonObjectConfigIsReportedAndTheRunGoesOn: a config payload that is
+// not a JSON object is written by whoever published it under the discovery
+// prefix. It is a finding for its topic that fails the run; ending the run
+// on it would leave every config after it undiagnosed.
+func TestANonObjectConfigIsReportedAndTheRunGoesOn(t *testing.T) {
+	t.Parallel()
+
+	capture := lines(
+		`{"topic":"homeassistant/sensor/n/bad/config","payload":"not json"}`,
+		mtecConfig, mtecState, unifiConfig, unifiTopics)
+	var out, errOut strings.Builder
+	if code := cli(nil, strings.NewReader(capture), &out, &errOut); code != 1 {
+		t.Fatalf("exit %d, want 1; stderr %q", code, errOut.String())
+	}
+	report := out.String()
+	if !strings.Contains(report, "- [malformed-config] n/bad: ") {
+		t.Errorf("the non-object config was not reported:\n%s", report)
+	}
+	if !strings.Contains(report, "no-availability") {
+		t.Errorf("the configs after it were not diagnosed:\n%s", report)
+	}
+	if strings.Index(report, "malformed-config") > strings.Index(report, "no-availability") {
+		t.Errorf("malformed-config is ranked after no-availability:\n%s", report)
+	}
+
+	// A capture whose only config is such a payload is a finding too, not
+	// "holds no discovery configs".
+	out.Reset()
+	errOut.Reset()
+	only := lines(`{"topic":"homeassistant/sensor/n/bad/config","payload":[1]}`, unifiTopics)
+	if code := cli(nil, strings.NewReader(only), &out, &errOut); code != 1 {
+		t.Errorf("only a non-object config: exit %d, want 1; stderr %q", code, errOut.String())
+	}
+}
+
+// TestTheReportEscapesControlBytes: labels and texts come from the capture,
+// and the capture from whoever can publish to the broker. A terminal control
+// sequence in a topic must reach the operator's screen as text.
+func TestTheReportEscapesControlBytes(t *testing.T) {
+	t.Parallel()
+
+	capture := lines(
+		`{"topic":"homeassistant/sensor/n\u001b[2J/a\u001b]0;pwn\u0007/config","payload":{"unique_id":"a","state_topic":"s\u001b[2J/state","availability_topic":"av\u001b[2J"}}`,
+		`{"topic":"homeassistant/sensor/n\u009b/b\u2028/config","payload":"\u001b[2J"}`,
+		unifiTopics)
+	var out, errOut strings.Builder
+	if code := cli(nil, strings.NewReader(capture), &out, &errOut); code != 1 {
+		t.Fatalf("exit %d, want 1; stderr %q", code, errOut.String())
+	}
+	for _, s := range []string{out.String(), errOut.String()} {
+		for i := range len(s) {
+			if c := s[i]; (c < 0x20 && c != '\n') || c == 0x7f {
+				t.Fatalf("byte 0x%02x at %d reached the output:\n%q", c, i, s)
+			}
+		}
+		for _, r := range s {
+			if (r >= 0x80 && r <= 0x9f) || r == 0x2028 || r == 0x2029 {
+				t.Fatalf("rune %U reached the output:\n%q", r, s)
+			}
+		}
+	}
+	if !strings.Contains(out.String(), `\x1b`) {
+		t.Errorf("the escape was dropped rather than shown:\n%s", out.String())
+	}
+}
+
 // TestAvailabilityTopicSingularFormIsRead: Home Assistant accepts both
 // `availability_topic` and the `availability` list, and a bridge using the
 // older spelling is exactly the kind that has this defect.

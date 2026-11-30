@@ -192,7 +192,9 @@ func (l SmartHome) Conformant() bool { return l.conformant }
 // once sanitised: spec §3 requires at least one item level under status, set
 // and meta, and `<name>/status` itself is no topic of this grammar.
 func (l SmartHome) fn(function string, item []string) string {
-	rest := Join(item...)
+	// Below `<name>/<function>/`, so not the topic's first level: a leading
+	// `$` in the item path is an ordinary character (see Join).
+	rest := joinLevels(item)
 	if l.name == "" || rest == "" {
 		return ""
 	}

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -722,8 +723,17 @@ func TestCommandRouterStopUnsubscribesAndGatesHandlers(t *testing.T) {
 // blocks there stalls acknowledgement processing and eventually trips the
 // keep-alive watchdog. The router therefore hands handlers to its own
 // workers, and the delivery call must return long before the handler does.
+//
+// The body runs in a synctest bubble so that "Stop has not returned" is a
+// verdict rather than a fixed wait: once synctest.Wait reports every
+// goroutine durably blocked, a Stop that did not wait for the running
+// handler would already have returned.
 func TestCommandRouterHandlerRunsOffTheReadLoop(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implHandlerRunsOffTheReadLoop)
+}
+
+func implHandlerRunsOffTheReadLoop(t *testing.T) {
 	b := newCmdBroker()
 	release := make(chan struct{})
 	entered := make(chan struct{}, 1)
@@ -767,10 +777,11 @@ func TestCommandRouterHandlerRunsOffTheReadLoop(t *testing.T) {
 		_ = r.Stop(context.Background())
 		close(stopped)
 	}()
+	synctest.Wait()
 	select {
 	case <-stopped:
 		t.Fatal("Stop returned while a handler was still running; it must drain, not abandon, accepted work")
-	case <-time.After(100 * time.Millisecond):
+	default:
 	}
 	close(release)
 	select {
@@ -1126,22 +1137,12 @@ func TestFiltersOverlap(t *testing.T) {
 // parallel test in the package down with it.
 func TestCommandPoolEnqueueAfterCloseDoesNotRun(t *testing.T) {
 	t.Parallel()
-	var (
-		mu      sync.Mutex
-		dropped []string
-	)
-	log := slog.New(countingHandler{fn: func(msg string) {
-		mu.Lock()
-		if msg == "publisher.command.dropped_after_close" {
-			dropped = append(dropped, msg)
-		}
-		mu.Unlock()
-	}})
-	p := newCommandPool(2, 1, log)
+	var dropped atomic.Uint64
+	p := newCommandPool(2, 1, 0, 0, &dropped, slog.New(slog.DiscardHandler))
 	p.close()
 
 	ran := make(chan struct{})
-	p.enqueue("k", func() { close(ran) })
+	res := p.enqueue("k", 0, func() { close(ran) })
 
 	flushed := make(chan struct{})
 	go func() {
@@ -1158,10 +1159,10 @@ func TestCommandPoolEnqueueAfterCloseDoesNotRun(t *testing.T) {
 		t.Fatal("a job enqueued after close ran; no worker remains to run it")
 	default:
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(dropped) != 1 {
-		t.Errorf("logged %d drops, want 1 — a discarded command an operator cannot see is a lost command", len(dropped))
+	// The router logs dropped_after_close from this result; a discarded
+	// command an operator cannot see is a lost command.
+	if !res.closed || res.accepted {
+		t.Errorf("enqueue after close = %+v, want closed and not accepted", res)
 	}
 }
 
@@ -1242,31 +1243,30 @@ func TestTopicExtractionRejectsAnUnencodableComponent(t *testing.T) {
 
 func TestCommandPoolClampsItsCountsAndLogsBacklog(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	warned := 0
-	log := slog.New(countingHandler{fn: func(msg string) {
-		if msg == "publisher.command.backlog" {
-			mu.Lock()
-			warned++
-			mu.Unlock()
-		}
-	}})
 	// Zero workers and a zero depth are clamped to one, so a misconfigured
 	// caller gets a serial pool rather than a panic at the far end of boot.
-	p := newCommandPool(0, 0, log)
+	var dropped atomic.Uint64
+	p := newCommandPool(0, 0, 0, 0, &dropped, slog.New(slog.DiscardHandler))
 	release := make(chan struct{})
-	p.enqueue("k", func() { <-release })
+	warned := 0
+	count := func(res pushResult) {
+		if res.backlog {
+			warned++
+		}
+	}
+	count(p.enqueue("k", 0, func() { <-release }))
 	for range 3 {
-		p.enqueue("k", func() {})
+		count(p.enqueue("k", 0, func() {}))
 	}
 	close(release)
 	p.flush()
 	p.close()
 
-	mu.Lock()
-	defer mu.Unlock()
-	if warned == 0 {
-		t.Error("a backlog past the soft depth must be visible to an operator before the memory is")
+	// A backlog past the soft depth must be visible to an operator before
+	// the memory is — once per episode, not once per job, or the warning
+	// itself becomes the volume.
+	if warned != 1 {
+		t.Errorf("backlog reported %d times, want once per episode", warned)
 	}
 }
 

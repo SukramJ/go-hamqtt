@@ -79,7 +79,7 @@ var inspectCases = []struct {
 	want []want
 }{
 	{
-		name: "node id outside TOPIC_MATCHER (mqtt/discovery.py:60-63) refuses the document",
+		name: "node id outside TOPIC_MATCHER (mqtt/discovery.py:75-78) refuses the document",
 		edit: func(b *discovery.Bundle) { b.NodeID = "dish.washer" },
 		want: []want{{"", discovery.KindNodeID, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},

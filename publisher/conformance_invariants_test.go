@@ -461,16 +461,17 @@ func TestConformanceBirthReplaysDiscoveryAndNotState(t *testing.T) {
 	if err := f.broker.Publish(ctx, BirthTopic(conformPrefix), []byte(BirthPayload), 1, true); err != nil {
 		t.Fatalf("birth: %v", err)
 	}
-	f.run.Close()
-
+	// Wait for the replay, then Close: Close cancels a replay rather than
+	// waiting for one it has not started.
 	select {
 	case n := <-replayed:
 		if n != len(f.run.Declared()) {
 			t.Errorf("replayed %d of %d declared configs", n, len(f.run.Declared()))
 		}
-	default:
+	case <-time.After(5 * time.Second):
 		t.Fatal("the birth message triggered no discovery replay")
 	}
+	f.run.Close()
 	if got := len(f.state.Published()); got != stateWritesBefore {
 		t.Errorf("the birth replay touched the state index (%d -> %d)", stateWritesBefore, got)
 	}

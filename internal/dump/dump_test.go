@@ -5,6 +5,7 @@ package dump_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -159,5 +160,45 @@ func TestReadHandlesADocumentBiggerThanTheDefaultToken(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("read %d records, want 1", n)
+	}
+}
+
+// TestPrintableEscapesWhatATerminalActsOn: the tools print capture text
+// through Printable, so it must escape every control and leave readable
+// text, non-ASCII letters included, exactly as it was.
+func TestPrintableEscapesWhatATerminalActsOn(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		"plain/topic":        "plain/topic",
+		"Wohnzimmer Ölstand": "Wohnzimmer Ölstand",
+		"温度 \ufffd":          "温度 \ufffd",
+		"a\x1b[2Jb":          `a\x1b[2Jb`,
+		"\x1b]0;t\a":         `\x1b]0;t\a`,
+		"tab\tnl\ncr\r":      `tab\tnl\ncr\r`,
+		"del\x7f":            `del\x7f`,
+		"c1\u009b":           `c1\u009b`,
+		"ls\u2028ps\u2029":   `ls\u2028ps\u2029`,
+		"bad\xffbyte":        `bad\xffbyte`,
+	} {
+		if got := dump.Printable(in); got != want {
+			t.Errorf("Printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestReadEscapesTheTopicInItsError: the error names the record's topic,
+// and the tools print it to the operator's terminal.
+func TestReadEscapesTheTopicInItsError(t *testing.T) {
+	t.Parallel()
+
+	err := dump.Read(strings.NewReader(`{"topic":"a\u001b[2Jb"}`), func(dump.Record) error {
+		return errors.New("refused")
+	})
+	if err == nil {
+		t.Fatal("the visitor's error was dropped")
+	}
+	if strings.ContainsRune(err.Error(), 0x1b) || !strings.Contains(err.Error(), `a\x1b[2Jb`) {
+		t.Errorf("err = %q, want the topic escaped", err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"sukramj.dev/go-hamqtt/topic"
@@ -41,6 +42,10 @@ func StatsInterval(seconds int) time.Duration {
 	}
 	return time.Duration(seconds) * time.Second
 }
+
+// DefaultRestartLatch is the [InstanceConfig.RestartLatch] a zero value
+// means: thirty seconds, the latch openccu-loom puts on its own restart.
+const DefaultRestartLatch = 30 * time.Second
 
 // reservedInfoKeys are the `<name>/info` fields the instance itself answers;
 // spec §6 forbids an adapter to redefine them.
@@ -77,6 +82,12 @@ type InstanceConfig struct {
 	// MaintenanceDisabled switches spec §7 off: no maintenance commands are
 	// routed, no stats are published, and `info.maintenance` says false.
 	// The zero value is enabled, as the spec recommends.
+	//
+	// Enabled maintenance is remote control: whoever may publish on
+	// `<name>/maintenance/set/#` can change the log level and, under a
+	// supervisor, restart the process. The broker's ACL must keep that
+	// topic writable by the operator's tooling alone; see the README's
+	// security section.
 	MaintenanceDisabled bool
 	// SetLogLevel applies `maintenance/set/loglevel`. Nil refuses the
 	// command with a warning. [LevelVarSetter] adapts a [slog.LevelVar].
@@ -88,8 +99,15 @@ type InstanceConfig struct {
 	// Shutdown starts the graceful shutdown a restart is: the consumer's
 	// own path, which publishes `connected` 0 and exits 0. It runs on a
 	// goroutine of its own, because a shutdown that stops the command
-	// router waits for the very handler that called it.
+	// router waits for the very handler that called it, and at most once
+	// per instance: a second restart while the first is shutting down is
+	// ignored.
 	Shutdown func()
+	// RestartLatch is how long after Started a `restart` is refused, so a
+	// stream of restart commands restarts a supervised process at most
+	// once per latch rather than once per supervisor delay. Zero means
+	// [DefaultRestartLatch]; a negative value means no latch.
+	RestartLatch time.Duration
 	// StatsInterval is the period of `maintenance/stats`. Zero means
 	// [DefaultStatsInterval]; [StatsOff] switches it off.
 	StatsInterval time.Duration
@@ -116,6 +134,15 @@ type Instance struct {
 	interval time.Duration
 	extra    map[string]any
 	env      instanceEnv
+
+	// now reads the clock for the restart latch; a test pins it.
+	now func() time.Time
+	// shutdown guards [InstanceConfig.Shutdown]: it runs once.
+	shutdown sync.Once
+	// unknown limits the warning for an unknown maintenance command.
+	unknown noise
+	// refused limits the warning for a restart inside the latch.
+	refused noise
 }
 
 // instanceEnv is what `info` and the stats read from the process, separate
@@ -148,6 +175,12 @@ func NewInstance(tr Transport, cfg InstanceConfig) *Instance {
 	if cfg.Started.IsZero() {
 		cfg.Started = processStart
 	}
+	switch {
+	case cfg.RestartLatch == 0:
+		cfg.RestartLatch = DefaultRestartLatch
+	case cfg.RestartLatch < 0:
+		cfg.RestartLatch = 0
+	}
 	interval := cfg.StatsInterval
 	switch {
 	case cfg.MaintenanceDisabled, interval < 0:
@@ -172,6 +205,7 @@ func NewInstance(tr Transport, cfg InstanceConfig) *Instance {
 		qos:      resolveQoS("publisher.InstanceConfig.QoS", cfg.QoS, QoSAtMostOnce),
 		interval: interval,
 		extra:    extra,
+		now:      time.Now,
 		env: instanceEnv{
 			host:      os.Hostname,
 			pid:       os.Getpid(),
@@ -246,7 +280,9 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 //     one is ignored.
 //   - `restart` calls [InstanceConfig.Shutdown] when
 //     [InstanceConfig.Supervised] answers true, and is refused at warn
-//     otherwise. Any payload fires it, the empty one included.
+//     otherwise, and within [InstanceConfig.RestartLatch] of the start.
+//     Any payload fires it, the empty one included. Shutdown runs once; a
+//     later restart is ignored.
 //   - Anything else under `maintenance/set/` is logged at warn and ignored
 //     (spec §7).
 //
@@ -285,8 +321,11 @@ func (i *Instance) handleMaintenance(r *CommandRouter, cmd Command) {
 	case "restart":
 		i.restart(cmd)
 	default:
-		i.log.Warn("publisher.maintenance.unknown",
-			slog.String("topic", cmd.Topic), slog.String("payload", string(cmd.Payload)))
+		if n, ok := i.unknown.tick(); ok {
+			i.log.Warn("publisher.maintenance.unknown",
+				peerAttr("topic", cmd.Topic), peerAttr("payload", string(cmd.Payload)),
+				slog.Uint64("count", n))
+		}
 	}
 }
 
@@ -303,7 +342,7 @@ func (i *Instance) setLogLevel(cmd Command, v SetValue) {
 		level = slog.LevelDebug
 	default:
 		i.log.Warn("publisher.maintenance.loglevel_rejected",
-			slog.String("topic", cmd.Topic), slog.String("payload", string(cmd.Payload)))
+			slog.String("topic", cmd.Topic), peerAttr("payload", string(cmd.Payload)))
 		return
 	}
 	if i.cfg.SetLogLevel == nil {
@@ -321,8 +360,25 @@ func (i *Instance) restart(cmd Command) {
 			slog.String("reason", "not known to run under a supervisor that restarts it after a clean exit"))
 		return
 	}
-	i.log.Warn("publisher.maintenance.restart", slog.String("topic", cmd.Topic))
-	go i.cfg.Shutdown()
+	if age := i.now().Sub(i.cfg.Started); age < i.cfg.RestartLatch {
+		// Limited: a publisher can repeat it at line rate for the latch.
+		if n, ok := i.refused.tick(); ok {
+			i.log.Warn("publisher.maintenance.restart_refused",
+				slog.String("topic", cmd.Topic),
+				slog.String("reason", "within the restart latch after the start"),
+				slog.Duration("latch", i.cfg.RestartLatch), slog.Uint64("count", n))
+		}
+		return
+	}
+	fired := false
+	i.shutdown.Do(func() {
+		fired = true
+		i.log.Warn("publisher.maintenance.restart", slog.String("topic", cmd.Topic))
+		go i.cfg.Shutdown()
+	})
+	if !fired {
+		i.log.Debug("publisher.maintenance.restart_pending", slog.String("topic", cmd.Topic))
+	}
 }
 
 // LevelVarSetter adapts a [slog.LevelVar] to [InstanceConfig.SetLogLevel].

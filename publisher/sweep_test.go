@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -146,8 +147,17 @@ func TestSweepHonoursACancelledContext(t *testing.T) {
 // to map any error to a zero result. For a report-only pass, whose only
 // output IS the result, a boot context expiring on the window boundary threw
 // away everything the pass was for.
+//
+// The body runs in a synctest bubble: the cancel fires at virtual 10 ms, when
+// every goroutine of the pass is blocked on the window, so it always lands
+// after the replay and never races the slot or the subscribe on a loaded
+// runner.
 func TestSweepKeepsWhatTheWindowSawWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implSweepKeepsWhatTheWindowSaw)
+}
+
+func implSweepKeepsWhatTheWindowSaw(t *testing.T) {
 	f := newFake()
 	f.seed("homeassistant/device/ccu_gone/config", []byte(`{"old":1}`))
 	r := New(f, Config{})
@@ -181,20 +191,36 @@ func TestSweepKeepsWhatTheWindowSawWhenTheContextEnds(t *testing.T) {
 // TestSweepTrimsTheWindowToTheBudget pins that a caller whose deadline is
 // the window plus a small margin gets a shorter window rather than a pass
 // that ends in DeadlineExceeded having cleared nothing.
+//
+// The body runs in a synctest bubble, on virtual time. On wall time the 50 ms
+// left after a 150 ms window was the whole margin for the timer's wake-up,
+// the unsubscribe and the retraction, and a descheduled goroutine on a
+// loaded runner spent it (a Windows CI run failed with the bare context
+// error). Virtual time also makes the trim itself observable: the window
+// must end at exactly 200 ms - min(1 s, 200 ms / 4) = 150 ms.
 func TestSweepTrimsTheWindowToTheBudget(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implSweepTrimsTheWindow)
+}
+
+func implSweepTrimsTheWindow(t *testing.T) {
 	f := newFake()
 	f.seed("homeassistant/device/ccu_gone/config", []byte(`{"old":1}`))
 	r := New(f, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
+	start := time.Now()
 	res, err := r.Sweep(ctx, SweepRequest{Owns: ownsNode("ccu_"), Window: time.Hour})
+	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
 	if len(res.Retracted) != 1 {
 		t.Fatalf("want the orphan cleared inside the budget, got %v", res.Retracted)
+	}
+	if want := 150 * time.Millisecond; elapsed != want {
+		t.Fatalf("pass took %v of virtual time, want the window trimmed to exactly %v", elapsed, want)
 	}
 }
 

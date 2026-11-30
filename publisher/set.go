@@ -19,7 +19,8 @@ import (
 
 var (
 	// ErrEmptySet is reported for a `set` payload that carries no value: an
-	// empty or blank payload, or `{"val": null}`. The convention ignores
+	// empty or blank payload, `{"val": null}`, or a `val` string that is
+	// empty or blank. The convention ignores
 	// those (openccu-loom ADR 0083); an empty payload is also what clearing
 	// a retained topic looks like.
 	ErrEmptySet = errors.New("publisher: empty set payload")
@@ -37,7 +38,8 @@ var (
 type SetValue struct {
 	// Text is the plain value: the trimmed payload, or the unwrapped `val`
 	// as it would have been published plain — a string without its quotes,
-	// a number or boolean as its JSON literal. Empty when Params is set.
+	// trimmed like a plain payload, a number or boolean as its JSON
+	// literal. Empty when Params is set.
 	Text string
 	// Params is a structured parameter body: a JSON object without `val`,
 	// an array, or a `val` that is itself an object or array.
@@ -65,9 +67,8 @@ func ParseSet(payload []byte) (SetValue, error) {
 		return SetValue{Params: json.RawMessage(bytes.Clone(trimmed))}, nil
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &fields); err != nil {
-		return SetValue{}, fmt.Errorf("%w: %w", ErrMalformedSet, err)
-	}
+	// Cannot fail: trimmed is a valid JSON document that opens with `{`.
+	_ = json.Unmarshal(trimmed, &fields)
 	val, ok := fields["val"]
 	if !ok {
 		return SetValue{Params: json.RawMessage(bytes.Clone(trimmed))}, nil
@@ -79,8 +80,14 @@ func ParseSet(payload []byte) (SetValue, error) {
 		return SetValue{Params: val}, nil
 	case '"':
 		var text string
-		if err := json.Unmarshal(val, &text); err != nil {
-			return SetValue{}, fmt.Errorf("%w: %w", ErrMalformedSet, err)
+		// Cannot fail: val is a valid JSON string, cut from a valid document.
+		_ = json.Unmarshal(val, &text)
+		// Trimmed and blank-checked as the plain form is, so `{"val":" on "}`
+		// and ` on ` arrive as the same Text and `{"val":""}` is as empty as
+		// an empty payload.
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return SetValue{}, ErrEmptySet
 		}
 		return SetValue{Text: text}, nil
 	default:
@@ -208,12 +215,15 @@ func (r *CommandRouter) parseSet(cmd Command) (SetValue, bool) {
 	case err == nil:
 		return v, true
 	case errors.Is(err, ErrEmptySet):
-		r.log.Debug("publisher.command.empty_set", slog.String("topic", cmd.Topic))
+		r.log.Debug("publisher.command.empty_set", peerAttr("topic", cmd.Topic))
 	default:
-		r.log.Warn("publisher.command.rejected",
-			slog.String("topic", cmd.Topic),
-			slog.String("payload", string(cmd.Payload)),
-			slog.String("err", err.Error()))
+		// Limited and cut: the payload is the publisher's, as is the rate.
+		if n, ok := r.rejected.tick(); ok {
+			r.log.Warn("publisher.command.rejected",
+				peerAttr("topic", cmd.Topic),
+				peerAttr("payload", string(cmd.Payload)),
+				slog.String("err", err.Error()), slog.Uint64("count", n))
+		}
 	}
 	return SetValue{}, false
 }

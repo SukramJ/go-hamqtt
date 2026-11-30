@@ -290,9 +290,8 @@ func (c Component) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("discovery: encode component: %w", err)
 	}
 	merged := map[string]any{}
-	if err := json.Unmarshal(base, &merged); err != nil {
-		return nil, fmt.Errorf("discovery: re-read component: %w", err)
-	}
+	// Cannot fail: base is json.Marshal's encoding of a struct, an object.
+	_ = json.Unmarshal(base, &merged)
 
 	if c.Fields != nil {
 		raw, err := json.Marshal(c.Fields)
@@ -328,9 +327,8 @@ func (c Component) EntityJSON() ([]byte, error) {
 		return nil, err
 	}
 	var body map[string]any
-	if err := json.Unmarshal(raw, &body); err != nil {
-		return nil, fmt.Errorf("discovery: re-read component: %w", err)
-	}
+	// Cannot fail: raw is [Component.MarshalJSON]'s encoding of a map.
+	_ = json.Unmarshal(raw, &body)
 	delete(body, "platform")
 	return json.Marshal(body)
 }

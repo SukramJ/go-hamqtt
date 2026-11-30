@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"sukramj.dev/go-hamqtt/discovery"
 )
@@ -190,27 +191,30 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // and [Runtime.Republish] on its rising edge closes the race — an entity that
 // would otherwise be missing until the consumer happens to restart.
 //
-// The retained replay of the birth topic at subscribe time is deliberately
-// treated as a real event rather than filtered out: Home Assistant publishes
-// its status retained, so that first delivery is the signal that it is
-// currently up, and a consumer that connects after Home Assistant gets no
-// other one.
+// Home Assistant publishes its birth message without the retain flag by
+// default (core `components/mqtt/const.py:315`, `:365-370` at 2026.11.3); an
+// operator may configure it retained. A retained `online` delivered at
+// subscribe time is therefore treated as a real event rather than filtered
+// out: under a retained birth it is the only signal a consumer that connects
+// after Home Assistant gets. Under the default, a retained `online` on the
+// birth topic was left there by someone else, and replays the configs on
+// every subscribe all the same.
 //
 // The republish does not run on the read loop. The handler parses inline —
 // microseconds — and hands the work to a single worker goroutine, because a
 // replay is one blocking retained publish per declared topic, each waiting on
 // an acknowledgement only that same read loop could deliver. Doing it inline
 // is a self-deadlock on the first birth message, and it is the reason this
-// package owns a worker at all. Call [Runtime.Close] to drain it.
+// package owns a worker at all. Call [Runtime.Close] to stop it.
 //
-// One worker and a shallow queue: the replay is idempotent, so two concurrent
-// ones buy nothing, and Home Assistant does not emit births in a tight loop.
-// A burst collapses onto the one pending job rather than queueing a replay
-// per message.
+// One worker and no queue: the replay is idempotent, so two concurrent
+// ones buy nothing. Births that arrive while a replay runs, or within
+// [Config.BirthCooldown] of the last one's start, collapse onto one trailing
+// replay that runs when the cooldown ends.
 func (r *Runtime) WatchBirth(ctx context.Context) error {
 	r.mu.Lock()
 	if r.birth == nil {
-		r.birth = newDispatcher()
+		r.birth = newDispatcher(r.cfg.BirthCooldown, r.log)
 	}
 	d := r.birth
 	r.mu.Unlock()
@@ -222,11 +226,16 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 			// retained, and the replay belongs on the way back up.
 			return
 		}
-		d.enqueue(func() {
-			// A context of the watch's own rather than the handler's: the
+		d.enqueue(func(jobCtx context.Context) {
+			// The dispatcher's context rather than the handler's: the
 			// delivery's context ends with the delivery, and the replay
-			// outlives it by design.
-			n, err := r.Republish(context.WithoutCancel(ctx))
+			// outlives it by design — until [Runtime.Close] cancels it.
+			// The watch's own values ride along.
+			replayCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			defer cancel()
+			stop := context.AfterFunc(jobCtx, cancel)
+			defer stop()
+			n, err := r.Republish(replayCtx)
 			if err != nil {
 				r.log.Warn("publisher.birth.resync",
 					slog.Int("replayed", n),
@@ -242,10 +251,11 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 	return r.tr.Subscribe(ctx, BirthTopic(r.cfg.Prefix), r.qos, handler)
 }
 
-// Close stops accepting birth events and blocks until an in-flight or queued
-// replay has finished. Safe on a runtime that never watched, and safe to call
-// twice — a shutdown path that is reached from two places is the normal case,
-// not a bug to punish with a panic on a closed channel.
+// Close stops accepting birth events, cancels a replay in flight, drops a
+// trailing one still waiting out its cooldown, and blocks until the worker
+// has returned. Safe on a runtime that never watched, and safe to call
+// twice — a shutdown path that is reached from two places is the normal
+// case, not a bug to punish with a panic on a closed channel.
 func (r *Runtime) Close() {
 	r.mu.Lock()
 	d := r.birth
@@ -256,23 +266,43 @@ func (r *Runtime) Close() {
 }
 
 // dispatcher runs one job at a time off the caller's goroutine, collapsing a
-// burst onto a single pending job.
+// burst onto a single pending job and spacing job starts by a cooldown.
 //
 // Collapsing rather than queueing, because every job this carries is a full
 // idempotent replay: running the second one after the first changes nothing,
 // and a bounded queue that filled up would push the blocking back onto the
-// read loop the dispatcher exists to keep free.
+// read loop the dispatcher exists to keep free. The cooldown bounds how
+// often a stream of births can start a replay; the pending job is the
+// trailing replay that still runs at its end, so the last birth is never
+// lost.
 type dispatcher struct {
-	mu      sync.Mutex
-	pending func()
-	running bool
-	closed  bool
-	idle    sync.WaitGroup
+	cooldown time.Duration
+	log      *slog.Logger
+	// now and after are the clock; a test pins them.
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	panics noise
+
+	mu        sync.Mutex
+	pending   func(context.Context)
+	running   bool
+	closed    bool
+	lastStart time.Time
+	idle      sync.WaitGroup
 }
 
-func newDispatcher() *dispatcher { return &dispatcher{} }
+func newDispatcher(cooldown time.Duration, log *slog.Logger) *dispatcher {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &dispatcher{
+		cooldown: cooldown, log: log, now: time.Now, after: time.After,
+		ctx: ctx, cancel: cancel,
+	}
+}
 
-func (d *dispatcher) enqueue(job func()) {
+func (d *dispatcher) enqueue(job func(context.Context)) {
 	d.mu.Lock()
 	if d.closed {
 		d.mu.Unlock()
@@ -294,15 +324,45 @@ func (d *dispatcher) run() {
 	defer d.idle.Done()
 	for {
 		d.mu.Lock()
-		job := d.pending
-		d.pending = nil
-		if job == nil {
+		if d.pending == nil || d.closed {
+			d.pending = nil
 			d.running = false
 			d.mu.Unlock()
 			return
 		}
+		wait := time.Duration(0)
+		if !d.lastStart.IsZero() {
+			wait = d.cooldown - d.now().Sub(d.lastStart)
+		}
 		d.mu.Unlock()
-		job()
+		if wait > 0 {
+			// Births arriving meanwhile replace the pending job, so the
+			// wait ends in one replay however many there were.
+			select {
+			case <-d.after(wait):
+			case <-d.ctx.Done():
+			}
+			continue
+		}
+		d.mu.Lock()
+		if d.closed {
+			// Closed during the wait: the trailing replay is dropped,
+			// not run on a cancelled context.
+			d.pending = nil
+			d.running = false
+			d.mu.Unlock()
+			return
+		}
+		job := d.pending
+		d.pending = nil
+		d.lastStart = d.now()
+		d.mu.Unlock()
+		if job == nil {
+			continue
+		}
+		// The job calls [Config.OnResync], consumer code, on input a peer
+		// triggered; a panic there must not end the process.
+		runContained(d.log, &d.panics, "publisher.birth.panic", func() { job(d.ctx) })
 	}
 }
 
@@ -310,5 +370,6 @@ func (d *dispatcher) close() {
 	d.mu.Lock()
 	d.closed = true
 	d.mu.Unlock()
+	d.cancel()
 	d.idle.Wait()
 }

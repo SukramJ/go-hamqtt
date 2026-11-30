@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
@@ -103,9 +104,9 @@ const (
 	KindCatalog FindingKind = "catalog"
 	// KindNodeID: document, error. The node id is the object-id segment of
 	// `<prefix>/device/<node_id>/config`, and TOPIC_MATCHER
-	// (components/mqtt/discovery.py:60-63) only matches `[a-zA-Z0-9_-]+`
+	// (components/mqtt/discovery.py:75-78) only matches `[a-zA-Z0-9_-]+`
 	// there; a topic it does not match is logged as illegal and ignored
-	// (discovery.py:399-409).
+	// (discovery.py:604-615).
 	KindNodeID FindingKind = "node_id"
 	// KindOrigin: document, warning. [Origin] always encodes `name`, so
 	// the key Home Assistant declares Required (components/mqtt/schemas.py:
@@ -414,7 +415,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 }
 
 // discoveryIDPattern is the node-id/object-id group of TOPIC_MATCHER
-// (components/mqtt/discovery.py:60-63).
+// (components/mqtt/discovery.py:75-78).
 var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // The hand-maintained tables. Each is the smallest set the rule needs, cited
@@ -461,26 +462,24 @@ type inspectTables struct {
 	nonNumeric map[string]bool
 }
 
-func loadInspectTables() (inspectTables, error) {
-	mqtt, relations, deviceClasses, err := loadTables()
+// loadInspectTables derives Inspect's tables from the shared catalog copy
+// once per process (see loadCatalog).
+var loadInspectTables = sync.OnceValues(func() (inspectTables, error) {
+	c, err := loadCatalog()
 	if err != nil {
 		return inspectTables{}, err
 	}
-	sensor, err := hacatalog.LoadSensor()
-	if err != nil {
-		return inspectTables{}, fmt.Errorf("discovery: load catalog sensor tables: %w", err)
-	}
 	nonNumeric := map[string]bool{}
-	for _, dc := range deviceClasses[string(hacatalog.PlatformSensor)] {
-		if !slices.Contains(sensor.NumericDeviceClasses, dc) {
+	for _, dc := range c.deviceClasses[string(hacatalog.PlatformSensor)] {
+		if !slices.Contains(c.sensor.NumericDeviceClasses, dc) {
 			nonNumeric[dc] = true
 		}
 	}
 	return inspectTables{
-		mqtt: mqtt, relations: relations, deviceClasses: deviceClasses,
-		sensor: sensor, nonNumeric: nonNumeric,
+		mqtt: c.mqtt, relations: c.relations, deviceClasses: c.deviceClasses,
+		sensor: c.sensor, nonNumeric: nonNumeric,
 	}, nil
-}
+})
 
 // nonNumericSensorClasses is exported to the tests through export_test.go.
 func nonNumericSensorClasses() ([]string, error) {

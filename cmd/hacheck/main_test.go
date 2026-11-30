@@ -190,8 +190,91 @@ func TestMalformedInputIsAnErrorNotAFinding(t *testing.T) {
 	if _, _, err := run(strings.NewReader(`{not json`), "homeassistant"); err == nil {
 		t.Error("a malformed line was accepted")
 	}
-	if _, _, err := run(strings.NewReader(`{"topic":"homeassistant/sensor/n/a/config","payload":"{oops"}`), "homeassistant"); err == nil {
-		t.Error("a payload that does not parse was accepted")
+}
+
+// TestANonObjectConfigIsAFindingAndTheRunGoesOn: a config payload that is
+// not a JSON object is written by whoever published it under the discovery
+// prefix, not by the operator who made the capture. It is a blocking
+// finding for its own topic; ending the run on it would leave every config
+// after it unchecked.
+func TestANonObjectConfigIsAFindingAndTheRunGoesOn(t *testing.T) {
+	t.Parallel()
+
+	in := strings.Join([]string{
+		`{"topic":"homeassistant/sensor/n/a/config","payload":"not json"}`,
+		`{"topic":"homeassistant/sensor/n/b/config","payload":[1,2]}`,
+		`{"topic":"homeassistant/sensor/n/c/config","payload":{"unique_id":"c","state_topic":"x","object_id":"o"}}`,
+	}, "\n")
+	findings, scanned, err := run(strings.NewReader(in), "homeassistant")
+	if err != nil {
+		t.Fatalf("run: %v, want the payloads reported, not the capture refused", err)
+	}
+	if scanned != 3 {
+		t.Errorf("scanned = %d, want 3", scanned)
+	}
+	got := map[string]bool{}
+	for _, f := range findings {
+		if strings.HasPrefix(f.text, "config payload is not a JSON object") {
+			if !f.blocking {
+				t.Errorf("%s: a non-object config is advisory, want blocking", f.entity)
+			}
+			got[f.entity] = true
+		}
+		if f.entity == "n/c" && strings.Contains(f.text, "object_id") {
+			got["n/c"] = true
+		}
+	}
+	for _, want := range []string{"n/a", "n/b", "n/c"} {
+		if !got[want] {
+			t.Errorf("no finding for %s in %+v", want, findings)
+		}
+	}
+
+	var out, errOut strings.Builder
+	if code := cli([]string{"-quiet"}, strings.NewReader(in), &out, &errOut); code != 1 {
+		t.Errorf("exit %d, want 1 (a finding, not an unreadable capture) — stderr %q", code, errOut.String())
+	}
+}
+
+// TestTheReportEscapesControlBytes: topics, labels and validator texts come
+// from the capture, and the capture from whoever can publish to the broker.
+// A terminal control sequence in any of them must reach the operator's
+// screen as text, never as a sequence the terminal acts on.
+func TestTheReportEscapesControlBytes(t *testing.T) {
+	t.Parallel()
+
+	in := strings.Join([]string{
+		// ESC in the node id (the label), and an OSC title sequence.
+		`{"topic":"homeassistant/sensor/n\u001b[2J/a\u001b]0;pwn\u0007/config","payload":{"unique_id":"a","state_topic":"x","object_id":"o"}}`,
+		// ESC in a key and in values the validator quotes back.
+		`{"topic":"homeassistant/sensor/n/b/config","payload":{"unique_id":"b\u001b[31m","state_topic":"x","\u001b[2Jkey":"\u001b[2Jvalue","device_class":"\u001b[2J"}}`,
+		// ESC in a payload that is not an object, and C1 / U+2028.
+		`{"topic":"homeassistant/sensor/n/c\u009b\u2028/config","payload":"\u001b[2J"}`,
+	}, "\n")
+	var out, errOut strings.Builder
+	if code := cli(nil, strings.NewReader(in), &out, &errOut); code != 1 {
+		t.Fatalf("exit %d, want 1; stderr %q", code, errOut.String())
+	}
+	implAssertPrintable(t, out.String())
+	implAssertPrintable(t, errOut.String())
+	if !strings.Contains(out.String(), `\x1b`) {
+		t.Errorf("the escape was dropped rather than shown:\n%s", out.String())
+	}
+}
+
+// implAssertPrintable fails on any byte below 0x20 other than a newline, on
+// DEL, and on a C1 control or a line separator, which some terminals act on.
+func implAssertPrintable(t *testing.T, s string) {
+	t.Helper()
+	for i := range len(s) {
+		if c := s[i]; (c < 0x20 && c != '\n') || c == 0x7f {
+			t.Fatalf("byte 0x%02x at %d reached the output:\n%q", c, i, s)
+		}
+	}
+	for _, r := range s {
+		if (r >= 0x80 && r <= 0x9f) || r == 0x2028 || r == 0x2029 {
+			t.Fatalf("rune %U reached the output:\n%q", r, s)
+		}
 	}
 }
 

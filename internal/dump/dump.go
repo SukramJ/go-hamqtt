@@ -15,7 +15,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Record is one retained message: a topic and whatever was on it.
@@ -48,10 +50,59 @@ func Read(r io.Reader, visit func(Record) error) error {
 			return fmt.Errorf("line %d: %w", line, err)
 		}
 		if err := visit(rec); err != nil {
-			return fmt.Errorf("line %d (%s): %w", line, rec.Topic, err)
+			return fmt.Errorf("line %d (%s): %w", line, Printable(rec.Topic), err)
 		}
 	}
 	return sc.Err()
+}
+
+// Printable returns s with every rune that is not printable escaped in Go
+// syntax (`\x1b`, `\u2028`, an invalid byte as `\xff`), and everything else
+// unchanged.
+//
+// The tools print what a capture carries — topics, labels taken from them,
+// validator texts that quote keys and values — to an operator's terminal,
+// and a capture is written by whoever could publish to the broker. A control
+// sequence in a topic would otherwise reach the terminal as one: clear the
+// screen, retitle the window, or hide the lines before it. Printable text,
+// including non-ASCII letters, is left alone so a report stays readable.
+func Printable(s string) string {
+	clean := true
+	for i, r := range s {
+		if !printableRune(s, i, r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	for i, r := range s {
+		switch {
+		case printableRune(s, i, r):
+			b.WriteRune(r)
+		case r == utf8.RuneError:
+			// An invalid byte: name the byte, not the replacement rune.
+			fmt.Fprintf(&b, `\x%02x`, s[i])
+		default:
+			q := strconv.QuoteRuneToASCII(r)
+			b.WriteString(q[1 : len(q)-1])
+		}
+	}
+	return b.String()
+}
+
+// printableRune reports whether the rune r at byte offset i of s may be
+// written as is. A literal U+FFFD in the input is printable; the same rune
+// produced by an invalid byte is not.
+func printableRune(s string, i int, r rune) bool {
+	if r == utf8.RuneError {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		return size == 3
+	}
+	return strconv.IsPrint(r)
 }
 
 // Object decodes a payload that should be a JSON object, returning nil for
@@ -105,7 +156,8 @@ type Form int
 const (
 	// FormEntity is <prefix>/<platform>/[<node_id>/]<object_id>/config.
 	FormEntity Form = iota
-	// FormBundle is <prefix>/device/<node_id>/config.
+	// FormBundle is <prefix>/device/<node_id>/config, or
+	// <prefix>/device/<node_id>/<object_id>/config.
 	FormBundle
 )
 
@@ -130,7 +182,9 @@ func (t Topic) Label() string {
 	return t.Node + "/" + t.Object
 }
 
-// ParseTopic reads the two discovery forms Home Assistant accepts.
+// ParseTopic reads the discovery forms Home Assistant accepts: the
+// per-entity form with and without a node id, and the device document with
+// and without one.
 //
 // `device` is not ambiguous with a platform name — Home Assistant declares 32
 // and none is called that — so the first segment separates the two-segment
@@ -140,8 +194,19 @@ func ParseTopic(topic, prefix string) (Topic, bool) {
 	if !strings.HasPrefix(topic, prefix) || !strings.HasSuffix(topic, "/config") {
 		return Topic{}, false
 	}
-	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(topic, prefix), "/config"), "/")
+	rest := strings.TrimSuffix(strings.TrimPrefix(topic, prefix), "/config")
+	// No form has more than three levels before `config`; counted first so
+	// a hostile capture's deep topic costs no split.
+	if strings.Count(rest, "/") > 2 {
+		return Topic{}, false
+	}
+	parts := strings.Split(rest, "/")
 	switch {
+	case len(parts) == 3 && parts[0] == "device":
+		// core reads `device/<node_id>/<object_id>/config` as a device
+		// document too (components/mqtt/discovery.py:75-78, :854 at
+		// 2026.11.3).
+		return Topic{Node: parts[1], Object: parts[2], Form: FormBundle}, true
 	case len(parts) == 3:
 		return Topic{Platform: parts[0], Node: parts[1], Object: parts[2], Form: FormEntity}, true
 	case len(parts) == 2 && parts[0] == "device":

@@ -542,8 +542,8 @@ func deviceInfo(dev *model.Device, lang string) DeviceInfo {
 }
 
 // acceptedKeys caches, per platform, the set of JSON keys Home Assistant's
-// discovery schema declares. The catalog is embedded and its decode is cached,
-// but the per-platform set is rebuilt on every lookup without this.
+// discovery schema declares. The catalog is decoded once (loadCatalog), but
+// the per-platform set is rebuilt on every lookup without this.
 var acceptedKeys sync.Map // map[hacatalog.Platform]map[string]bool
 
 // platformAccepts reports which keys a platform's schema declares.
@@ -557,11 +557,11 @@ func platformAccepts(p hacatalog.Platform) (map[string]bool, error) {
 		return keys, nil
 	}
 
-	mqtt, err := hacatalog.LoadMQTT()
+	tables, err := loadCatalog()
 	if err != nil {
-		return nil, fmt.Errorf("discovery: load catalog: %w", err)
+		return nil, err
 	}
-	schema, ok := mqtt.Platforms[string(p)]
+	schema, ok := tables.mqtt.Platforms[string(p)]
 	if !ok {
 		// An unknown platform is Validate's problem to report, with a better
 		// message than anything this could produce. Accept nothing so no
