@@ -533,6 +533,23 @@ func IsSupportedComponent(platform string) bool {
 	return err == nil && slices.Contains(t.mqtt.SupportedComponents, platform)
 }
 
+// IsCoreID reports whether s is one node or object id Home Assistant's
+// discovery TOPIC_MATCHER accepts, `[a-zA-Z0-9_-]+` (core
+// `components/mqtt/discovery.py:75-78` at 2026.11.3). A config whose ids
+// fall outside it is ignored with a warning (`:604-615`).
+func IsCoreID(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 func loadTables() (hacatalog.MQTT, hacatalog.Relations, map[string][]string, error) {
 	t, err := loadCatalog()
 	return t.mqtt, t.relations, t.deviceClasses, err

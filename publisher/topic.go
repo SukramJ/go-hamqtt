@@ -83,20 +83,9 @@ func (t ConfigTopic) CoreReads() bool {
 	return t.ObjectID == "" || coreID(t.ObjectID)
 }
 
-// coreID reports whether s is one id of core's TOPIC_MATCHER,
-// `[a-zA-Z0-9_-]+`.
-func coreID(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := range len(s) {
-		c := s[i]
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
-			return false
-		}
-	}
-	return true
-}
+// coreID reports whether s is one id of core's TOPIC_MATCHER
+// ([discovery.IsCoreID]).
+func coreID(s string) bool { return discovery.IsCoreID(s) }
 
 // EntityConfigTopic renders `<prefix>/<platform>/<nodeID>/<objectID>/config`.
 func EntityConfigTopic(prefix, platform, nodeID, objectID string) string {
