@@ -66,12 +66,22 @@ type Envelope struct {
 // 0x7FC00000, say) is "no value": it renders as `null`, the empty state,
 // rather than failing the marshal and leaving the previous value retained.
 // The raw encoding renders it as `None` ([RenderRawValue]) and the status
-// object refuses it ([ErrNonFiniteValue]): one rule, three spellings.
+// object refuses it ([ErrNonFiniteValue]): one rule, three spellings. Inside
+// a composite value the same rule holds where the slot can be `null` (an
+// element of a map or slice of interfaces, as a `payload.For` harvest is);
+// one in a typed slot refuses the marshal with [ErrNonFiniteValue].
 func (e Envelope) JSON() ([]byte, error) {
 	if nonFinite(e.Value) {
 		e.Value = nil
 	}
 	b, err := json.Marshal(&e)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		// Only after a failed marshal: a finite value pays nothing.
+		if e.Value, err = noValueInside(e.Value); err == nil {
+			b, err = json.Marshal(&e)
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("publisher: marshal state envelope: %w", err)
 	}
@@ -1149,7 +1159,7 @@ func RenderRawValue(v any) ([]byte, error) {
 	case float64:
 		return []byte(strconv.FormatFloat(x, 'f', -1, 64)), nil
 	}
-	b, err := json.Marshal(v)
+	b, err := marshalNoValue(v)
 	if err != nil {
 		return nil, fmt.Errorf("publisher: render raw value: %w", err)
 	}

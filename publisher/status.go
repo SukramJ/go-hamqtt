@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"time"
 )
@@ -202,7 +203,9 @@ func (p *StatePublisher) observedAt(obs Observation) int64 {
 // marshalObservation renders the two compared halves once, so the gate and
 // the payload cannot disagree about what the value was.
 func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, err error) {
-	if nonFinite(obs.Value) {
+	if nonFinite(obs.Value) || hasNonFinite(reflect.ValueOf(obs.Value), 0) {
+		// A status object always carries a value, and a composite with a
+		// non-finite inside has none to give (decision 70, HQ-P2-data-59).
 		return nil, nil, ErrNonFiniteValue
 	}
 	val, err = json.Marshal(obs.Value)
