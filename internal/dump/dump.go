@@ -130,6 +130,167 @@ func printableRune(s string, i int, r rune) bool {
 	return strconv.IsPrint(r)
 }
 
+// ErrUnparseable marks a config payload Home Assistant cannot parse.
+//
+// Home Assistant decodes a payload as UTF-8 and parses it with orjson, which
+// refuses invalid UTF-8, a `\uD800`–`\uDFFF` escape that is not half of a
+// pair, and nesting deeper than [MaxDepth]. encoding/json replaces the first
+// two with U+FFFD and nests far deeper, so without this check the tools
+// would call clean a config Home Assistant drops.
+var ErrUnparseable = errors.New("not JSON Home Assistant can parse")
+
+// ErrTooLarge marks a config payload over what the tools decode: more than
+// [MaxConfigPayload] bytes or [MaxConfigValues] values.
+var ErrTooLarge = errors.New("over what the tools decode")
+
+const (
+	// MaxDepth is the deepest nesting of objects and arrays orjson parses
+	// (measured with orjson 3.13.0: 1 024 levels parse, 1 025 do not).
+	MaxDepth = 1024
+
+	// MaxConfigPayload bounds the bytes of one config payload. A capture
+	// line may be longer — a full capture carries whatever payloads the
+	// broker holds, and the tools never decode a non-config one — but a
+	// config is decoded into a tree that costs many times its bytes. A
+	// forty-entity device document is well under 100 KiB.
+	MaxConfigPayload = 1 << 20
+
+	// MaxConfigValues bounds the values in one config payload: objects,
+	// arrays and the members and elements in them. Decoded, a small value
+	// costs a few hundred bytes of heap, so this — not the byte size —
+	// is what bounds the memory one config line can take. A forty-entity
+	// device document holds a few thousand.
+	MaxConfigValues = 100_000
+)
+
+// prescan checks a JSON text before it is decoded: valid UTF-8, no lone
+// surrogate escape, nesting no deeper than [MaxDepth], and no more than
+// [MaxConfigValues] values. It walks the bytes once without allocating. It
+// does not validate the syntax; the decoder after it does.
+func prescan(b []byte) error {
+	if !utf8.Valid(b) {
+		return fmt.Errorf("%w: invalid UTF-8", ErrUnparseable)
+	}
+	depth, values := 0, 0
+	opened := false // the last token opened a container
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		switch c {
+		case ' ', '\t', '\n', '\r':
+			continue
+		case '{', '[':
+			if opened {
+				values++
+			}
+			depth++
+			if depth > MaxDepth {
+				return fmt.Errorf("%w: nested deeper than %d", ErrUnparseable, MaxDepth)
+			}
+			values++
+			opened = true
+		case '}', ']':
+			depth--
+			opened = false
+		case ',':
+			values++
+			opened = false
+		case '"':
+			if opened {
+				values++
+				opened = false
+			}
+			end, err := scanString(b, i+1)
+			if err != nil {
+				return err
+			}
+			i = end
+		default:
+			if opened {
+				values++
+				opened = false
+			}
+		}
+		if values > MaxConfigValues {
+			return fmt.Errorf("%w: more than %d values", ErrTooLarge, MaxConfigValues)
+		}
+	}
+	return nil
+}
+
+// scanString walks a JSON string from the byte after its opening quote and
+// returns the offset of its closing quote (or the end of b), refusing a
+// surrogate escape that is not a high half followed at once by a low half.
+func scanString(b []byte, i int) (int, error) {
+	for ; i < len(b); i++ {
+		switch b[i] {
+		case '"':
+			return i, nil
+		case '\\':
+			if i+1 < len(b) && b[i+1] == 'u' {
+				r, ok := hex4(b, i+2)
+				if !ok {
+					// Not an escape the decoder accepts; it says so.
+					i++
+					continue
+				}
+				switch {
+				case r >= 0xDC00 && r <= 0xDFFF:
+					return 0, fmt.Errorf("%w: lone surrogate escape \\u%04x", ErrUnparseable, r)
+				case r >= 0xD800 && r <= 0xDBFF:
+					low, ok := rune(0), false
+					if i+7 < len(b) && b[i+6] == '\\' && b[i+7] == 'u' {
+						low, ok = hex4(b, i+8)
+					}
+					if !ok || low < 0xDC00 || low > 0xDFFF {
+						return 0, fmt.Errorf("%w: lone surrogate escape \\u%04x", ErrUnparseable, r)
+					}
+					i += 11
+				default:
+					i += 5
+				}
+				continue
+			}
+			i++
+		}
+	}
+	return i, nil
+}
+
+// hex4 reads four hex digits at b[i:].
+func hex4(b []byte, i int) (rune, bool) {
+	if i+4 > len(b) {
+		return 0, false
+	}
+	var r rune
+	for _, c := range b[i : i+4] {
+		r <<= 4
+		switch {
+		case c >= '0' && c <= '9':
+			r |= rune(c - '0')
+		case c >= 'a' && c <= 'f':
+			r |= rune(c - 'a' + 10)
+		case c >= 'A' && c <= 'F':
+			r |= rune(c - 'A' + 10)
+		default:
+			return 0, false
+		}
+	}
+	return r, true
+}
+
+// Reason phrases an [Object] error for a report: what Home Assistant cannot
+// parse, what the tools do not decode, and what is not an object.
+func Reason(err error) string {
+	switch {
+	case errors.Is(err, ErrUnparseable):
+		return fmt.Sprintf("Home Assistant cannot parse this payload: %v", err)
+	case errors.Is(err, ErrTooLarge):
+		return fmt.Sprintf("config payload not checked, it is %v", err)
+	default:
+		return fmt.Sprintf("config payload is not a JSON object: %v", err)
+	}
+}
+
 // Object decodes a payload that should be a JSON object, returning nil for
 // an empty one — exactly the payloads [IsEmpty] calls a retraction — and an
 // error for everything else that is not an object, a blank string and the
@@ -145,7 +306,13 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 	if trimmed == "" || trimmed == "null" || trimmed == `""` {
 		return nil, nil
 	}
+	// Checked before anything is decoded: the outer text for invalid
+	// UTF-8 and lone surrogates (which unquoting would turn into U+FFFD),
+	// then the object itself for those and for the decode budget.
 	if trimmed[0] == '"' {
+		if err := prescan(raw); err != nil {
+			return nil, err
+		}
 		var s string
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return nil, err
@@ -157,6 +324,12 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 			return nil, errors.New("config payload is blank, not empty")
 		}
 		raw = json.RawMessage(s)
+	}
+	if len(raw) > MaxConfigPayload {
+		return nil, fmt.Errorf("%w: %d bytes, more than %d", ErrTooLarge, len(raw), MaxConfigPayload)
+	}
+	if err := prescan(raw); err != nil {
+		return nil, err
 	}
 	var body map[string]any
 	if err := json.Unmarshal(raw, &body); err != nil {

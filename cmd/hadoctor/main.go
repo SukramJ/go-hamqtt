@@ -180,7 +180,7 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		if err != nil {
 			c.malformed = append(c.malformed, diagnosis{
 				topic.Label(), "malformed-config",
-				fmt.Sprintf("config payload on %q is not a JSON object: %v", rec.Topic, err),
+				fmt.Sprintf("%s (on %q)", dump.Reason(err), rec.Topic),
 			})
 			return nil
 		}

@@ -119,7 +119,7 @@ func scan(in io.Reader, prefix string, emit func([]finding)) (int, error) {
 			// error (dump.Read).
 			emit([]finding{{
 				topic: rec.Topic, entity: topic.Label(), blocking: true,
-				text: fmt.Sprintf("config payload is not a JSON object: %v", err),
+				text: dump.Reason(err),
 			}})
 			return nil
 		}
