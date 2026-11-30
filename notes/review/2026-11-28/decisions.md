@@ -103,14 +103,14 @@ wave here.
 | CodeQL taint needs a constant barrier; a sanitiser it cannot see through does not clear the alert | Peer text into logs (`publisher/instance.go:289`, `:306`, `set.go:215`, `command.go:1162`) |
 | Required checks are set by `PATCH …/required_status_checks` with the full list, never one context at a time | Row 10's reading above |
 
-## Owner decisions on this plan's open questions
+## 2026-11-30, go-hamqtt
 
-Placeholder: rows 56 onward answer `README.md`, "Open questions for the
-owner", 1–4, once the owner has answered them as a wizard.
+Owner decisions on the plan's open questions 1–4 (wizard, 2026-11-30); the
+owner took the recommendation in all four.
 
 | # | Subject | Decision |
 | --- | --- | --- |
-| 56 | When go-mqtt v1.9.0 and go-ha-catalog v0.5.0 are lifted (open question 1) | open |
-| 57 | The version at the end (open question 2) | open |
-| 58 | How far the review reads the nine consumers (open question 3) | open |
-| 59 | The Home Assistant core reference (open question 4) | open |
+| 56 | When go-mqtt v1.9.0 and go-ha-catalog v0.5.0 are lifted (open question 1) | **Phase 0, the first commit of its fix wave**: both pins move, the catalog is loaded once (CR-P1-api-155), no deprecated go-mqtt identifier, `make generate` and `TestValidateIsUnchanged` read against the new tables; phase 1 reads against the new pins |
+| 57 | The version at the end (open question 2) | **v0.42.0**: breaks from the review as a minor bump (decision 4); v1.0.0 is a separate decision after the lift wave |
+| 58 | How far the review reads the nine consumers (open question 3) | **Call sites as evidence** (as go-mqtt decision 23): reviewers read how the consumers call go-hamqtt to judge API findings; a defect in a consumer becomes an issue there or a lift-wave item, not a fix here |
+| 59 | The Home Assistant core reference (open question 4) | **Core 2026.11.3**, the snapshot go-ha-catalog v0.5.0 carries, fetched in phase 0 with its SHA-256; phase 3 cite re-reads every core citation against it, a changed line is a finding |
