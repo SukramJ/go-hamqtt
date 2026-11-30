@@ -11,8 +11,9 @@ import (
 )
 
 // TestSlugTransliteratesUmlauts is the defect one reference bridge shipped by
-// omitting this step: "Größe" slugged to "gr_e", diverging from Home
-// Assistant's own slugify and from its five sibling projects.
+// omitting this step: "Größe" slugged to "gr_e", diverging from its sibling
+// projects. The ae/oe/ue/ss expansion is the family's convention; Home
+// Assistant's own slugify (python-slugify 9.1.3) writes "grosse".
 func TestSlugTransliteratesUmlauts(t *testing.T) {
 	t.Parallel()
 
