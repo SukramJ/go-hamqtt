@@ -87,7 +87,7 @@ func TestObjectAcceptsBothShapes(t *testing.T) {
 	if err != nil || asString["a"] != float64(1) {
 		t.Fatalf("string form: %v %v", asString, err)
 	}
-	for _, empty := range []string{``, `null`, `""`, `"   "`} {
+	for _, empty := range []string{``, `null`, `""`} {
 		got, err := dump.Object(json.RawMessage(empty))
 		if err != nil || got != nil {
 			t.Errorf("%q: got %v %v, want nil", empty, got, err)
@@ -200,5 +200,22 @@ func TestReadEscapesTheTopicInItsError(t *testing.T) {
 	}
 	if strings.ContainsRune(err.Error(), 0x1b) || !strings.Contains(err.Error(), `a\x1b[2Jb`) {
 		t.Errorf("err = %q, want the topic escaped", err)
+	}
+}
+
+// TestClipCutsAtARuneBoundary: a clipped label is still valid UTF-8, so
+// Printable shows the label's text rather than an escaped half rune, and a
+// short label is left exactly as it was.
+func TestClipCutsAtARuneBoundary(t *testing.T) {
+	t.Parallel()
+
+	if got := dump.Clip("abc", 3); got != "abc" {
+		t.Errorf("Clip(abc, 3) = %q", got)
+	}
+	if got := dump.Clip("abcd", 3); got != "abc…" {
+		t.Errorf("Clip(abcd, 3) = %q", got)
+	}
+	if got := dump.Clip("aéé", 2); got != "a…" {
+		t.Errorf("Clip(aéé, 2) = %q, want the cut before the split rune", got)
 	}
 }

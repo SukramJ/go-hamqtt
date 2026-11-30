@@ -83,7 +83,7 @@ func FuzzObject(f *testing.F) {
 	for _, s := range []string{
 		`{"name":"T","unique_id":"u"}`, `"{\"name\":\"T\"}"`, `""`, `null`, ``, `  `, `"  "`,
 		`[]`, `1`, `"x"`, `"\"\""`, `{"a":{"b":[1,{"c":null}]}}`, `"null"`, `{`, `"{"`,
-		`{"a":1}  `, `"\u0000"`, `{"a":1,"a":2}`,
+		`{"a":1}  `, `"\u0000"`, `{"a":1,"a":2}`, `" null "`, `"\t"`,
 	} {
 		f.Add([]byte(s))
 	}
@@ -91,6 +91,11 @@ func FuzzObject(f *testing.F) {
 		body, err := dump.Object(raw)
 		if dump.IsEmpty(raw) && (body != nil || err != nil) {
 			t.Fatalf("IsEmpty(%q) but Object = %v, %v", raw, body, err)
+		}
+		// The converse: no body and no error is a retraction and nothing
+		// else, or a payload Home Assistant cannot parse passes as one.
+		if !dump.IsEmpty(raw) && body == nil && err == nil {
+			t.Fatalf("Object(%q) = nil, nil but IsEmpty is false", raw)
 		}
 		trimmed := bytes.TrimSpace(raw)
 		if err != nil || body == nil || trimmed[0] != '{' {

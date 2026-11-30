@@ -41,6 +41,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 
@@ -68,22 +69,36 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 	prefix := fs.String("prefix", discovery.DefaultPrefix, "discovery prefix to strip from topics")
 	quiet := fs.Bool("quiet", false, "print only the summary")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		// The capture is read from stdin only. A file name here used to be
+		// ignored, and with stdin from /dev/null the run passed green
+		// having read nothing.
+		fprintf(errOut, "hacheck: unexpected argument %q\nusage: hacheck [-prefix p] [-quiet] < capture.ndjson\n",
+			fs.Arg(0))
 		return 2
 	}
 
-	findings, scanned, err := run(in, *prefix)
+	rep := &reporter{w: out, quiet: *quiet}
+	scanned, err := scan(in, *prefix, rep.record)
 	if err != nil {
+		// The findings of the records before it are already printed; the
+		// summary is not, so a broken capture cannot read as a clean run.
 		fprintf(errOut, "hacheck: %v\n", err)
 		return 2
 	}
-	return report(out, findings, scanned, *quiet)
+	return rep.finish(scanned)
 }
 
-func run(in io.Reader, prefix string) ([]finding, int, error) {
-	var (
-		findings []finding
-		scanned  int
-	)
+// scan reads the capture and hands each config record's findings to emit as
+// soon as the record is checked, so nothing accumulates across the capture.
+// It returns how many config records it read.
+func scan(in io.Reader, prefix string, emit func([]finding)) (int, error) {
+	scanned := 0
 	err := dump.Read(in, func(rec dump.Record) error {
 		// Decide on the topic before touching the payload. An operator
 		// dumping `homeassistant/#` catches the integration's own status
@@ -102,10 +117,10 @@ func run(in io.Reader, prefix string) ([]finding, int, error) {
 			// the run goes on, so one such record cannot hide every config
 			// after it. A line that is not a record at all is still an
 			// error (dump.Read).
-			findings = append(findings, finding{
+			emit([]finding{{
 				topic: rec.Topic, entity: topic.Label(), blocking: true,
 				text: fmt.Sprintf("config payload is not a JSON object: %v", err),
-			})
+			}})
 			return nil
 		}
 		if body == nil {
@@ -114,13 +129,24 @@ func run(in io.Reader, prefix string) ([]finding, int, error) {
 			// down, which the summary should not hide.
 			return nil
 		}
-		findings = append(findings, check(rec.Topic, topic, body, prefix)...)
+		if !topic.CoreReads() {
+			// Home Assistant ignores a config on this topic, so the entity
+			// does not exist and judging its body would only distract.
+			emit([]finding{{
+				topic: rec.Topic, entity: topic.Label(), blocking: true,
+				text: "Home Assistant ignores this topic: its platform is not a discovery " +
+					"component or an id is outside [a-zA-Z0-9_-]",
+			}})
+			return nil
+		}
+		// Abbreviated keys and the `~` topic base are legal on the wire and
+		// expanded before Home Assistant reads a key; everything below reads
+		// keys literally.
+		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
+		emit(check(rec.Topic, topic, body, prefix))
 		return nil
 	})
-	if err != nil {
-		return nil, scanned, err
-	}
-	return findings, scanned, nil
+	return scanned, err
 }
 
 // check validates one retained config, in whichever of the two discovery
@@ -134,28 +160,22 @@ func check(topic string, t dump.Topic, body map[string]any, prefix string) []fin
 }
 
 func checkBundle(topic, node string, body map[string]any, prefix string) []finding {
-	comps, ok := body["components"].(map[string]any)
-	if !ok {
+	if _, ok := body["components"].(map[string]any); !ok {
 		return []finding{{
 			topic: topic, entity: node, blocking: true,
 			text: `a device bundle needs a "components" object`,
 		}}
 	}
-	keys := make([]string, 0, len(comps))
-	for k := range comps {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
 
 	// The document's own frame may carry an availability list that applies
 	// to every component, so it is checked once here rather than missed
 	// entirely — a wrongly-treed topic there affects the whole device.
 	out := checkAvailabilityTree(topic, node, body, prefix)
-	for _, key := range keys {
-		comp, ok := comps[key].(map[string]any)
+	for _, c := range bundleComponents(node, body) {
+		comp, ok := c.value.(map[string]any)
 		if !ok {
 			out = append(out, finding{
-				topic: topic, entity: node + "/" + key, blocking: true,
+				topic: topic, entity: c.label, blocking: true,
 				text: "component is not an object",
 			})
 			continue
@@ -163,7 +183,7 @@ func checkBundle(topic, node string, body map[string]any, prefix string) []findi
 		platform, _ := comp["platform"].(string)
 		if platform == "" {
 			out = append(out, finding{
-				topic: topic, entity: node + "/" + key, blocking: true,
+				topic: topic, entity: c.label, blocking: true,
 				text: "component carries no platform",
 			})
 			continue
@@ -172,11 +192,61 @@ func checkBundle(topic, node string, body map[string]any, prefix string) []findi
 			// Platform and nothing else is a deletion, not a broken entity.
 			continue
 		}
-		out = append(out, collect(topic, node+"/"+key,
+		out = append(out, collect(topic, c.label,
 			discovery.ValidateBody(hacatalog.Platform(platform), comp))...)
-		out = append(out, checkRuntime(topic, node+"/"+key, comp, prefix)...)
+		out = append(out, checkRuntime(topic, c.label, comp, prefix)...)
 	}
 	return out
+}
+
+// bundleComponent is one entry of a device document's component lists.
+type bundleComponent struct {
+	label string
+	value any
+}
+
+// bundleComponents lists a document's components: its own `components`,
+// labelled `<node>/<key>`, then those of each `child_devices` entry,
+// labelled `<node>/<child>/<key>` — Home Assistant creates both as entities
+// of the document. A child is named by its first identifier, or by its
+// index when it has none.
+func bundleComponents(node string, body map[string]any) []bundleComponent {
+	var out []bundleComponent
+	add := func(prefix string, comps map[string]any) {
+		keys := make([]string, 0, len(comps))
+		for k := range comps {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, bundleComponent{label: prefix + "/" + k, value: comps[k]})
+		}
+	}
+	comps, _ := body["components"].(map[string]any)
+	add(node, comps)
+	children, _ := body["child_devices"].([]any)
+	for i, c := range children {
+		child, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		comps, _ := child["components"].(map[string]any)
+		add(node+"/"+childName(child, i), comps)
+	}
+	return out
+}
+
+// childName is a child device's first identifier, or its index.
+func childName(child map[string]any, i int) string {
+	if ids, ok := child["identifiers"].([]any); ok && len(ids) > 0 {
+		if s, ok := ids[0].(string); ok && s != "" {
+			return s
+		}
+	}
+	if s, ok := child["identifiers"].(string); ok && s != "" {
+		return s
+	}
+	return strconv.Itoa(i)
 }
 
 // collect turns one validation result into findings, keeping the distinction
@@ -200,33 +270,73 @@ func collect(topic, entity string, err error) []finding {
 	return out
 }
 
-func report(w io.Writer, findings []finding, scanned int, quiet bool) int {
-	blocking := 0
+// maxPerEntity bounds the findings printed for one entity of one record. A
+// single config can carry thousands of findings of one kind (an unknown key
+// each, an availability topic each); the first ones say what is wrong, and
+// the summary still counts all of them.
+const maxPerEntity = 50
+
+// maxLabel bounds the bytes of an entity label printed per line; see
+// [dump.Clip].
+const maxLabel = 120
+
+// reporter prints findings as they arrive and keeps only the counts, so the
+// report costs the same memory for a capture of ten records as for one of a
+// million.
+type reporter struct {
+	w                  io.Writer
+	quiet              bool
+	blocking, advisory int
+}
+
+// record prints one record's findings, at most [maxPerEntity] per entity
+// followed by how many it left out, and counts all of them.
+func (r *reporter) record(findings []finding) {
+	shown := map[string]int{}
+	var order []string
 	for _, f := range findings {
 		if f.blocking {
-			blocking++
+			r.blocking++
+		} else {
+			r.advisory++
+		}
+		if r.quiet {
+			continue
+		}
+		n := shown[f.entity]
+		if n == 0 {
+			order = append(order, f.entity)
+		}
+		shown[f.entity] = n + 1
+		if n >= maxPerEntity {
+			continue
+		}
+		mark := "~"
+		if f.blocking {
+			mark = "-"
+		}
+		// Both come from the capture, which anyone who can publish to the
+		// broker writes; see dump.Printable.
+		fprintf(r.w, "%s %s: %s\n", mark, dump.Printable(dump.Clip(f.entity, maxLabel)), dump.Printable(f.text))
+	}
+	for _, e := range order {
+		if n := shown[e]; n > maxPerEntity {
+			fprintf(r.w, "  %s: … and %d more\n", dump.Printable(dump.Clip(e, maxLabel)), n-maxPerEntity)
 		}
 	}
-	if !quiet {
-		for _, f := range findings {
-			mark := "~"
-			if f.blocking {
-				mark = "-"
-			}
-			// Both come from the capture, which anyone who can publish
-			// to the broker writes; see dump.Printable.
-			fprintf(w, "%s %s: %s\n", mark, dump.Printable(f.entity), dump.Printable(f.text))
-		}
-		if len(findings) > 0 {
-			fprintf(w, "\n")
-		}
+}
+
+// finish prints the summary and returns the exit code.
+func (r *reporter) finish(scanned int) int {
+	if !r.quiet && r.blocking+r.advisory > 0 {
+		fprintf(r.w, "\n")
 	}
 	// Both numbers, always. "0 blocking" alone cannot be told apart from a
 	// run that read nothing, which is the failure an operator is most likely
 	// to have and least likely to notice.
-	fprintf(w, "%d payload(s) checked, %d blocking, %d advisory\n",
-		scanned, blocking, len(findings)-blocking)
-	if blocking > 0 {
+	fprintf(r.w, "%d payload(s) checked, %d blocking, %d advisory\n",
+		scanned, r.blocking, r.advisory)
+	if r.blocking > 0 {
 		return 1
 	}
 	return 0

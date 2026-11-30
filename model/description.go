@@ -138,7 +138,9 @@ func (a Availability) Resolved() ([]AvailabilityLevel, AvailabilityMode) {
 	if slices.Contains(a.Levels, LevelNone) {
 		return nil, ""
 	}
-	levels := a.Levels
+	// A copy: a caller that appends to or edits the result must not edit
+	// the description.
+	levels := slices.Clone(a.Levels)
 	if len(levels) == 0 {
 		levels = []AvailabilityLevel{LevelBridge, LevelDevice}
 	}
@@ -366,14 +368,24 @@ type Description struct {
 	Extra map[string]any
 }
 
-// Clone returns a deep-enough copy for an enricher to mutate without touching
-// the original: the maps and slices an enricher is likely to write are copied,
-// the immutable values are shared.
+// Clone returns a copy for an enricher to mutate without touching the
+// original: every pointer, map and slice reachable from the description is
+// copied — the tri-state and bound pointers, the option vocabulary and each
+// option label's translations included. Extra's values are the exception:
+// they are shared, so a nested map or slice in Extra is the caller's to
+// copy before writing into it.
 func (d *Description) Clone() *Description {
 	if d == nil {
 		return nil
 	}
 	out := *d
+	out.Enabled = clonePtr(d.Enabled)
+	out.Precision = clonePtr(d.Precision)
+	out.Min = clonePtr(d.Min)
+	out.Max = clonePtr(d.Max)
+	out.Step = clonePtr(d.Step)
+	out.Optimistic = clonePtr(d.Optimistic)
+	out.Multiplier = clonePtr(d.Multiplier)
 	if d.Name.Lang != nil {
 		out.Name.Lang = make(map[string]string, len(d.Name.Lang))
 		maps.Copy(out.Name.Lang, d.Name.Lang)
@@ -394,11 +406,23 @@ func (d *Description) Clone() *Description {
 		opts.Codes = append([]string(nil), d.Options.Codes...)
 		if d.Options.Labels != nil {
 			opts.Labels = make(map[string]Localized, len(d.Options.Labels))
-			maps.Copy(opts.Labels, d.Options.Labels)
+			for k, l := range d.Options.Labels {
+				l.Lang = maps.Clone(l.Lang)
+				opts.Labels[k] = l
+			}
 		}
 		out.Options = &opts
 	}
 	return &out
+}
+
+// clonePtr returns a pointer to a copy of *p, or nil.
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 // NoValueTemplate is the [Description.ValueTemplate] value that publishes no

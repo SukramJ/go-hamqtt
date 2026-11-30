@@ -155,9 +155,12 @@ func TestIdentityValidity(t *testing.T) {
 	if (model.Identity{}).UID() != "" {
 		t.Error("an empty identity produced a uid")
 	}
+	// Home Assistant accepts a connection-only device block, but every id
+	// this module derives comes from the primary identifier, so without one
+	// all such devices would share a node id.
 	byConn := model.Identity{Connections: []model.Connection{{Type: "mac", Value: "aa"}}}
-	if !byConn.Valid() {
-		t.Error("a connection-only identity reported invalid — Home Assistant accepts one")
+	if byConn.Valid() {
+		t.Error("a connection-only identity reported valid, with no UID to derive ids from")
 	}
 	if (*model.Device)(nil).UID() != "" {
 		t.Error("a nil device panicked or produced a uid")
@@ -354,13 +357,13 @@ func TestAnIdentifierWithNoValueNamesNothing(t *testing.T) {
 		t.Errorf("UID() = %q, want empty", got)
 	}
 
-	// A connection alone still identifies a device — that is Home
-	// Assistant's own rule, not a concession.
+	// A connection beside the empty primary does not rescue it: the ids
+	// this module derives come from the primary alone.
 	withConn := model.Identity{
 		IDs:         []model.Identifier{{}},
 		Connections: []model.Connection{{Type: "mac", Value: "aa:bb:cc:dd:ee:ff"}},
 	}
-	if !withConn.Valid() {
-		t.Error("an identity with a connection reported invalid")
+	if withConn.Valid() {
+		t.Error("an identity with an empty primary reported valid because of a connection")
 	}
 }

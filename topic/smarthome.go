@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"sukramj.dev/go-hamqtt/model"
 )
@@ -119,8 +120,16 @@ type SmartHomeLayout interface {
 // with [SmartHome.Status] and [SmartHome.Set], which take items directly.
 //
 // Every item segment goes through [Safe]; the name does not, because a
-// multi-level base would not survive it. The zero value has no name and
+// multi-level base would not survive it; the constructors refuse a name
+// with a character Safe would replace. The zero value has no name and
 // renders nothing; construct one with [NewSmartHome].
+//
+// SmartHome is not injective (see [Layout]). State and Availability share
+// the status function, so a state with no channel, an unset bucket and
+// path `[online]` is the device's availability topic, and a state with an
+// unset bucket and path `[event]`, `[impulse]` or `[device_error]` is the
+// pulse topic of its channel. State and Command do not check the address — a
+// consumer that overrides them builds item paths of its own.
 type SmartHome struct {
 	name       string
 	conformant bool
@@ -163,6 +172,17 @@ func checkName(name string, multiLevel bool) error {
 	if name == "" {
 		return fmt.Errorf("%w: empty", ErrInvalidName)
 	}
+	// The name opens every topic of the instance unsanitised, so what Safe
+	// would replace in a segment — besides the level separator, handled
+	// below — makes every one of them a topic the broker refuses.
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("%w: %q is not valid UTF-8", ErrInvalidName, name)
+	}
+	for _, r := range name {
+		if r != '/' && unsafeRune(r) {
+			return fmt.Errorf("%w: %q contains %U, which no topic can carry", ErrInvalidName, name, r)
+		}
+	}
 	if strings.HasPrefix(name, "$") {
 		return fmt.Errorf("%w: %q starts with $, which MQTT reserves for the broker", ErrInvalidName, name)
 	}
@@ -196,6 +216,9 @@ func (l SmartHome) fn(function string, item []string) string {
 	// `$` in the item path is an ordinary character (see Join).
 	rest := joinLevels(item)
 	if l.name == "" || rest == "" {
+		return ""
+	}
+	if len(l.name)+len(function)+len(rest)+2 > MaxTopicLen {
 		return ""
 	}
 	return l.name + "/" + function + "/" + rest
