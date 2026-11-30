@@ -135,20 +135,6 @@ func TestConformanceCommandTopicIsCoveredByTheCommandSubscription(t *testing.T) 
 	}
 }
 
-// TestConformanceCommandRoutingDispatchesToTheAdvertisedTopic is the half of
-// the command invariant that needs the routing plane.
-//
-// Skipped, not removed: the check it owes is the one no other test can make —
-// that the topic a config advertises is the topic a dispatcher actually
-// routes, and that a resubscribe after a reconnect restores exactly that set.
-// Writing it against a guessed API would pin the guess rather than the
-// contract.
-func TestConformanceCommandRoutingDispatchesToTheAdvertisedTopic(t *testing.T) {
-	t.Skip("the command-routing plane (publisher/command.go) is not in this tree; " +
-		"see TestConformanceCommandTopicIsCoveredByTheCommandSubscription for the half " +
-		"reachable through StateConfig.CommandFilters")
-}
-
 // TestConformanceStateAndCommandTopicsAreDisjoint pins that no topic is both.
 //
 // Checked across the whole fleet rather than per entity, because the
