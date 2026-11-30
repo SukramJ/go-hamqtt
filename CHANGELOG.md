@@ -159,6 +159,12 @@ fine, because a change here moves them.
 - `topic.MaxTopicLen` (65 535): `topic.Join` and `SmartHome` return `""`
   for a longer topic, which MQTT cannot carry.
 
+- `publisher.Runtime.BirthTopic()`: the topic `WatchBirth` listens on,
+  the resolved `Config.BirthTopic` (`homeassistant/status` unless set,
+  whatever the discovery prefix). A consumer that subscribes to Home
+  Assistant's birth message on its own takes the topic from here, so the
+  two cannot disagree.
+
 ### Changed
 
 - **Behaviour:** `Inspect` and `InspectBody` report per-entity refusals core
@@ -611,6 +617,46 @@ fine, because a change here moves them.
   ids, and `entity_category: config` on a sensor or binary sensor is a
   schema refusal.
 
+- **Behaviour:** the errors of `SetValue.Bool`, `Number` and `Enum` cut
+  the peer's value as the router's log lines do (the first bytes and the
+  length), so a payload of packet size no longer becomes an error string of
+  up to four times that size.
+- **Behaviour:** a value that contains itself (a map holding itself, for
+  example) is refused at once with encoding/json's cycle error by
+  `Envelope.JSON`, `RenderRawValue`, `PublishValue` and `PublishStatus`;
+  since the non-finite rule above it could be walked to the depth bound
+  instead, which did not return. `ErrNonFiniteValue` is reported only for
+  a NaN or an infinity, never for a cycle, and now also for one in
+  `Observation.Ext`, where it was encoding/json's error.
+- **Behaviour:** on a raw-encoded topic a value of a named scalar type
+  (`type Mode string`, `type Celsius float64`) renders as its kind does:
+  a named string unquoted, a named float in decimal (`1000000000000000000000`,
+  not `1e+21`). A type that implements `json.Marshaler` or
+  `encoding.TextMarshaler` keeps its own encoding. Migration: a template
+  that removed the quotes of such a value no longer needs to.
+- **Behaviour:** `Runtime.PublishComponent` refuses a node or object id
+  outside `[a-zA-Z0-9_-]` and a platform Home Assistant does not subscribe
+  discovery for, with an error matching `discovery.ErrUnpublishable`,
+  before anything is published or retracted — as `PublishBundle` refuses
+  its node id. Such a config was never read, and a `/` in the node id made
+  the retraction of the superseded document clear another document's
+  topic. Migration: keep both ids within `discovery.IsCoreID`.
+- **Behaviour:** when a birth replay finds a config or state topic
+  retracted beside it and retracts it once more, a `Publish` (or
+  `PublishStatus`) of that topic started meanwhile waits for that
+  retraction and lands after it, and one already on the wire keeps its
+  gate open, so the next identical publish goes out. Before, the entity
+  could stay deleted until the next birth. Migration: none for a caller; a
+  test that publishes from inside a transport hook during the replay's
+  re-retraction does so in a goroutine.
+
+### Deprecated
+
+- `publisher.BirthTopic(prefix)`: under a non-default discovery prefix it
+  is not where Home Assistant announces itself, which is why `WatchBirth`
+  listens on `Config.BirthTopic`. Migration: subscribe to
+  `Runtime.BirthTopic()`.
+
 ### Removed
 
 - **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,
@@ -631,6 +677,12 @@ fine, because a change here moves them.
   `model.EntitySource`). No consumer imported it (measured on the nine
   consumers' `origin/main`, 2026-11-29). Migration: implement the
   two `model` interfaces in the consumer; they are unchanged.
+- **Breaking:** `discovery.Dynamic`. Nothing in the module read it and
+  no consumer implemented it (measured on the nine consumers'
+  `origin/main`, 2026-11-30); a marker the library does not act on
+  promised a re-render it never did. Migration: delete the
+  `DiscoveryTriggers` method, or keep it as a method of your own type;
+  re-render by publishing the changed bundle.
 
 ## [0.41.0] - 2026-11-26
 
