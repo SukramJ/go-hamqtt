@@ -540,7 +540,7 @@ so a deployment restricts publishing on these topics:
 | --- | --- |
 | the bridge's command topics: `<root>/…/set` with `topic.Default`, `<name>/set/…` with `topic.SmartHome` | Home Assistant and the clients meant to control the devices |
 | `<name>/maintenance/set/#` | operator tooling only |
-| the birth topic, `<prefix>/status` by default | Home Assistant only |
+| the birth topic, `Config.BirthTopic` (`homeassistant/status` by default, whatever the prefix) | Home Assistant only |
 | the discovery prefix, `<prefix>/#` | the bridge and Home Assistant |
 | the bridge's own state, availability and `info` topics | the bridge only |
 
