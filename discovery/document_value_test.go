@@ -43,7 +43,7 @@ func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 		"https port":    func(b *discovery.Bundle) { b.Device.ConfigurationURL = "https://dev.local:8443/x" },
 		"homeassistant": func(b *discovery.Bundle) { b.Device.ConfigurationURL = "homeassistant://config/devices" },
 		"support https": func(b *discovery.Bundle) { b.Origin.URL = "https://github.com/x/y" },
-		// cv.configuration_url (schemas.py:219 at 2026.11.3), HQ-P2-disc-151.
+		// cv.configuration_url (schemas.py:218 at 2026.11.3), HQ-P2-disc-151.
 		"support homeassistant": func(b *discovery.Bundle) { b.Origin.URL = "homeassistant://config" },
 	}
 	for name, mutate := range ok {
