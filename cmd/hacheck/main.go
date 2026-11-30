@@ -41,6 +41,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 
@@ -68,6 +69,17 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 	prefix := fs.String("prefix", discovery.DefaultPrefix, "discovery prefix to strip from topics")
 	quiet := fs.Bool("quiet", false, "print only the summary")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		// The capture is read from stdin only. A file name here used to be
+		// ignored, and with stdin from /dev/null the run passed green
+		// having read nothing.
+		fprintf(errOut, "hacheck: unexpected argument %q\nusage: hacheck [-prefix p] [-quiet] < capture.ndjson\n",
+			fs.Arg(0))
 		return 2
 	}
 
@@ -114,6 +126,20 @@ func run(in io.Reader, prefix string) ([]finding, int, error) {
 			// down, which the summary should not hide.
 			return nil
 		}
+		if !topic.CoreReads() {
+			// Home Assistant ignores a config on this topic, so the entity
+			// does not exist and judging its body would only distract.
+			findings = append(findings, finding{
+				topic: rec.Topic, entity: topic.Label(), blocking: true,
+				text: "Home Assistant ignores this topic: its platform is not a discovery " +
+					"component or an id is outside [a-zA-Z0-9_-]",
+			})
+			return nil
+		}
+		// Abbreviated keys and the `~` topic base are legal on the wire and
+		// expanded before Home Assistant reads a key; everything below reads
+		// keys literally.
+		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
 		findings = append(findings, check(rec.Topic, topic, body, prefix)...)
 		return nil
 	})
@@ -134,28 +160,22 @@ func check(topic string, t dump.Topic, body map[string]any, prefix string) []fin
 }
 
 func checkBundle(topic, node string, body map[string]any, prefix string) []finding {
-	comps, ok := body["components"].(map[string]any)
-	if !ok {
+	if _, ok := body["components"].(map[string]any); !ok {
 		return []finding{{
 			topic: topic, entity: node, blocking: true,
 			text: `a device bundle needs a "components" object`,
 		}}
 	}
-	keys := make([]string, 0, len(comps))
-	for k := range comps {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
 
 	// The document's own frame may carry an availability list that applies
 	// to every component, so it is checked once here rather than missed
 	// entirely — a wrongly-treed topic there affects the whole device.
 	out := checkAvailabilityTree(topic, node, body, prefix)
-	for _, key := range keys {
-		comp, ok := comps[key].(map[string]any)
+	for _, c := range bundleComponents(node, body) {
+		comp, ok := c.value.(map[string]any)
 		if !ok {
 			out = append(out, finding{
-				topic: topic, entity: node + "/" + key, blocking: true,
+				topic: topic, entity: c.label, blocking: true,
 				text: "component is not an object",
 			})
 			continue
@@ -163,7 +183,7 @@ func checkBundle(topic, node string, body map[string]any, prefix string) []findi
 		platform, _ := comp["platform"].(string)
 		if platform == "" {
 			out = append(out, finding{
-				topic: topic, entity: node + "/" + key, blocking: true,
+				topic: topic, entity: c.label, blocking: true,
 				text: "component carries no platform",
 			})
 			continue
@@ -172,11 +192,61 @@ func checkBundle(topic, node string, body map[string]any, prefix string) []findi
 			// Platform and nothing else is a deletion, not a broken entity.
 			continue
 		}
-		out = append(out, collect(topic, node+"/"+key,
+		out = append(out, collect(topic, c.label,
 			discovery.ValidateBody(hacatalog.Platform(platform), comp))...)
-		out = append(out, checkRuntime(topic, node+"/"+key, comp, prefix)...)
+		out = append(out, checkRuntime(topic, c.label, comp, prefix)...)
 	}
 	return out
+}
+
+// bundleComponent is one entry of a device document's component lists.
+type bundleComponent struct {
+	label string
+	value any
+}
+
+// bundleComponents lists a document's components: its own `components`,
+// labelled `<node>/<key>`, then those of each `child_devices` entry,
+// labelled `<node>/<child>/<key>` — Home Assistant creates both as entities
+// of the document. A child is named by its first identifier, or by its
+// index when it has none.
+func bundleComponents(node string, body map[string]any) []bundleComponent {
+	var out []bundleComponent
+	add := func(prefix string, comps map[string]any) {
+		keys := make([]string, 0, len(comps))
+		for k := range comps {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, bundleComponent{label: prefix + "/" + k, value: comps[k]})
+		}
+	}
+	comps, _ := body["components"].(map[string]any)
+	add(node, comps)
+	children, _ := body["child_devices"].([]any)
+	for i, c := range children {
+		child, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		comps, _ := child["components"].(map[string]any)
+		add(node+"/"+childName(child, i), comps)
+	}
+	return out
+}
+
+// childName is a child device's first identifier, or its index.
+func childName(child map[string]any, i int) string {
+	if ids, ok := child["identifiers"].([]any); ok && len(ids) > 0 {
+		if s, ok := ids[0].(string); ok && s != "" {
+			return s
+		}
+	}
+	if s, ok := child["identifiers"].(string); ok && s != "" {
+		return s
+	}
+	return strconv.Itoa(i)
 }
 
 // collect turns one validation result into findings, keeping the distinction

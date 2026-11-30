@@ -25,6 +25,7 @@
 //
 //	form-conflict         one unique_id retained in BOTH discovery forms
 //	malformed-config      a config payload that is not a JSON object
+//	ignored-config        a config on a topic Home Assistant never reads
 //	command-echo          a command topic something also publishes
 //	dead-availability     an availability topic that carries nothing
 //	dead-state            a state topic that carries nothing
@@ -39,13 +40,16 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
+	"sukramj.dev/go-hamqtt/discovery"
 	"sukramj.dev/go-hamqtt/internal/dump"
 )
 
@@ -56,6 +60,16 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 	fs.SetOutput(errOut)
 	prefix := fs.String("prefix", "homeassistant", "discovery prefix")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		// The capture is read from stdin only; a file name here used to be
+		// ignored.
+		fprintf(errOut, "hadoctor: unexpected argument %q\nusage: hadoctor [-prefix p] < capture.ndjson\n",
+			fs.Arg(0))
 		return 2
 	}
 
@@ -91,7 +105,7 @@ type capture struct {
 	nonDiscovery int
 	declared     []entity
 	// malformed are the config topics whose payload is not a JSON object,
-	// each already phrased as a finding. Reported rather than returned as
+	// or that Home Assistant never reads, each already phrased as a finding. Reported rather than returned as
 	// an error: one such record must not end the run and hide every config
 	// after it.
 	malformed []diagnosis
@@ -141,7 +155,11 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		byUniqueID: map[string]*formsSeen{},
 	}
 	err := dump.Read(in, func(rec dump.Record) error {
-		if !dump.IsEmpty(rec.Payload) {
+		if dump.IsEmpty(rec.Payload) {
+			// A capture of live traffic can carry a value and then the
+			// retraction; the retraction is what is left on the broker.
+			delete(c.published, rec.Topic)
+		} else {
 			c.published[rec.Topic] = true
 		}
 		topic, ok := dump.ParseTopic(rec.Topic, prefix)
@@ -163,22 +181,28 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		if body == nil {
 			return nil
 		}
+		if !topic.CoreReads() {
+			// No entity exists for it, so its topics gate nothing.
+			c.malformed = append(c.malformed, diagnosis{
+				topic.Label(), "ignored-config",
+				fmt.Sprintf("Home Assistant ignores this topic (%q): its platform is not a "+
+					"discovery component or an id is outside [a-zA-Z0-9_-]", rec.Topic),
+			})
+			return nil
+		}
+		// Abbreviated keys and the `~` topic base are expanded before Home
+		// Assistant reads a topic; everything below reads keys literally.
+		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
 		if topic.Form == dump.FormBundle {
-			comps, _ := body["components"].(map[string]any)
-			keys := make([]string, 0, len(comps))
-			for k := range comps {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				comp, ok := comps[k].(map[string]any)
+			for _, bc := range bundleComponents(topic.Node, body) {
+				comp, ok := bc.value.(map[string]any)
 				if !ok || len(comp) <= 1 {
 					// Not an object, or a platform-only tombstone.
 					continue
 				}
 				c.entities++
 				c.noteUniqueID(comp, rec.Topic, dump.FormBundle)
-				c.declared = append(c.declared, read(topic.Node+"/"+k, comp, body))
+				c.declared = append(c.declared, read(bc.label, comp, body))
 			}
 			return nil
 		}
@@ -191,6 +215,56 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// bundleComponent is one entry of a device document's component lists.
+type bundleComponent struct {
+	label string
+	value any
+}
+
+// bundleComponents lists a document's components: its own `components`,
+// labelled `<node>/<key>`, then those of each `child_devices` entry,
+// labelled `<node>/<child>/<key>` — Home Assistant creates both as entities
+// of the document. A child is named by its first identifier, or by its
+// index when it has none.
+func bundleComponents(node string, body map[string]any) []bundleComponent {
+	var out []bundleComponent
+	add := func(prefix string, comps map[string]any) {
+		keys := make([]string, 0, len(comps))
+		for k := range comps {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, bundleComponent{label: prefix + "/" + k, value: comps[k]})
+		}
+	}
+	comps, _ := body["components"].(map[string]any)
+	add(node, comps)
+	children, _ := body["child_devices"].([]any)
+	for i, c := range children {
+		child, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		comps, _ := child["components"].(map[string]any)
+		add(node+"/"+childName(child, i), comps)
+	}
+	return out
+}
+
+// childName is a child device's first identifier, or its index.
+func childName(child map[string]any, i int) string {
+	if ids, ok := child["identifiers"].([]any); ok && len(ids) > 0 {
+		if s, ok := ids[0].(string); ok && s != "" {
+			return s
+		}
+	}
+	if s, ok := child["identifiers"].(string); ok && s != "" {
+		return s
+	}
+	return strconv.Itoa(i)
 }
 
 // read pulls the topics one entity depends on out of its body.
@@ -284,9 +358,10 @@ func rank(kind string) int {
 		// First because it is the only kind where the payload an operator
 		// is looking at is not the one Home Assistant is using.
 		return 0
-	case "malformed-config":
-		// Next: a config that is not an object declares no entity at all,
-		// so nothing else in the report can describe it.
+	case "malformed-config", "ignored-config":
+		// Next: a config that is not an object, or one on a topic Home
+		// Assistant never reads, declares no entity at all, so nothing else
+		// in the report can describe it.
 		return 1
 	case "command-echo":
 		// Then: the consumer is actively writing to a device it did not
@@ -332,7 +407,7 @@ func report(w io.Writer, found []diagnosis) int {
 	// failing a CI run somebody else's zigbee2mqtt would break.
 	if byKind["dead-availability"] > 0 || byKind["dead-state"] > 0 ||
 		byKind["form-conflict"] > 0 || byKind["command-echo"] > 0 ||
-		byKind["malformed-config"] > 0 {
+		byKind["malformed-config"] > 0 || byKind["ignored-config"] > 0 {
 		return 1
 	}
 	return 0
