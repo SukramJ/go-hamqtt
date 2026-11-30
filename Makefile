@@ -32,11 +32,16 @@ help: ## show this help
 # different gofumpt regenerates a file CI rejects.
 GOFUMPT_VERSION       ?= v0.11.0
 GOLANGCI_LINT_VERSION ?= v2.14.0
+# govulncheck is pinned for the same reason (CI's vuln job installs this
+# version and runs `make vuln`). Pinning the binary does not freeze the
+# answer: the vulnerability database is read at run time.
+GOVULNCHECK_VERSION   ?= v1.8.0
 
 .PHONY: setup
-setup: ## install developer tooling (gofumpt, golangci-lint)
+setup: ## install developer tooling (gofumpt, golangci-lint, govulncheck)
 	$(GO) install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 
 .PHONY: test
 test: ## run the full test suite with race detector
