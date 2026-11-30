@@ -140,3 +140,16 @@ Rows on held findings name them by ID only.
 | 74 | HQ-P2-bound-02 (revisits 61) | **Bounded drain**: `Stop` drains what was accepted on a fixed budget detached from the caller's context, then discards and counts the rest (`Dropped`); an ordinary shutdown still finishes accepted commands; `CHANGELOG.md` line |
 | 75 | HQ-P2-data-58, -data-150 | **Home Assistant's device identity**: two documents are the same device iff their identifier sets or their normalised connection sets intersect (core's device registry); the collision check uses this rule, so reordered identifiers or a connection in other case are the same device and two devices sharing one are refused; `CHANGELOG.md` line |
 | 76 | Scope of the phase-2 fix wave | **Everything now** (as decisions 60 and 68): every verified phase-2 row in the one phase-2 pull request; a consumer defect stays a lift-wave item (decision 58) |
+
+## 2026-11-30, phase 3
+
+Two wizards after the phase-3 verification (`phase-3-verify.md`); the owner
+took the recommendation in four of five and chose otherwise in row 81.
+
+| # | Subject | Decision |
+| --- | --- | --- |
+| 77 | Scope of the phase-3 fix wave | **Everything now** (as decisions 60, 68, 76): every verified phase-3 row with a proposed fix, including the held half of HQ-P3-test-04, in the one phase-3 pull request; HQ-P3-api-10 is input for the phase-4 API pass |
+| 78 | HQ-P3-sup-62 | **Remove `softprops/action-gh-release@*` from the Actions allow-list now**: the exact `gh api` call goes to the owner first; nothing in this repository uses it since the phase-0 release rework |
+| 79 | HQ-P3-cite-100 (+doc-52) | **Rewrite the README validation table at 2026.11.3** from `discovery/inspect.go`'s header, with the document-level refusal classes also named in `CLAUDE.md` and `discovery/bundle.go` |
+| 80 | HQ-P3-disc-105 | **Doc note only**: `Publish`/`PublishBundle` document core's partial apply of a device document while a component is still being added (core `discovery.py:749-757`) and that a birth replay cures it; no behaviour change (inferred from core's code, not measured on a running core) |
+| 81 | HQ-P3-api-09 | **Exclude `notes/` from the module zip by a nested `notes/go.mod`** (owner chose this over keeping it as the other family libraries do); repository browsing unchanged; a family-wide pattern to carry to the other libraries later |
