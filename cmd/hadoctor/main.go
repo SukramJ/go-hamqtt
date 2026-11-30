@@ -33,11 +33,13 @@
 //	orphan-availability   a retained availability marker no config names
 //	migration-request     a retained discovery migration request
 //
-// Everything but the last two sets exit 1. `orphan-availability` is the one
-// verdict a capture cannot reach on its own — a shared broker legitimately
-// carries other integrations' unreferenced markers — so it is reported and
-// left to the operator; a migration request is not a defect, only worth
-// knowing about.
+// `no-availability`, `orphan-availability` and `migration-request` are
+// advisory; everything else sets exit 1. A missing availability declaration
+// breaks nothing yet — the entity works until the bridge dies.
+// `orphan-availability` is the one verdict a capture cannot reach on its
+// own — a shared broker legitimately carries other integrations'
+// unreferenced markers — so it is reported and left to the operator; a
+// migration request is not a defect, only worth knowing about.
 //
 // The capture is replayed: a later payload on a topic replaces an earlier
 // one and an empty payload clears it, as on the broker, so a capture of
@@ -652,17 +654,31 @@ func report(w io.Writer, found []diagnosis) int {
 	for _, k := range kinds {
 		fprintf(w, "%-20s %d\n", k, byKind[k])
 	}
-	// orphan-availability is deliberately not here. It is the only kind
-	// whose verdict needs an ownership judgement a capture cannot make —
-	// a shared broker legitimately carries other integrations' unreferenced
-	// markers — so it is reported and left to the operator rather than
-	// failing a CI run somebody else's zigbee2mqtt would break.
-	if byKind["dead-availability"] > 0 || byKind["dead-state"] > 0 ||
-		byKind["form-conflict"] > 0 || byKind["command-echo"] > 0 ||
-		byKind["malformed-config"] > 0 || byKind["ignored-config"] > 0 {
-		return 1
+	for k := range byKind {
+		if blockingKinds[k] {
+			return 1
+		}
 	}
 	return 0
+}
+
+// blockingKinds are the kinds that set exit 1; every other kind is
+// advisory. The package doc and the README name the advisory set, and
+// TestExitCodeDocsMatchBlockingKinds holds them to this map.
+//
+// orphan-availability is deliberately not here. It is the only kind whose
+// verdict needs an ownership judgement a capture cannot make — a shared
+// broker legitimately carries other integrations' unreferenced markers — so
+// it is reported and left to the operator rather than failing a CI run
+// somebody else's zigbee2mqtt would break. no-availability breaks nothing
+// yet, and a migration request is not a defect.
+var blockingKinds = map[string]bool{
+	"form-conflict":     true,
+	"malformed-config":  true,
+	"ignored-config":    true,
+	"command-echo":      true,
+	"dead-availability": true,
+	"dead-state":        true,
 }
 
 // fprintf swallows the write error on purpose. The destination is the
