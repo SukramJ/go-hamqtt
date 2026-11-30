@@ -239,6 +239,11 @@ type Config struct {
 	// A hook rather than a log line: the runtime cannot know whether a
 	// consumer counts this as a metric, logs it, or ignores it, and the one
 	// measured consumer does the first two. Nil is fine.
+	//
+	// It runs on the birth dispatcher's goroutine, which [Runtime.Close]
+	// waits for: calling Close from OnResync never returns. A consumer
+	// that shuts down on a failed replay starts that shutdown in a
+	// goroutine of its own (HQ-P4-conc-103).
 	OnResync func(replayed int, err error)
 
 	// BirthCooldown is the least time between the end of one
