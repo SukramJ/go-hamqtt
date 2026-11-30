@@ -205,6 +205,14 @@ fine, because a change here moves them.
   longer strippable: `Contain` with `StripWarnings` keeps it, because Home
   Assistant keeps it and compiles long-term statistics for it.
 
+- Build: `make generate-check` (and CI's generated-file step) fails when
+  `discovery/gen_fields.go` is not tracked, and the Makefile runs the
+  pinned gofumpt (`GOFUMPT_VERSION`) by default. A test compares the Go
+  type of every key `Component` declares itself with the catalog's, and a
+  golden file pins `Validate`'s verdict over its test corpus, so a catalog
+  bump shows what it moves. `Inspect` derives the non-entity platforms
+  from the catalog instead of a hand table.
+
 ### Removed
 
 - **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,

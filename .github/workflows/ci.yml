@@ -70,6 +70,7 @@ jobs:
           # discovery/gen_fields.go is derived from the catalog. A catalog bump
           # that adds a discovery key must land together with the regenerated
           # structs, or the module silently stops modelling it.
+          git ls-files --error-unmatch discovery/gen_fields.go >/dev/null
           go run ./script/genfields
           gofumpt -w discovery/gen_fields.go
           if ! git diff --exit-code -- discovery/gen_fields.go; then

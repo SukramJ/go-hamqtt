@@ -549,16 +549,10 @@ var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // The hand-maintained tables. Each is the smallest set the rule needs, cited
 // to the core line it mirrors, and each belongs in go-ha-catalog rather than
-// here — go-ha-catalog v0.3.0 (snapshot 2026.9.4) carries no table for any
-// of them.
+// here — go-ha-catalog v0.5.0 (snapshot 2026.11.3) carries no table for any
+// of them. They are not covered by generate-check: a core bump that moves
+// one needs a reader (the phase-3 citation pass re-reads each).
 var (
-	// nonEntityPlatforms are SUPPORTED_COMPONENTS that are not
-	// ENTITY_PLATFORMS (components/mqtt/const.py:388-419 against 423-456):
-	// check_unique_id does not apply to them (schemas.py:202).
-	nonEntityPlatforms = map[string]bool{
-		string(hacatalog.PlatformDeviceAutomation): true,
-		string(hacatalog.PlatformTag):              true,
-	}
 	// configCategoryRefused are the platforms whose entity refuses
 	// `entity_category: config` when added (sensor/__init__.py:309-313,
 	// binary_sensor/__init__.py:79-83). Every other MQTT-capable platform
@@ -597,6 +591,11 @@ type inspectTables struct {
 	relations     hacatalog.Relations
 	deviceClasses map[string][]string
 	sensor        hacatalog.Sensor
+	// nonEntity are the SUPPORTED_COMPONENTS that are not ENTITY_PLATFORMS
+	// (`device_automation` and `tag`): check_unique_id does not apply to
+	// them (components/mqtt/schemas.py:266-270 at 2026.11.3), and a child
+	// device cannot carry them. Derived from the catalog's two lists.
+	nonEntity map[string]bool
 	// nonNumeric is derived rather than hand-kept: the sensor device
 	// classes minus the catalog's numeric ones, which is exactly
 	// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:556-561) — a test pins
@@ -617,9 +616,15 @@ var loadInspectTables = sync.OnceValues(func() (inspectTables, error) {
 			nonNumeric[dc] = true
 		}
 	}
+	nonEntity := map[string]bool{}
+	for _, p := range c.mqtt.SupportedComponents {
+		if !slices.Contains(c.mqtt.EntityPlatforms, p) {
+			nonEntity[p] = true
+		}
+	}
 	return inspectTables{
 		mqtt: c.mqtt, relations: c.relations, deviceClasses: c.deviceClasses,
-		sensor: c.sensor, nonNumeric: nonNumeric,
+		sensor: c.sensor, nonNumeric: nonNumeric, nonEntity: nonEntity,
 	}, nil
 })
 
@@ -727,7 +732,7 @@ func (in *inspector) childDevices(b *Bundle) {
 				"%s: assigned to child device %s, which the bundle does not declare, so the document cannot be encoded", key, quoteValue(id)))
 			continue
 		}
-		if platform := string(b.Components[key].Platform); nonEntityPlatforms[platform] {
+		if platform := string(b.Components[key].Platform); in.t.nonEntity[platform] {
 			in.doc(KindPlatformUnsupported, key, SeverityError, []string{"platform"}, fmt.Sprintf(
 				"%s: %q cannot sit on a child device; Home Assistant admits entity platforms there only", key, platform))
 		}
@@ -780,7 +785,7 @@ func (in *inspector) body(key string, body map[string]any) {
 	// 2026.11.3), so a numeric unique_id from Extra is a unique_id.
 	uniqueID, _ := coreString(body["unique_id"])
 	switch {
-	case uniqueID == "" && !nonEntityPlatforms[platform] && in.perEntity:
+	case uniqueID == "" && !in.t.nonEntity[platform] && in.perEntity:
 		device, _ := body["device"].(map[string]any)
 		if _, child := device["child_device"]; child {
 			// validate_child_device_has_unique_id
@@ -791,7 +796,7 @@ func (in *inspector) body(key string, body map[string]any) {
 			in.comp(KindUniqueIDMissing, key, SeverityWarning, []string{"unique_id"},
 				key+": no unique_id; Home Assistant creates the entity, but it cannot be edited in the UI or renamed")
 		}
-	case uniqueID == "" && !nonEntityPlatforms[platform]:
+	case uniqueID == "" && !in.t.nonEntity[platform]:
 		in.doc(KindUniqueIDMissing, key, SeverityError, []string{"unique_id"}, key+": unique_id is required")
 		return
 	case uniqueID != "":

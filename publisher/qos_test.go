@@ -154,10 +154,10 @@ func TestInvalidQoSPanicsAtConstruction(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]func(){
-		"runtime":      func() { New(newFake(), Config{QoS: 7}) },
-		"state":        func() { NewStatePublisher(newFake(), StateConfig{QoS: 7}) },
-		"pulse":        func() { NewStatePublisher(newFake(), StateConfig{PulseQoS: 9}) },
-		"command":      func() { NewCommandRouter(newFake(), CommandConfig{QoS: 7}) },
+		"runtime": func() { New(newFake(), Config{QoS: 7}) },
+		"state":   func() { NewStatePublisher(newFake(), StateConfig{QoS: 7}) },
+		"pulse":   func() { NewStatePublisher(newFake(), StateConfig{PulseQoS: 9}) },
+		"command": func() { NewCommandRouter(newFake(), CommandConfig{QoS: 7}) },
 	}
 	for name, fn := range cases {
 		t.Run(name, func(t *testing.T) {
