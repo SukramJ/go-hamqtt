@@ -1,5 +1,7 @@
 # go-hamqtt
 
+<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+
 The shared data model, Home Assistant MQTT discovery layer and publisher
 runtime for the `go-*2mqtt` family: what a device is, what its datapoints
 mean, how that becomes a discovery bundle Home Assistant accepts — and how it
@@ -12,9 +14,10 @@ vocabulary.
 
 Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/adr/0070-shared-ha-discovery-model-module.md).
 
-> **Status: v0.x.** The API will move while openccu-loom migrates onto it —
-> that migration is the design's proof, and finding a wrong signature there is
-> the point. Pin an exact version.
+> **Status: v0.x.** openccu-loom and the bridges run on it; v1.0.0 is a
+> separate decision after the consumers have lifted onto the reviewed API.
+> Until then a minor release may break the API, each break with a migration
+> note in `CHANGELOG.md`. Pin an exact version.
 
 ## What is here
 
@@ -25,7 +28,7 @@ Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/ad
 | `topic` | the only place that turns a coordinate into a string |
 | `payload` | `payload:"info\|config\|state"` struct-tag partitioning |
 | `publisher` | the runtime: discovery publishing, state, command routing, availability, orphan sweep, birth/LWT |
-| `publisher/gomqtt` | the ten lines that adapt a go-mqtt client to the runtime's transport |
+| `publisher/gomqtt` | the adapter from a go-mqtt client to the runtime's transport: four constructors, with and without the MQTT 5.0 capabilities |
 
 ## The shape of it
 
@@ -322,21 +325,26 @@ the same config also tells Home Assistant to read.
 | | |
 | --- | --- |
 | `form-conflict` | one `unique_id` retained in **both** discovery forms — Home Assistant refuses the second with a `WARNING` and nothing else |
+| `malformed-config` | a config payload that is not a JSON object |
+| `ignored-config` | a config on a topic Home Assistant never reads |
 | `command-echo` | a command topic something in the capture also publishes |
 | `dead-availability` | an availability topic that carries nothing |
 | `dead-state` | a state topic that carries nothing |
 | `no-availability` | an entity that declares none at all |
 | `orphan-availability` | a retained availability marker no config names — the ghost |
+| `migration-request` | a retained discovery migration request |
 
-Everything but the last sets exit 1. `orphan-availability` is advisory: a
-capture cannot decide ownership, and a shared broker legitimately carries
-other integrations' unreferenced markers.
+`no-availability`, `orphan-availability` and `migration-request` are
+advisory; everything else sets exit 1. A missing declaration breaks nothing
+yet; a capture cannot decide ownership of an orphan, since a shared broker
+legitimately carries other integrations' unreferenced markers; and a
+migration request is not a defect.
 
 ## Design rules worth knowing
 
 **The model never builds a topic.** It addresses datapoints by coordinate and
 asks a `discovery.Context` for the string. That one indirection is what lets
-six projects with six topic schemas share one model — and it is enforced
+the consumers, each with its own topic schema, share one model — and it is enforced
 structurally: `topic` is a package below `discovery`, and nothing in `model`
 imports it.
 
@@ -346,7 +354,7 @@ wins"; there is only "later wins".
 
 **Capability interfaces are the extension mechanism.** Not implementing one is
 the opt-out, so adding a capability is additive by construction — which matters
-when six consumers pin the module. `Commander`, `Suppressor`, `Deriver`,
+when the consumers (nine on 2026-11-30) pin the module. `Commander`, `Suppressor`, `Deriver`,
 `OriginPolicy`, `EntitySource`, `Enricher`, `discovery.Builder`,
 `discovery.Dynamic`.
 
@@ -358,15 +366,16 @@ with a finding is the next section.
 ## Validation and containment
 
 Home Assistant does not refuse a device document because one of its
-components is wrong. Read off core 2026.10.0b2 and exercised against its real
-schemas:
+components is wrong. Read at core 2026.11.3 (whose schemas are built with
+`probatio`; the classes were last exercised against real schemas at
+2026.10.0b2, see the header of `discovery/inspect.go`):
 
-| Home Assistant refuses… | for | where |
+| Home Assistant refuses… | for | where (`homeassistant/components/…`) |
 | --- | --- | --- |
-| the **whole document** | a `device` block without identifier or connection; a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id` | `components/mqtt/schemas.py:123-156, 199-227`, applied in `discovery.py:304-313` |
-| **one entity** | everything its platform schema rejects (a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, …), and what the entity itself rejects when added (`entity_category: config` on a sensor or binary sensor) | `components/mqtt/entity.py:324-347`; `sensor/__init__.py:305-313`; `binary_sensor/__init__.py:76-83` |
-| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` |
-| **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/__init__.py:620-645` |
+| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
+| **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:394-439`; `entity_category`: `mqtt/util.py:353-365` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
+| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`) |
+| **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/entity.py:547-572` |
 
 Three entry points follow from that:
 

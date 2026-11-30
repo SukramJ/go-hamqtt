@@ -236,8 +236,9 @@ func TestStateIsZero(t *testing.T) {
 	}
 }
 
-// TestDescriptionCloneIsolatesMutableFields guards the Static source's promise
-// that one device's enrichment cannot reach another's description.
+// TestDescriptionCloneIsolatesMutableFields guards the promise to an enricher
+// that writes through a shared description: one device's enrichment cannot
+// reach another's description.
 func TestDescriptionCloneIsolatesMutableFields(t *testing.T) {
 	t.Parallel()
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -77,7 +78,7 @@ func TestContainPublishesTheHomeconnectDocument(t *testing.T) {
 
 // TestContainWithholdsOneRefusedComponent is the same document with a
 // component Home Assistant really refuses (a timestamp sensor with a unit
-// raises on every state, sensor/__init__.py:612-618): that one is withheld
+// raises on every state, sensor/entity.py:538-545 at core 2026.11.3): that one is withheld
 // and reported, the rest are published unchanged.
 func TestContainWithholdsOneRefusedComponent(t *testing.T) {
 	t.Parallel()
@@ -107,7 +108,8 @@ func TestContainWithholdsOneRefusedComponent(t *testing.T) {
 }
 
 // TestContainCuresADocumentScopeFinding: a missing unique_id makes Home
-// Assistant refuse the whole document (mqtt/schemas.py:199-204), but it is
+// Assistant refuse the whole document (mqtt/schemas.py:266-271 at core
+// 2026.11.3), but it is
 // caused by one component, so withholding that component makes the rest
 // acceptable again.
 func TestContainCuresADocumentScopeFinding(t *testing.T) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -464,7 +465,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 			sanitizeCheck(u)))
 	}
 	if u := b.Origin.URL; u != "" && !coreURL(u, true) {
-		// cv.configuration_url, as for the device (schemas.py:219).
+		// cv.configuration_url, as for the device (schemas.py:218).
 		in.doc(KindDocumentValue, "", SeverityError, []string{"origin.support_url"}, fmt.Sprintf(
 			"origin.support_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
 			sanitizeCheck(u)))
@@ -1162,7 +1163,7 @@ func (in *inspector) entityCategory(key, platform string, body map[string]any) {
 }
 
 // sensor applies components/mqtt/sensor.py's
-// validate_sensor_state_and_device_class_config (lines 95-160) and the
+// validate_sensor_state_and_device_class_config (sensor.py:95-160) and the
 // sensor entity's own add-time and state-time rules, in that order.
 func (in *inspector) sensor(key string, body map[string]any) {
 	// Both are coerced through probatio.Lower first (sensor/const.py:568-570,
@@ -1244,8 +1245,8 @@ func (in *inspector) sensor(key string, body map[string]any) {
 	}
 }
 
-// number applies components/mqtt/number.py's schema (lines 85-104) and its
-// validate_config (lines 71-82).
+// number applies components/mqtt/number.py's schema (number.py:85-104) and
+// its validate_config (number.py:71-82).
 func (in *inspector) number(key string, body map[string]any) {
 	if unit := str(body, "unit_of_measurement"); unit != "" {
 		if canonical, ambiguous := in.t.relations.AmbiguousUnits[unit]; ambiguous && canonical != unit {

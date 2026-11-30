@@ -29,7 +29,10 @@ nine consumers pin.
 
 This file is the plan. It holds no finding. Every statement about the code
 carries a `file:line` read at the baseline; every size is measured or says
-it is an estimate. Written 2026-11-30, after go-mqtt v1.9.0's release.
+it is an estimate. Line references into this repository's files, `CLAUDE.md`
+included, stay at that baseline (`git show f65d57d:<file>`) as the review
+moves the files; `decisions.md` cites the same way (HQ-P3-doc-59).
+Written 2026-11-30, after go-mqtt v1.9.0's release.
 
 ## Pins and baseline
 

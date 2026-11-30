@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
-// Package publisher is the publish loop the six consuming projects would
-// otherwise each write again: the hash-dedup retained publish, the retraction
+// Package publisher is the publish loop the consuming projects would
+// otherwise each write again: the deduplicated retained publish (compared
+// with the bytes last written to the topic), the retraction
 // ordering Home Assistant enforces, the orphan sweep over retained discovery
 // configs, and the birth/LWT availability policy.
 //
@@ -420,6 +422,10 @@ type Runtime struct {
 	// document published beside it reach the broker in that order and the
 	// sweep's settle cannot drop what the publish records (HQ-P2-conc-100).
 	retracting map[string]chan struct{}
+	// retractFailed limits the sweep's per-topic failure warning: the
+	// topics are the broker's retained tree and the failures its answers,
+	// so a peer can make every retraction of a pass fail.
+	retractFailed noise
 	// superseded records the topics retracted to clear the way for the
 	// other discovery form. See [Runtime.PublishBundle].
 	superseded map[string]bool
@@ -628,6 +634,17 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // re-validates each. Comparing the bytes turns that into zero, and the false
 // return value is what lets a consumer count the difference.
 //
+// The gate records what was sent, not what Home Assistant applied. Core
+// 2026.11.3 handles a discovery message whose entity is still being added
+// by queueing it; for a device document it queues the first such
+// component and returns, dropping the components after it
+// (homeassistant/components/mqtt/discovery.py:749-757). A document changed
+// while Home Assistant is still adding its previous version's entities —
+// most likely during Home Assistant's own startup — can therefore be
+// applied only in part, and publishing the same bytes again sends nothing.
+// [Runtime.Republish], which a birth replay runs, bypasses the gate and
+// cures it; so does the next document that differs.
+//
 // An empty payload is a retraction and leaves the topic out of the declared
 // set rather than recording it, so that set keeps naming exactly the entities
 // this process drives — which is the set the sweep and the birth resync both
@@ -763,6 +780,9 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // change of the document. After the first retraction the broker holds nothing
 // there, so a second is a message for nothing — and a boot that rewrites a
 // device forty times would otherwise send forty rounds of them.
+//
+// The dedup gate of [Runtime.Publish] applies, including its note on a
+// document Home Assistant applied only in part.
 //
 // # Containment
 //

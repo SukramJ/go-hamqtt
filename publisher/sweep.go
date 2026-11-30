@@ -379,9 +379,14 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		r.mu.Unlock()
 		err := r.sweepRetract(ctx, t, stamp, done)
 		if err != nil {
-			r.log.Warn("publisher.sweep.retract_failed",
-				peerAttr("topic", t),
-				slog.String("err", err.Error()))
+			// Limited as the router's peer-driven lines are: the topics are
+			// the broker's retained tree and the failures its answers.
+			if n, ok := r.retractFailed.tick(); ok {
+				r.log.Warn("publisher.sweep.retract_failed",
+					peerAttr("topic", t),
+					slog.String("err", err.Error()),
+					slog.Uint64("count", n))
+			}
 			continue
 		}
 		result.Retracted = append(result.Retracted, t)

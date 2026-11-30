@@ -113,20 +113,11 @@ func (b *cmdBroker) deliver(topic string, payload []byte, retained bool) int {
 // fanout is the two-stage delivery both Publish and deliver go through.
 func (b *cmdBroker) fanout(topic string, payload []byte, retained bool) (copies int) {
 	b.mu.Lock()
-	targets := make([]Handler, 0, len(b.subs))
-	for filter, h := range b.subs {
-		if MatchFilter(filter, topic) {
-			targets = append(targets, h)
-		}
-	}
+	targets, run := r3iFanout(b.subs, topic, payload, retained)
 	b.mu.Unlock()
 	// One copy per matching subscription; each copy visits every matching
 	// local handler.
-	for range targets {
-		for _, h := range targets {
-			h(topic, payload, retained)
-		}
-	}
+	run()
 	return len(targets)
 }
 

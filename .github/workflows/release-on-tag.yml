@@ -10,8 +10,13 @@ name: "Release: Create from Tag"
 # GitHub CLI on the runner image. Neither restores a Go cache, so nothing a
 # pull request's run wrote can reach the tagged build.
 
-# Release tags only (vX.Y.Z), the same pattern the "release tags" ruleset
-# protects; any other tag publishes nothing.
+# The filter is `v*`, the same pattern the "release tags" ruleset protects,
+# and is meant for vX.Y.Z; any other tag publishes nothing.
+#
+# Release checklist: the release pull request renames `## [Unreleased]` in
+# CHANGELOG.md to `## [X.Y.Z] - YYYY-MM-DD`, and the tag goes on its merge
+# commit. Without the rename the extraction below finds no section and the
+# job fails — by design, but only after the tag is pushed.
 # yamllint disable-line rule:truthy
 on:
   push:

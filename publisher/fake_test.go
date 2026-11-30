@@ -5,7 +5,10 @@ package publisher
 
 import (
 	"context"
+	"strings"
 	"sync"
+	"testing"
+	"time"
 )
 
 // op is one transport call, recorded in order.
@@ -48,6 +51,74 @@ type fakeTransport struct {
 	// nothing about the failure paths, which is how the sweep's own
 	// tear-down handling reached review untested.
 	failUnsubscribe func(filter string) error
+
+	// hold queues every delivery instead of running it inside the call
+	// that caused it; flush runs the queue. A broker answers on its own
+	// schedule: go-mqtt's Subscribe returns on the SUBACK and the retained
+	// copies arrive on the read loop afterwards, and a live echo may come
+	// before or after the PUBACK. Synchronous delivery is one of those
+	// orders; asyncDelivery is the other (HQ-P3-test-05).
+	hold    bool
+	pending []func()
+}
+
+// asyncDelivery switches the fake to deliver after the call returns: every
+// delivery is queued and a goroutine flushes the queue until the test ends.
+func (f *fakeTransport) asyncDelivery(t *testing.T) {
+	t.Helper()
+	f.mu.Lock()
+	f.hold = true
+	f.mu.Unlock()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(200 * time.Microsecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				f.flush()
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-done })
+}
+
+// flush runs the queued deliveries in the order they were made.
+func (f *fakeTransport) flush() {
+	f.mu.Lock()
+	q := f.pending
+	f.pending = nil
+	f.mu.Unlock()
+	for _, d := range q {
+		d()
+	}
+}
+
+// r3iFanout is the live delivery go-mqtt and a broker produce, shared by
+// both fakes of this package — of a transport without No Local: the
+// runtime's own publishes are echoed to its subscriptions, which
+// publisher/gomqtt suppresses on every non-shared filter: the broker sends one copy per matching
+// subscription, and go-mqtt hands every identifier-less copy to every
+// matching handler (go-mqtt v1.9.0 pump.go:863-960, measured there against
+// Mosquitto 2.1.2). So n overlapping subscriptions mean n×n handler calls.
+// It returns the matching handlers and the deliveries to run.
+func r3iFanout(subs map[string]Handler, topic string, payload []byte, retained bool) (targets []Handler, run func()) {
+	for filter, h := range subs {
+		if MatchFilter(filter, topic) {
+			targets = append(targets, h)
+		}
+	}
+	return targets, func() {
+		for range targets {
+			for _, h := range targets {
+				h(topic, payload, retained)
+			}
+		}
+	}
 }
 
 func newFake() *fakeTransport {
@@ -70,15 +141,19 @@ func (f *fakeTransport) Publish(_ context.Context, topic string, payload []byte,
 			f.retained[topic] = append([]byte(nil), payload...)
 		}
 	}
-	handlers := make([]Handler, 0, len(f.subs))
-	for filter, h := range f.subs {
-		if matches(filter, topic) {
-			handlers = append(handlers, h)
-		}
+	_, deliver := r3iFanout(f.subs, topic, append([]byte(nil), payload...), false)
+	if f.hold {
+		f.pending = append(f.pending, deliver)
+		f.mu.Unlock()
+		return nil
 	}
 	f.mu.Unlock()
-	// Fanned out before Publish returns, exactly as a broker does — which
-	// is what makes the in-flight claim in Runtime.announced necessary.
+	// By default fanned out before Publish returns. A broker may deliver
+	// the echo before or after the PUBACK; this is the earlier of the two
+	// orders, and the one that makes the in-flight claim in
+	// Runtime.announced necessary against another publisher (over
+	// publisher/gomqtt, No Local keeps the runtime's own echo away).
+	// asyncDelivery gives the later one.
 	//
 	// A live publish reaches a subscriber with RETAIN 0 whatever flag it
 	// was sent with: a broker forwards it so unless the subscription asked
@@ -86,9 +161,7 @@ func (f *fakeTransport) Publish(_ context.Context, topic string, payload []byte,
 	// §3.3.1.3). A fake that forwarded the sender's flag would make a live
 	// publish look like the broker's replay of a retained one, and every
 	// "only retained configs count" rule untestable.
-	for _, h := range handlers {
-		h(topic, payload, false)
-	}
+	deliver()
 	return nil
 }
 
@@ -108,7 +181,9 @@ func (f *fakeTransport) Subscribe(_ context.Context, filter string, qos byte, h 
 	}
 	var replay []delivery
 	for t, p := range f.retained {
-		if !matches(filter, t) {
+		// MQTT 5.0 §4.8.2: no retained message is sent for a new shared
+		// subscription.
+		if strings.HasPrefix(filter, "$share/") || !matches(filter, t) {
 			continue
 		}
 		// The broker's replay for the new filter is an ordinary PUBLISH
@@ -126,12 +201,20 @@ func (f *fakeTransport) Subscribe(_ context.Context, filter string, qos byte, h 
 		}
 		replay = append(replay, d)
 	}
-	f.mu.Unlock()
-	for _, d := range replay {
-		for _, oh := range d.handlers {
-			oh(d.topic, d.payload, true)
+	run := func() {
+		for _, d := range replay {
+			for _, oh := range d.handlers {
+				oh(d.topic, d.payload, true)
+			}
 		}
 	}
+	if f.hold {
+		f.pending = append(f.pending, run)
+		f.mu.Unlock()
+		return nil
+	}
+	f.mu.Unlock()
+	run()
 	return nil
 }
 
@@ -201,9 +284,16 @@ func (f *fakeTransport) reset() {
 	f.ops = nil
 }
 
+// seed sets what the broker retains on topic. An empty payload deletes it,
+// as a retained PUBLISH with an empty payload does: a broker never replays
+// an empty retained message.
 func (f *fakeTransport) seed(topic string, payload []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(payload) == 0 {
+		delete(f.retained, topic)
+		return
+	}
 	f.retained[topic] = payload
 }
 

@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package topic is the only place that turns a [model.Slot] into a string.
 //
 // Keeping it a package of its own, below discovery, is what mechanically
 // enforces the rule the whole model rests on: the model addresses datapoints
 // by coordinate and never formats a topic. A model that could format one would
-// fix the topic schema for every consumer, and the six consuming projects have
-// six different schemas for reasons that are theirs to keep.
+// fix the topic schema for every consumer, and the consuming projects have
+// different schemas for reasons that are theirs to keep.
 //
 // Two normalisers live here and they are deliberately different strengths.
 // [Safe] only removes characters MQTT itself forbids in a topic segment, so a
 // device name survives recognisably. [Slug] is aggressive, producing the
-// [a-z0-9_-] Home Assistant accepts for an object id — including transliterating
-// German umlauts the way Home Assistant's own slugify does, so "Größe" becomes
-// "groesse" rather than "gr_e".
+// [a-z0-9_-] Home Assistant accepts for an object id — including expanding
+// German umlauts to ae/oe/ue/ss, so "Größe" becomes "groesse" rather than
+// "gr_e". The expansion is this module's convention, the family's
+// (openccu-loom's), not Home Assistant's: core's own slugify
+// (homeassistant/util/__init__.py:39-44 at 2026.11.3) calls python-slugify
+// 9.1.3 (package_constraints.txt:64), which folds the umlauts and writes
+// "grosse".
 //
 // [SmartHome] is the one layout this package ships with a topic schema of its
 // own: mqtt-smarthome 2.0's `<name>/<function>/<item...>`, which openccu-loom
@@ -241,10 +246,12 @@ func unsafeRune(r rune) bool {
 	return false
 }
 
-// transliterations are the multi-character expansions Home Assistant's own
-// slugify performs. They must run before the general fold, or "ü" would become
-// "_" and "Größe" would slug to "gr_e" — which is exactly the defect one of
-// the consuming bridges shipped by omitting this step.
+// transliterations are the multi-character expansions of this module's
+// convention (the family's; Home Assistant's own slugify folds "Größe" to
+// "grosse" instead, see the package doc). They must run before the general
+// fold, or "ü" would become "_" and "Größe" would slug to "gr_e" — which is
+// exactly the defect one of the consuming bridges shipped by omitting this
+// step.
 var transliterations = strings.NewReplacer(
 	"ä", "ae", "ö", "oe", "ü", "ue",
 	"Ä", "ae", "Ö", "oe", "Ü", "ue",

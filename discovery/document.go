@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -142,7 +143,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 // a retained `<prefix>/device/<node_id>/config` from any publisher — which
 // never passes through a [Bundle]. body is the decoded JSON; abbreviated
 // keys are expanded here, so do not run [ExpandBody] first. The node id is
-// the topic's and is not checked here ([ParseConfigTopic] does).
+// the topic's and is not checked here (publisher.ParseConfigTopic does).
 //
 // It applies the rules Home Assistant applies to the raw document before it
 // builds a component (components/mqtt/discovery.py:329-375,
@@ -497,19 +498,11 @@ func (in *inspector) sharedValues(doc map[string]any, refuse func([]string, stri
 			refuse([]string{"availability_mode"}, "availability_mode %s is not one of all, any, latest", quoteValue(v))
 		}
 	}
-	if v, ok := doc["qos"]; ok {
-		if msg := qosProblem(v); msg != "" {
-			refuse([]string{"qos"}, "qos %s: %s", quoteValue(v), msg)
-		}
-	}
-	if v, ok := doc["encoding"]; ok {
-		if msg := encodingProblem(v); msg != "" {
-			refuse([]string{"encoding"}, "encoding %s: %s", quoteValue(v), msg)
-		}
-	}
-	if v, ok := doc["message_expiry_interval"]; ok {
-		if msg := expiryProblem(v); msg != "" {
-			refuse([]string{"message_expiry_interval"}, "message_expiry_interval %s: %s", quoteValue(v), msg)
+	for _, k := range []string{"qos", "encoding", "message_expiry_interval"} {
+		if v, ok := doc[k]; ok {
+			if msg := coreValueRules[k](v); msg != "" {
+				refuse([]string{k}, "%s %s: %s", k, quoteValue(v), msg)
+			}
 		}
 	}
 }

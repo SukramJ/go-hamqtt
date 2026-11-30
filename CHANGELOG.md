@@ -1,5 +1,7 @@
 # Changelog
 
+<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
@@ -78,7 +80,8 @@ fine, because a change here moves them.
   inside it, or while a replay runs, fold into one trailing replay at its
   end, so the last birth is never lost.
 - `InstanceConfig.RestartLatch` (default `DefaultRestartLatch`, 30 s, the
-  latch openccu-loom puts on its own restart; negative means none): a
+  latch openccu-loom put on its own restart when measured on 2026-11-29;
+  negative means none): a
   `maintenance/set/restart` within the latch after `Started` is refused at
   warn.
 - `ConfigTopic.Topic(prefix)` renders a parsed config topic back exactly,
@@ -167,6 +170,8 @@ fine, because a change here moves them.
   identifier or no identity, a malformed `child_device`, and an `origin`
   without `name`. A per-entity `via_device` naming the device's own
   identifier is a warning (`KindViaDevice`), as in a bundle.
+  Migration: nothing to change unless a component is now withheld, which
+  the warning `publisher.bundle.component_withheld` names.
 - **Behaviour:** `origin.support_url` accepts the `homeassistant` scheme:
   core validates it with `cv.configuration_url`, as the device's
   `configuration_url`. It was refused before.
@@ -189,7 +194,9 @@ fine, because a change here moves them.
   one.
 - **Behaviour:** `CommandRouter.Stop` no longer runs every accepted
   command whatever it takes: it stops after `CommandConfig.StopDrain`
-  (5 s by default) and discards what has not started.
+  (5 s by default) and discards what has not started. Migration: a
+  consumer that needs every accepted command run sets a larger or a
+  negative `StopDrain`.
 - **Behaviour:** `Config.BirthPayload` is trimmed as the received payload
   is; a blank one means the default `online`.
 - **Behaviour:** `StatePublisher` carries a reset epoch: a write in flight
@@ -197,6 +204,8 @@ fine, because a change here moves them.
   the new connection (envelope and status object). Over a `Generational`
   transport a `StatePublisher` (from `StateFor` or `NewStatePublisher`)
   resets itself on the first call after a reconnect, as `Runtime` does.
+  Migration: none; a consumer that calls `Reset` in its connect hook over
+  a `Generational` transport may drop the call.
 - **Behaviour:** `ExpandBody` copies only the maps it rewrites (the body,
   `availability` entries, `origin`, `device`, `child_device`, each
   `child_devices` entry, each component); every other value — an unknown
@@ -351,7 +360,9 @@ fine, because a change here moves them.
   one through. A nil embedded pointer contributes nothing instead of
   panicking, a type that embeds itself is walked once instead of never
   returning, and a kind other than `Info`, `Config` and `State` matches no
-  field (it matched a field tagged `unknown`).
+  field (it matched a field tagged `unknown`). Migration: a struct that
+  relied on the later of two same-named fields winning, or on one of two
+  same-named fields at one depth, renames or tags one of them.
 - **Behaviour:** `payload.ParamFloat64` returns only finite values and
   reads strings in decimal only: `NaN`, `Inf`, `-infinity`, hexadecimal
   floats (`0x1p4`) and digit underscores are `ErrInvalidParam`, as is a
@@ -517,12 +528,49 @@ fine, because a change here moves them.
   three, caps the report at 10 000 diagnoses, treats a topic retracted
   after its last value as unpublished and reports an over-long capture
   line with its number. Work and output are linear in the capture.
+- **Behaviour:** the sweep's warning for a retraction that fails,
+  `publisher.sweep.retract_failed`, is rate-limited as the router's
+  peer-driven lines are (the first ten, then one in a thousand, each with
+  its running `count`).
+- The review notes are their own module (`notes/go.mod`), so the module
+  zip a `go get` downloads no longer carries them (983 kB to 741 kB,
+  measured on the phase-3 tree).
+- `Runtime.Publish` and `PublishBundle` document that the dedup gate
+  records what was sent, not what Home Assistant applied: core 2026.11.3
+  drops the rest of a device document while one of its components is still
+  being added, and a birth replay (`Republish`) cures it.
+- Every Home Assistant core citation is read at core 2026.11.3, the
+  snapshot go-ha-catalog v0.5.0 carries; each citing file carries a pin
+  note, and `TestCoreCitationsArePinned` turns red when the catalog's
+  snapshot moves. `make cite-check CORE=<core export>` resolves every
+  citation in a core export and lists each cited range whose lines changed
+  against the committed fingerprints (`script/citecheck/citations.tsv`).
+- `make cover-check` keeps the test output in `cover-test.log` and prints
+  it when a test fails; the floor is statement-weighted per package (the
+  figure `go test -cover` prints) instead of the average of the functions'
+  percentages.
+- CI calls the make targets, so the Makefile is the one place tool versions
+  are pinned; `make lint` and `make vuln` run the pinned golangci-lint and
+  govulncheck through `go run`. New `make tidy-check` in the lint job. A
+  failing fuzz smoke run keeps its crashers as a workflow artifact.
+- `hadoctor`: `no-availability`, `orphan-availability` and
+  `migration-request` are advisory (exit 0), as the code always had them;
+  the README and the package doc said otherwise.
+- `topic.Slug`'s `ae`/`oe`/`ue`/`ss` expansion is this module's convention:
+  Home Assistant's own slugify (python-slugify 9.1.3) writes `Größe` as
+  `grosse`. `Slug` is unchanged.
+- README's table of what Home Assistant refuses is re-read at core
+  2026.11.3: the whole-document refusals now include the `origin` block,
+  the document-level shared options, child devices and duplicate component
+  ids, and `entity_category: config` on a sensor or binary sensor is a
+  schema refusal.
 
 ### Removed
 
 - **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,
   `AvailabilityConfig`, `ErrNoAvailabilityLayout` and
-  `ErrStatusItemAvailability`. No consumer constructed the type, and it
+  `ErrStatusItemAvailability`. No consumer constructed the type (measured
+  on the nine consumers' `origin/main`, 2026-11-29), and it
   carried confirmed defects of its own. Migration: publish device
   availability with a second `StatePublisher` (retained, QoS 1 by default,
   gated on transitions) — `Publish(ctx, layout.Availability(DeviceSlot(dev,
@@ -534,7 +582,8 @@ fine, because a change here moves them.
   `SelfAvailabilityPayload` stay.
 - **Breaking:** the `catalog` package (`sukramj.dev/go-hamqtt/catalog`:
   priority rules as a `model.Enricher`, a static table as a
-  `model.EntitySource`). No consumer imported it. Migration: implement the
+  `model.EntitySource`). No consumer imported it (measured on the nine
+  consumers' `origin/main`, 2026-11-29). Migration: implement the
   two `model` interfaces in the consumer; they are unchanged.
 
 ## [0.41.0] - 2026-11-26

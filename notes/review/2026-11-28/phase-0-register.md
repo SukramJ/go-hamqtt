@@ -62,6 +62,30 @@ of the guard), unless the row says otherwise.
 | HQ-P0-conc-50 (note) | fixed `0978b9b`: `deliverLocked` unlocks by `defer`, no consumer code under the lock | `TestCommandRouterLogsOutsideItsLock` |
 | HQ-P0-cmd-50 (note) | fixed `0978b9b`: `Shutdown` under `sync.Once` | `TestRestartLatchAndOnce` |
 
+## Break ledger (retro, phase 3)
+
+Written in phase 3 (HQ-P3-doc-60) from this register's rows and the
+`[Unreleased]` entries of `CHANGELOG.md`; the migration column quotes or
+condenses the CHANGELOG entry, and says so where it has none.
+
+| Change | Row | Kind | Migration |
+| --- | --- | --- | --- |
+| `ParseSet` trims a `{"val": …}` string; empty or blank is `ErrEmptySet` | HQ-P0-cmd-03 | behaviour | none in CHANGELOG; a handler sees a wrapped value trimmed, as a plain payload already was |
+| `Runtime.Sweep` collects only retained deliveries | HQ-P0-peer-20 | behaviour | an in-memory test transport that replays retained configs passes `retained = true` (CHANGELOG) |
+| `ParseConfigTopic` reads `<prefix>/device/<node>/<object>/config` as a device document | HQ-P0-disc-20 | behaviour | rebuild a topic from a `ConfigTopic` with `ConfigTopic.Topic` (CHANGELOG) |
+| `topic.Safe` / `Join` replace control characters, non-characters, U+2028/9 and a leading `$` | HQ-P0-data-20 | behaviour | only topics that could not be used before change; one retained under the old spelling needs the usual sweep (CHANGELOG) |
+| `hacheck` / `hadoctor`: a non-object config is a finding (`malformed-config`, exit 1), not exit 2 | HQ-P0-tool-03 | behaviour (tools) | none in CHANGELOG; a pipeline that read exit 2 as "bad capture" reads the finding |
+| `CommandConfig.MaxQueued` / `MaxQueuedBytes` default to 1 024 jobs / 4 MiB per worker | HQ-P0-bound-20 | behaviour | a negative value means no bound (CHANGELOG) |
+| `InstanceConfig.RestartLatch` defaults to 30 s | HQ-P0-cmd-20 | behaviour | a negative value means none (CHANGELOG) |
+| `Config.BirthCooldown` defaults to 10 s | HQ-P0-bound-23 | behaviour | a negative value means none (CHANGELOG) |
+| `Runtime.Close` cancels a birth replay in flight | HQ-P0-conc-21 | behaviour | a test that publishes a birth and closes at once waits for its `OnResync` first (CHANGELOG) |
+| the sweep's teardown reserve is at most 2 s (was 1 s) | HQ-P0-bound-50 | behaviour | none |
+
+Additive: `ConfigTopic.Topic`, `ConfigTopic.CoreReads`,
+`discovery.IsSupportedComponent`, `CommandRouter.Dropped`,
+`DefaultCommandMaxQueued`, `DefaultCommandMaxQueuedBytes`,
+`DefaultBirthCooldown`, `DefaultRestartLatch`.
+
 ## Owner calls
 
 - Required checks: one `PATCH …/branches/main/protection/required_status_checks`

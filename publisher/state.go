@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -155,10 +156,12 @@ var (
 
 // StateConfig parameterises a [StatePublisher]. The zero value is usable and
 // gives QoS 1 retained state in the envelope encoding, which is what a
-// consumer with no opinion wants.
+// consumer with no opinion wants. Under [discovery.StatusObjectEncoding]
+// the state default is QoS 0 instead, as that convention specifies.
 type StateConfig struct {
 	// QoS applies to every retained state publish and to eviction.
-	// [QoSUnset] — the zero value — is QoS 1, matching [Config.QoS]: at
+	// [QoSUnset] — the zero value — is QoS 1 (QoS 0 under
+	// [discovery.StatusObjectEncoding]), matching [Config.QoS]: at
 	// most once loses a value, and the broker then retains the previous one
 	// until the datapoint next changes, which on a sensor that reports on
 	// change alone is forever.
@@ -393,7 +396,8 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 		// publishes no pulses at all is entitled to leave the field alone
 		// and a refusal would break it. It is nevertheless the one
 		// asymmetry in the package worth a line at boot: PulseQoS is the
-		// only field here whose default is QoS 0, so a plane that stated
+		// only field here whose default is QoS 0 under every encoding (the
+		// status-object state default is QoS 0 as well), so a plane that stated
 		// its state QoS and forgot this one publishes its pulses at a
 		// level nobody chose — and only when the two differ, which is why
 		// a single-configuration test never sees it. Measured as

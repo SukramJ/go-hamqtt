@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -17,7 +18,7 @@ import (
 // equivalenceCorpus is every bundle this package's tests judge, plus a
 // combinatorial sweep over the keys the validator's rules read.
 //
-// It is the input half of TestValidateIsUnchanged. Six consumers call
+// It is the input half of TestValidateIsUnchanged. The consumers call
 // Validate and some withhold a whole document on any error, so a stricter
 // answer there — one more issue, a reworded message, a warning promoted —
 // would newly withhold documents in production the moment a consumer bumps
@@ -213,7 +214,8 @@ func TestInspectNeverLosesABlockingComponentOfValidate(t *testing.T) {
 		}
 		findings := discovery.Inspect(b, discovery.InspectOptions{})
 		for _, key := range b.Keys() {
-			// check_unique_id exempts these two (mqtt/schemas.py:202).
+			// check_unique_id exempts these two (mqtt/schemas.py:266-271, :269,
+			// at core 2026.11.3).
 			if p := b.Components[key].Platform; p == hacatalog.PlatformTag || p == hacatalog.PlatformDeviceAutomation {
 				continue
 			}

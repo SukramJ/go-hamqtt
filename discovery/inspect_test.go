@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -71,7 +72,7 @@ type want struct {
 }
 
 // inspectCases is every finding kind with the Home Assistant core
-// (2026.10.0b2) reference that decides its scope and severity. The same
+// (2026.11.3) reference that decides its scope and severity. The same
 // table feeds the containment tests and the Validate-equivalence corpus.
 var inspectCases = []struct {
 	name string
@@ -89,17 +90,17 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindNodeID, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "empty origin.name passes cv.string (mqtt/schemas.py:162): document warning, not a refusal",
+		name: "empty origin.name passes cv.string (mqtt/schemas.py:216): document warning, not a refusal",
 		edit: func(b *discovery.Bundle) { b.Origin.Name = "" },
 		want: []want{{"", discovery.KindOrigin, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "device without identifier (mqtt/schemas.py:123-130) refuses the document",
+		name: "device without identifier (mqtt/schemas.py:133-140) refuses the document",
 		edit: func(b *discovery.Bundle) { b.Device.Identifiers = nil },
 		want: []want{{"", discovery.KindDeviceIdentity, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "child_device in a device document's device block (mqtt/schemas.py:150-187 at 2026.11.1) refuses the document",
+		name: "child_device in a device document's device block (mqtt/schemas.py:172-211) refuses the document",
 		edit: func(b *discovery.Bundle) {
 			b.Device.ChildDevice = &discovery.ChildDeviceInfo{Identifiers: []string{"strip-1"}}
 		},
@@ -113,7 +114,7 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "child device identifier declared twice (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document",
+		name: "child device identifier declared twice (mqtt/schemas.py:319-350) refuses the document",
 		edit: func(b *discovery.Bundle) {
 			b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:rack-1"}}, "door")
 			b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:rack-2", "hc:rack-1"}}, "delay")
@@ -121,7 +122,7 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "child device identifier shared with the device (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document",
+		name: "child device identifier shared with the device (mqtt/schemas.py:319-350) refuses the document",
 		edit: func(b *discovery.Bundle) {
 			b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:dishwasher-1"}}, "door")
 		},
@@ -133,27 +134,27 @@ var inspectCases = []struct {
 		want: []want{{"door", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "empty components is accepted by DEVICE_DISCOVERY_SCHEMA (mqtt/schemas.py:217-219): warning",
+		name: "empty components is accepted by DEVICE_DISCOVERY_SCHEMA (mqtt/schemas.py:300-302, :325-328): warning",
 		edit: func(b *discovery.Bundle) { b.Components = map[string]discovery.Component{} },
 		want: []want{{"", discovery.KindNoComponents, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "missing platform (mqtt/schemas.py:207-211) refuses the document, curable by withholding",
+		name: "missing platform (mqtt/schemas.py:274-279) refuses the document, curable by withholding",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.Platform = "" }) },
 		want: []want{{"door", discovery.KindPlatformMissing, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "platform outside SUPPORTED_COMPONENTS (mqtt/schemas.py:209) refuses the document",
+		name: "platform outside SUPPORTED_COMPONENTS (mqtt/schemas.py:276) refuses the document",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.Platform = "sensr" }) },
 		want: []want{{"door", discovery.KindPlatformUnsupported, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "missing unique_id on an entity platform (mqtt/schemas.py:199-204) refuses the document",
+		name: "missing unique_id on an entity platform (mqtt/schemas.py:266-271) refuses the document",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.UniqueID = "" }) },
 		want: []want{{"door", discovery.KindUniqueIDMissing, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "tag is not in ENTITY_PLATFORMS (mqtt/const.py:388-419): no unique_id needed",
+		name: "tag is not in ENTITY_PLATFORMS (mqtt/const.py:395-426): no unique_id needed",
 		edit: func(b *discovery.Bundle) {
 			b.Components["scanner"] = discovery.Component{
 				Platform: hacatalog.PlatformTag,
@@ -163,26 +164,26 @@ var inspectCases = []struct {
 		want: nil,
 	},
 	{
-		name: "duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:995-1015)",
+		name: "duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:1055-1081)",
 		edit: func(b *discovery.Bundle) {
 			b.Components["power2"] = b.Components["power"]
 		},
 		want: []want{{"power2", discovery.KindUniqueIDDuplicate, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "unknown key is stripped by REMOVE_EXTRA (mqtt/sensor.py:165-168): strippable warning",
+		name: "unknown key is stripped by REMOVE_EXTRA (mqtt/sensor.py:168-171): strippable warning",
 		edit: func(b *discovery.Bundle) {
 			set(b, "power", func(c *discovery.Component) { c.Extra = map[string]any{"translation_key": "power"} })
 		},
 		want: []want{{"power", discovery.KindUnknownKey, discovery.ScopeComponent, discovery.SeverityWarning, true}},
 	},
 	{
-		name: "missing Required key refuses the entity (mqtt/entity.py:324-347)",
+		name: "missing Required key refuses the entity (mqtt/entity.py:434-436)",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.StateTopic = "" }) },
 		want: []want{{"door", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "undeclared device class fails the platform's Coerce (mqtt/sensor.py:79): component error",
+		name: "undeclared device class fails the platform's Coerce (mqtt/binary_sensor.py:55): component error",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.DeviceClass = "garage" }) },
 		want: []want{{"door", discovery.KindDeviceClass, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
@@ -198,7 +199,7 @@ var inspectCases = []struct {
 		want: []want{{"finish", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "options without enum device class (mqtt/sensor.py:120-125): component error",
+		name: "options without enum device class (mqtt/sensor.py:123-127): component error",
 		edit: func(b *discovery.Bundle) {
 			b.Components["phase"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_phase",
@@ -208,7 +209,7 @@ var inspectCases = []struct {
 		want: []want{{"phase", discovery.KindOptions, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "empty options list (mqtt/sensor.py:112-113): component error",
+		name: "empty options list (mqtt/sensor.py:114-116): component error",
 		edit: func(b *discovery.Bundle) {
 			b.Components["phase"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_phase",
@@ -219,7 +220,7 @@ var inspectCases = []struct {
 		want: []want{{"phase", discovery.KindOptions, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "legacy micro sign is rewritten by AMBIGUOUS_UNITS (mqtt/sensor.py:141-143): warning, kept",
+		name: "legacy micro sign is rewritten by AMBIGUOUS_UNITS (mqtt/sensor.py:144-146): warning, kept",
 		edit: func(b *discovery.Bundle) {
 			b.Components["pm"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_pm",
@@ -230,7 +231,7 @@ var inspectCases = []struct {
 		want: []want{{"pm", discovery.KindLegacyUnit, discovery.ScopeComponent, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "unit outside DEVICE_CLASS_UNITS (mqtt/sensor.py:148-155): component error",
+		name: "unit outside DEVICE_CLASS_UNITS (mqtt/sensor.py:151-158): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "power", func(c *discovery.Component) {
 				c.DeviceClass = "energy"
@@ -240,7 +241,7 @@ var inspectCases = []struct {
 		want: []want{{"power", discovery.KindUnitDeviceClass, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "unit outside STATE_CLASS_UNITS (mqtt/sensor.py:127-136): component error",
+		name: "unit outside STATE_CLASS_UNITS (mqtt/sensor.py:130-139): component error",
 		edit: func(b *discovery.Bundle) {
 			b.Components["angle"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_angle",
@@ -251,7 +252,7 @@ var inspectCases = []struct {
 		want: []want{{"angle", discovery.KindUnitStateClass, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "last_reset_value_template without state_class total (mqtt/sensor.py:94-101): component error",
+		name: "last_reset_value_template without state_class total (mqtt/sensor.py:97-104): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "power", func(c *discovery.Component) {
 				c.Extra = map[string]any{"last_reset_value_template": "{{ value_json.reset }}"}
@@ -260,7 +261,7 @@ var inspectCases = []struct {
 		want: []want{{"power", discovery.KindLastReset, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "non-numeric device class with a unit raises on every state (sensor/__init__.py:612-618): component error",
+		name: "non-numeric device class with a unit raises on every state (sensor/entity.py:538-545): component error",
 		edit: func(b *discovery.Bundle) {
 			b.Components["finish"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_finish",
@@ -270,14 +271,14 @@ var inspectCases = []struct {
 		want: []want{{"finish", discovery.KindNumericExpectation, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "sensor refuses entity_category config when added (sensor/__init__.py:305-313): component error",
+		name: "sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/sensor.py:90): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "power", func(c *discovery.Component) { c.EntityCategory = hacatalog.EntityCategoryConfig })
 		},
 		want: []want{{"power", discovery.KindEntityCategory, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "binary_sensor refuses entity_category config when added (binary_sensor/__init__.py:76-83)",
+		name: "binary_sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/binary_sensor.py:63)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.EntityCategory = hacatalog.EntityCategoryConfig })
 		},
@@ -291,7 +292,7 @@ var inspectCases = []struct {
 		want: nil,
 	},
 	{
-		name: "entity_category outside the enum (helpers/entity.py:212): component error",
+		name: "entity_category outside the enum (helpers/entity.py:247): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "delay", func(c *discovery.Component) { c.EntityCategory = "settings" })
 		},
@@ -324,7 +325,7 @@ var inspectCases = []struct {
 		want: []want{{"delay", discovery.KindNumberBounds, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "availability entry without topic (mqtt/schemas.py:103): component error",
+		name: "availability entry without topic (mqtt/schemas.py:113): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) {
 				c.Availability = []discovery.AvailabilityEntry{{Topic: ""}}
@@ -333,7 +334,7 @@ var inspectCases = []struct {
 		want: []want{{"door", discovery.KindAvailabilityTopic, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "extra key in a component's availability entry is stripped (mqtt/schemas.py:94-116 under REMOVE_EXTRA)",
+		name: "extra key in a component's availability entry is stripped (mqtt/schemas.py:104-126, entry :112-122, under REMOVE_EXTRA)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) {
 				c.Extra = map[string]any{"availability": []any{map[string]any{
@@ -414,7 +415,7 @@ func TestInspectUnencodableComponent(t *testing.T) {
 // go-homeconnect2mqtt 0.15.0 every entity of every appliance: Validate
 // reports `state_class: measurement` on a `timestamp` sensor as a blocking
 // issue, and a consumer withholding the document on it lost the device.
-// Home Assistant only logs a warning (sensor/__init__.py:620-645).
+// Home Assistant only logs a warning (sensor/entity.py:547-572 at 2026.11.3).
 func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	t.Parallel()
 	b := homeconnectBundle()
@@ -471,7 +472,7 @@ func TestInspectFindingHelpers(t *testing.T) {
 }
 
 // TestNonNumericSensorClassesMatchCore pins the derived set against
-// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:556-561 in core 2026.10.0b2).
+// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566 in core 2026.11.3).
 // The set is derived from the catalog rather than hand-kept; if a catalog
 // update changes it, this is where that becomes visible.
 func TestNonNumericSensorClassesMatchCore(t *testing.T) {
@@ -500,7 +501,7 @@ func homeconnectBundle() *discovery.Bundle {
 // TestInspectReadsTheShapesHomeAssistantCoerces: a dispatching platform
 // picks its variant's keys (and without a variant checks no required key),
 // a single availability object is a one-entry list (EnsureList,
-// mqtt/schemas.py:99-100), and a number bound may be a numeric string or a
+// mqtt/schemas.py:109-110), and a number bound may be a numeric string or a
 // boolean (Coerce(float), mqtt/number.py:91-92).
 func TestInspectReadsTheShapesHomeAssistantCoerces(t *testing.T) {
 	t.Parallel()
