@@ -367,7 +367,8 @@ type Runtime struct {
 	// message out to its subscribers — the sweep's own snapshot
 	// subscription included — before Publish returns, so a claim taken only
 	// afterwards arrives too late to keep the sweep off a config being
-	// written right now.
+	// written right now. The mark is dropped when the publish returns,
+	// either way: on success declared carries the claim.
 	announced map[string]bool
 	// superseded records the topics retracted to clear the way for the
 	// other discovery form. See [Runtime.PublishBundle].
@@ -586,6 +587,10 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		delete(r.announced, topic)
 	} else {
 		r.declared[topic] = cachedWrite{payload: bytes.Clone(payload), gated: r.writes[topic] == stamp}
+		// The in-flight claim has done its work: declared carries the
+		// claim from here on, and an entry left behind would keep one per
+		// config topic ever written.
+		delete(r.announced, topic)
 		// Grow-only, and deliberately not cleared by the retraction branch
 		// above: having published a topic is a fact about this process that
 		// a later retraction does not undo, and a retraction that did not
@@ -1042,6 +1047,13 @@ func (r *Runtime) resetLocked() {
 // ownership fact about a retained config that no sibling instance can forge
 // and no payload can be made to carry. [SweepRequest.SelfClaimed] is what
 // reads it, and the note there says what that does and does not buy.
+//
+// Its size is bounded by the number of distinct config topics the process
+// has ever published, not by the fleet it drives now: nothing removes an
+// entry before the Runtime is dropped, [Runtime.Reset] included. A consumer
+// whose entities come and go under fresh topics (per-client trackers, say)
+// grows it for its whole uptime; rebuilding the Runtime per connection, the
+// recommended shape, also bounds it per connection.
 func (r *Runtime) Claimed() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
