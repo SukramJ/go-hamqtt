@@ -18,6 +18,7 @@
 package model
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -96,18 +97,17 @@ func (id Identity) UID() string {
 	return id.IDs[0].String()
 }
 
-// Valid reports whether the identity can address a device at all. Home
-// Assistant refuses a device block with no identifier and no connection, so
-// this is the same condition, checked before the payload is built rather than
-// after the broker has it.
-func (id Identity) Valid() bool {
-	for _, i := range id.IDs {
-		if !i.IsZero() {
-			return true
-		}
-	}
-	return len(id.Connections) > 0
-}
+// Valid reports whether the identity can address a device at all: it holds
+// exactly when [Identity.UID] is not empty, that is when the primary
+// identifier has a value.
+//
+// Home Assistant itself also accepts a device block with only a connection
+// or only an alternate identifier, but this module derives the node id, the
+// object ids and the unique ids of the discovery defaults from UID. Without
+// a primary every such device would render under the same placeholder node
+// id and collide with every other one, so an identity without a primary is
+// not valid here.
+func (id Identity) Valid() bool { return id.UID() != "" }
 
 // Equal reports whether two identities describe the same device: any shared
 // identifier is enough.
@@ -118,9 +118,13 @@ func (id Identity) Valid() bool {
 // sets of entities. Connections are deliberately *not* compared — a MAC can be
 // reassigned, and matching on one would merge two genuinely different devices
 // after a DHCP reservation moved.
+//
+// A zero identifier ([Identifier.IsZero]) names nothing and is never the
+// shared one: two identities that share only such an identifier are not
+// one device.
 func (id Identity) Equal(other Identity) bool {
 	for _, a := range id.IDs {
-		if slices.Contains(other.IDs, a) {
+		if !a.IsZero() && slices.Contains(other.IDs, a) {
 			return true
 		}
 	}
@@ -236,20 +240,44 @@ func L(s string) Localized { return Localized{Default: s} }
 // In returns the translation for lang, falling back to Default. An empty or
 // unknown lang yields Default, so a consumer that does not localise at all can
 // ignore the concept entirely.
+//
+// An exact key wins. Otherwise tags are compared case- and
+// space-insensitively in both directions — a catalog written by hand may
+// say "de" or "DE", a config file either — and a regional tag ("de-AT",
+// "fr_CA") falls back to its language. When two keys normalise alike, the
+// first in sorted order is taken, so the answer does not depend on map
+// order.
 func (l Localized) In(lang string) string {
-	if lang != "" && l.Lang != nil {
-		if v, ok := l.Lang[lang]; ok && v != "" {
+	if lang == "" || len(l.Lang) == 0 {
+		return l.Default
+	}
+	if v, ok := l.Lang[lang]; ok && v != "" {
+		return v
+	}
+	norm := normalizeLang(lang)
+	if v := l.normalized(norm); v != "" {
+		return v
+	}
+	if i := strings.IndexAny(norm, "-_"); i > 0 {
+		if v := l.normalized(norm[:i]); v != "" {
 			return v
-		}
-		// Tags are compared case- and space-insensitively: a catalog written
-		// by hand says "de", a config file may well say "DE".
-		if norm := normalizeLang(lang); norm != lang {
-			if v, ok := l.Lang[norm]; ok && v != "" {
-				return v
-			}
 		}
 	}
 	return l.Default
+}
+
+// normalized finds the translation whose key normalises to norm.
+func (l Localized) normalized(norm string) string {
+	if v, ok := l.Lang[norm]; ok && v != "" {
+		return v
+	}
+	keys := slices.Sorted(maps.Keys(l.Lang))
+	for _, k := range keys {
+		if v := l.Lang[k]; v != "" && normalizeLang(k) == norm {
+			return v
+		}
+	}
+	return ""
 }
 
 // IsZero reports whether the value carries no text at all.
