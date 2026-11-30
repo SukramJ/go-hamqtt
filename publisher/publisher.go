@@ -231,6 +231,13 @@ type Config struct {
 	// measured consumer does the first two. Nil is fine.
 	OnResync func(replayed int, err error)
 
+	// BirthCooldown is the least time between two birth-triggered
+	// replays. A birth inside it is not dropped: the births that arrive
+	// while a replay runs or inside the cooldown fold into one trailing
+	// replay at its end. Zero means [DefaultBirthCooldown]; a negative
+	// value means none.
+	BirthCooldown time.Duration
+
 	// Contain, when set, makes [Runtime.PublishBundle] publish
 	// [discovery.Contain]'s result instead of the bundle it was handed: a
 	// component Home Assistant would refuse is withheld and reported, the
@@ -264,6 +271,11 @@ type Config struct {
 // ends early does not mis-delete — the sweep retracts strictly what it saw —
 // it only leaves orphans for the next boot.
 const DefaultSweepWindow = 2 * time.Second
+
+// DefaultBirthCooldown is the [Config.BirthCooldown] a zero value means.
+// Ten seconds: far below how often a Home Assistant restart can happen, far
+// above the time a replay of a few hundred configs takes.
+const DefaultBirthCooldown = 10 * time.Second
 
 // ErrNoStatusTopic is returned by the availability calls when
 // [Config.StatusTopic] is empty. Refusing is deliberate: publishing an
@@ -396,6 +408,12 @@ func New(tr Transport, cfg Config) *Runtime {
 	}
 	if cfg.Prefix == "" {
 		cfg.Prefix = discovery.DefaultPrefix
+	}
+	switch {
+	case cfg.BirthCooldown == 0:
+		cfg.BirthCooldown = DefaultBirthCooldown
+	case cfg.BirthCooldown < 0:
+		cfg.BirthCooldown = 0
 	}
 	if cfg.SweepWindow <= 0 {
 		cfg.SweepWindow = DefaultSweepWindow

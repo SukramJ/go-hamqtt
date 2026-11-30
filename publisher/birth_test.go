@@ -6,8 +6,11 @@ package publisher
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -239,19 +242,19 @@ func TestCloseIsSafeTwiceAndWithoutAWatch(t *testing.T) {
 // onto the read loop the dispatcher exists to keep free.
 func TestDispatcherCollapsesABurst(t *testing.T) {
 	t.Parallel()
-	d := newDispatcher()
+	d := newDispatcher(0, slog.New(slog.DiscardHandler))
 	release := make(chan struct{})
 	var mu sync.Mutex
 	ran := 0
 	started := make(chan struct{})
-	first := func() {
+	first := func(context.Context) {
 		close(started)
 		<-release
 		mu.Lock()
 		ran++
 		mu.Unlock()
 	}
-	later := func() {
+	later := func(context.Context) {
 		mu.Lock()
 		ran++
 		mu.Unlock()
@@ -263,6 +266,15 @@ func TestDispatcherCollapsesABurst(t *testing.T) {
 		d.enqueue(later)
 	}
 	close(release)
+	// Close drops a pending job, so wait for the survivor to have run.
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		mu.Lock()
+		n := ran
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+	}
 	d.close()
 
 	mu.Lock()
@@ -276,5 +288,101 @@ func TestDispatcherCollapsesABurst(t *testing.T) {
 	d.enqueue(later)
 	if ran != 2 {
 		t.Fatalf("ran %d jobs after close, want 2", ran)
+	}
+}
+
+// TestDispatcherCooldownFoldsBirths: a stream of births inside the
+// cooldown starts the replay once at once and once more at the cooldown's
+// end — two replays, however many births — and Close neither waits out the
+// cooldown nor runs the trailing replay.
+func TestDispatcherCooldownFoldsBirths(t *testing.T) {
+	t.Parallel()
+	d := newDispatcher(time.Hour, slog.New(slog.DiscardHandler))
+	var (
+		mu   sync.Mutex
+		now  = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+		wake = make(chan time.Time)
+		ran  atomic.Int64
+	)
+	waiting := make(chan time.Duration, 1)
+	d.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	d.after = func(w time.Duration) <-chan time.Time { waiting <- w; return wake }
+	job := func(context.Context) { ran.Add(1) }
+
+	d.enqueue(job)
+	for deadline := time.Now().Add(5 * time.Second); ran.Load() == 0 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	}
+	for range 100 {
+		d.enqueue(job)
+	}
+	select {
+	case w := <-waiting:
+		if w <= 0 || w > time.Hour {
+			t.Fatalf("waits %v, want the rest of the cooldown", w)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the trailing replay never waited for the cooldown")
+	}
+	if ran.Load() != 1 {
+		t.Fatalf("ran %d replays inside the cooldown, want 1", ran.Load())
+	}
+	mu.Lock()
+	now = now.Add(time.Hour)
+	mu.Unlock()
+	wake <- now
+	for deadline := time.Now().Add(5 * time.Second); ran.Load() < 2 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	}
+	if ran.Load() != 2 {
+		t.Fatalf("ran %d replays for 101 births, want 2", ran.Load())
+	}
+
+	// A birth now waits for a fresh cooldown; Close must not wait it out.
+	d.enqueue(job)
+	<-waiting
+	closed := make(chan struct{})
+	go func() { d.close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close waited out the cooldown")
+	}
+	if ran.Load() != 2 {
+		t.Errorf("the trailing replay ran after Close")
+	}
+}
+
+// TestDispatcherContainsAPanic: a panicking job does not end the process,
+// and the dispatcher runs the next one.
+func TestDispatcherContainsAPanic(t *testing.T) {
+	t.Parallel()
+	log := &syncLog{}
+	d := newDispatcher(0, log.logger())
+	done := make(chan struct{})
+	d.enqueue(func(context.Context) { panic("boom") })
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(log.String(), "publisher.birth.panic") && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	}
+	d.enqueue(func(context.Context) { close(done) })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the dispatcher stopped after a panic")
+	}
+	d.close()
+}
+
+// TestDispatcherCloseCancelsTheReplay: Close cancels the job's context, so
+// a replay stalled on the broker does not hold the shutdown.
+func TestDispatcherCloseCancelsTheReplay(t *testing.T) {
+	t.Parallel()
+	d := newDispatcher(0, slog.New(slog.DiscardHandler))
+	started := make(chan struct{})
+	d.enqueue(func(ctx context.Context) { close(started); <-ctx.Done() })
+	<-started
+	closed := make(chan struct{})
+	go func() { d.close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close waited for a stalled replay")
 	}
 }
