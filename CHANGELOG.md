@@ -30,7 +30,85 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Added
+
+- `CommandConfig.MaxQueued` and `CommandConfig.MaxQueuedBytes` bound the
+  commands waiting on one router worker (defaults
+  `DefaultCommandMaxQueued` = 1 024 jobs and
+  `DefaultCommandMaxQueuedBytes` = 4 MiB of topic and payload per worker; a
+  negative value means no bound). A command that finds its worker's queue
+  full is refused and counted; `CommandRouter.Dropped` reports the count.
+  The first refusal of an overflow logs `publisher.command.overflow`, the
+  accepted command that ends it `publisher.command.overflow_ended` with the
+  number refused. `Stop` still drains every accepted command.
+- `Config.BirthCooldown` (default `DefaultBirthCooldown`, 10 s; negative
+  means none): the least time between two birth-triggered replays. Births
+  inside it, or while a replay runs, fold into one trailing replay at its
+  end, so the last birth is never lost.
+- `InstanceConfig.RestartLatch` (default `DefaultRestartLatch`, 30 s, the
+  latch openccu-loom puts on its own restart; negative means none): a
+  `maintenance/set/restart` within the latch after `Started` is refused at
+  warn.
+- `ConfigTopic.Topic(prefix)` renders a parsed config topic back exactly,
+  every form included; rebuild a retraction topic with it rather than from
+  the fields.
+- `ConfigTopic.CoreReads()` reports whether Home Assistant reads a config
+  on that topic at all: a component it supports, and node and object ids
+  its `TOPIC_MATCHER` accepts (`[a-zA-Z0-9_-]+`). `discovery.IsSupportedComponent`
+  is the component half.
+
 ### Changed
+
+- **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
+  past the soft depth: `publisher.command.backlog` is logged when the depth
+  crosses it and `publisher.command.backlog_cleared` (info) when the
+  backlog is down to half of it. The router's delivery diagnostics run
+  after its route lock is released, so a logger may call back into the
+  router.
+- **Behaviour:** a panic in a command handler or in a birth replay (which
+  includes `Config.OnResync`) is recovered and logged
+  (`publisher.command.handler_panic`, `publisher.birth.panic`) with its
+  type and, for the first ten, its stack — never its value — and the worker
+  goes on with the next job. A consumer that wants a handler panic to end
+  the process recovers and exits in its own handler. go-mqtt v1.9.0 does the
+  same for the handlers it runs on its read loop.
+- **Behaviour:** `InstanceConfig.Shutdown` runs at most once per
+  `Instance`; a further `restart` is logged at debug and ignored.
+- **Behaviour:** `Runtime.Close` cancels a birth replay in flight and drops
+  one still waiting out the cooldown, instead of waiting for them. A test
+  that published a birth and called `Close` straight after must now wait
+  for its `OnResync` first.
+- **Behaviour:** `ParseSet` trims the unwrapped string of `{"val": "…"}` as
+  it trims a plain payload, and reports `ErrEmptySet` for an empty or blank
+  one: `{"val":" on "}` and ` on ` now arrive as the same `Text`, and
+  `{"val":""}` is dropped as an empty `set` is.
+- **Behaviour:** `Runtime.Sweep` collects only retained deliveries. A
+  config published live inside the window is no longer counted, inspected
+  or retracted; the subscribe-time replay, the pass's subject, is
+  unchanged. The in-memory test transports that replay retained configs
+  must pass `retained = true`, as a broker does.
+- **Behaviour:** `ParseConfigTopic` reads
+  `<prefix>/device/<node_id>/<object_id>/config` as a device document
+  (`Bundle: true`, both ids set), as Home Assistant does, instead of as an
+  entity of platform `device`; the tools' capture reader does the same. A
+  consumer that rebuilds a topic from a `ConfigTopic` should use
+  `ConfigTopic.Topic`. A topic of more than four levels under the prefix
+  (`config` included) is refused before it is split.
+- **Behaviour:** the command router splits an inbound topic once per
+  delivery, bounded by its longest route, instead of once per route.
+- **Behaviour:** peer text in the router's and the instance's log lines —
+  inbound topics and payloads — is cut to 256 bytes with its length, and
+  `publisher.command.unroutable`, `publisher.command.rejected` and
+  `publisher.maintenance.unknown` log their first ten occurrences, then one
+  in a thousand, each with a running count.
+- `Runtime.Sweep`'s window keeps back a quarter of the caller's remaining
+  budget for the teardown and the retractions, now at most 2 s (was 1 s).
+- Docs: `SweepRequest.Inspect`, `Command` and `CommandConfig.OnUnroutable`
+  name their peer-controlled fields and that `Inspect`'s body and
+  `OnUnroutable`'s payload are valid only during the call;
+  `InstanceConfig.MaintenanceDisabled` says the maintenance topic needs a
+  broker ACL; `WatchBirth` states Home Assistant's default birth is not
+  retained (core `components/mqtt/const.py:315`, `:365-370` at 2026.11.3).
 
 - Dependencies: `sukramj.dev/go-mqtt` v1.9.0 (was v1.8.0) and
   `sukramj.dev/go-ha-catalog` v0.5.0 (was v0.4.0). go-mqtt v1.9.0 is
