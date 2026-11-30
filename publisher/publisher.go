@@ -44,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -791,11 +792,19 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 
 // ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
 // document would collide with another device's document this runtime
-// published: the same node id for a device with another first identifier,
+// published: the same node id for a device that shares no identifier and
+// no connection with the document already there; an identifier or a
+// connection another document's device (or child device) already holds;
 // or a (platform, unique_id) pair another device's document already
-// carries. Home Assistant would overwrite the first device's document, or
-// ignore the second entity as a duplicate — silently either way, and
-// nothing in a single bundle can show it. The usual cause is two device
+// carries. Identity follows Home Assistant's device registry: two device
+// blocks are the same device when any identifier or any connection — a MAC
+// compared in its normalised form — is the same
+// (helpers/device_registry.py:506-535, :1543-1570 at 2026.11.3), so a
+// republish with the identifiers reordered or the MAC written in another
+// case is the same device. Home Assistant would overwrite the first
+// device's document, merge two devices into one, or ignore the second
+// entity as a duplicate — silently each way, and nothing in a single
+// bundle can show it. The usual cause is two device
 // ids that slug to the same string ([topic.Slug] is not injective, and
 // UniqueID joins its parts with `_`); [topic.SlugID] or an override of
 // the naming is the cure. An entity that legitimately moves from one device
@@ -805,16 +814,79 @@ var ErrDeviceCollision = errors.New("publisher: device document collides with an
 
 // bundleOwner is what a published document claims.
 type bundleOwner struct {
-	device  string
+	// device names the device in an error: its first identifier, else its
+	// first connection.
+	device string
+	// ids holds the device's own identity claims (identityClaim), the
+	// node-id check of the same topic compares them.
+	ids map[string]bool
+	// uniques holds every claim the runtime-wide index keeps: the
+	// (platform, unique_id) pairs, and the identity claims of the device
+	// and of each child device the document encodes.
 	uniques map[string]bool
 }
 
+// identityClaim prefixes the identity entries of [bundleOwner.uniques]; a
+// unique-id entry starts with its platform, which never starts with it.
+const identityClaim = "\x01"
+
+func identifierClaim(id string) string { return identityClaim + "i\x00" + id }
+
+// connectionClaim normalises a MAC connection as Home Assistant's
+// format_mac does (helpers/device_registry.py:506-523 at 2026.11.3).
+func connectionClaim(kind, value string) string {
+	if kind == "mac" {
+		value = formatMAC(value)
+	}
+	return identityClaim + "c\x00" + kind + "\x00" + value
+}
+
+func formatMAC(mac string) string {
+	s := mac
+	switch {
+	case len(s) == 17 && strings.Count(s, ":") == 5:
+		return strings.ToLower(s)
+	case len(s) == 17 && strings.Count(s, "-") == 5:
+		s = strings.ReplaceAll(s, "-", "")
+	case len(s) == 14 && strings.Count(s, ".") == 2:
+		s = strings.ReplaceAll(s, ".", "")
+	}
+	if len(s) == 12 {
+		s = strings.ToLower(s)
+		return s[0:2] + ":" + s[2:4] + ":" + s[4:6] + ":" + s[6:8] + ":" + s[8:10] + ":" + s[10:12]
+	}
+	return mac
+}
+
 func ownerOf(b *discovery.Bundle) bundleOwner {
-	o := bundleOwner{uniques: map[string]bool{}}
+	o := bundleOwner{ids: map[string]bool{}, uniques: map[string]bool{}}
 	if len(b.Device.Identifiers) > 0 {
 		o.device = b.Device.Identifiers[0]
 	} else if len(b.Device.Connections) > 0 {
 		o.device = b.Device.Connections[0][0] + ":" + b.Device.Connections[0][1]
+	}
+	for _, id := range b.Device.Identifiers {
+		o.ids[identifierClaim(id)] = true
+	}
+	for _, c := range b.Device.Connections {
+		o.ids[connectionClaim(c[0], c[1])] = true
+	}
+	for k := range o.ids {
+		o.uniques[k] = true
+	}
+	// A child device is a device of its own in the registry; only the
+	// children the document encodes (those carrying a component) reach it.
+	carried := map[string]bool{}
+	for _, id := range b.ChildOf {
+		carried[id] = true
+	}
+	for _, child := range b.ChildDevices {
+		if len(child.Identifiers) == 0 || !carried[child.Identifiers[0]] {
+			continue
+		}
+		for _, id := range child.Identifiers {
+			o.uniques[identifierClaim(id)] = true
+		}
 	}
 	for key := range b.Components {
 		if c := b.Components[key]; c.UniqueID != "" {
@@ -824,6 +896,20 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 	return o
 }
 
+// sameDevice reports whether two owners' devices share an identifier or a
+// connection; with no identity on either side there is nothing to compare.
+func sameDevice(a, b bundleOwner) bool {
+	if len(a.ids) == 0 || len(b.ids) == 0 {
+		return true
+	}
+	for k := range a.ids {
+		if b.ids[k] {
+			return true
+		}
+	}
+	return false
+}
+
 // reserveOwner refuses a document whose node id or unique ids another
 // device's published or reserved document already holds, and otherwise
 // reserves its unique ids under mu, so a concurrent PublishBundle for a
@@ -831,15 +917,26 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if prev, ok := r.owners[topic]; ok && prev.device != "" && o.device != "" && prev.device != o.device {
-		return fmt.Errorf("%w: %s is already the document of device %q, not %q",
+	if prev, ok := r.owners[topic]; ok && !sameDevice(prev, o) {
+		return fmt.Errorf("%w: %s is already the document of device %q, which shares no identifier or connection with %q",
 			ErrDeviceCollision, topic, prev.device, o.device)
 	}
-	for key := range o.uniques {
-		if other, held := r.uniques[key]; held && other != topic {
-			platform, uid, _ := strings.Cut(key, "\x00")
-			return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
+	for _, key := range slices.Sorted(maps.Keys(o.uniques)) {
+		other, held := r.uniques[key]
+		if !held || other == topic {
+			continue
 		}
+		if claim, ok := strings.CutPrefix(key, identityClaim); ok {
+			kind, value, _ := strings.Cut(claim, "\x00")
+			what := "identifier"
+			if kind == "c" {
+				what = "connection"
+				value = strings.Replace(value, "\x00", " ", 1)
+			}
+			return fmt.Errorf("%w: device %s %q is already a device of %s", ErrDeviceCollision, what, value, other)
+		}
+		platform, uid, _ := strings.Cut(key, "\x00")
+		return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
 	}
 	for key := range o.uniques {
 		r.uniques[key] = topic
