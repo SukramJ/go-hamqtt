@@ -99,7 +99,7 @@ var constraintCases = []struct {
 		},
 	},
 	{
-		name: "a numeric unique_id is coerced by cv.string (schemas.py:259)",
+		name: "a numeric unique_id is coerced by cv.string (schemas.py:243, :262)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) {
 				c.UniqueID = ""
@@ -321,5 +321,39 @@ func TestInspectJudgesChildDevicesAsEncoded(t *testing.T) {
 	got := discovery.Inspect(b, discovery.InspectOptions{}).Errors()
 	if len(got) != 1 || got[0].Kind != discovery.KindUniqueIDDuplicate || got[0].Component != "a_rack" {
 		t.Errorf("want the child's a_rack blamed for the duplicate, got:\n%s", dumpFindings(got))
+	}
+}
+
+// TestInspectBodyJudgesThePerEntityForm: unique_id is optional in the
+// per-entity form, so its absence is a warning and the rest of the body is
+// still judged (HQ-P1-disc-109); a child_device makes it required.
+func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
+	t.Parallel()
+
+	body := map[string]any{"command_topic": "x/set", "icon": "power", "name": "Plug"}
+	got := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{})
+	var kinds []discovery.FindingKind
+	for _, f := range got {
+		kinds = append(kinds, f.Kind)
+		if f.Scope != discovery.ScopeComponent || f.Component != "switch" {
+			t.Errorf("finding %+v: want component scope on %q", f, "switch")
+		}
+	}
+	if !slices.Contains(kinds, discovery.KindUniqueIDMissing) || !slices.Contains(kinds, discovery.KindKeyValue) {
+		t.Fatalf("want a unique_id warning and the icon error, got:\n%s", dumpFindings(got))
+	}
+	for _, f := range got {
+		if f.Kind == discovery.KindUniqueIDMissing && f.Severity != discovery.SeverityWarning {
+			t.Errorf("unique_id missing is %s in the per-entity form, want a warning", f.Severity)
+		}
+	}
+	if _, has := body["platform"]; has {
+		t.Error("InspectBody modified its input")
+	}
+
+	body = map[string]any{"command_topic": "x/set", "device": map[string]any{"child_device": "c1", "identifiers": []any{"d"}}}
+	errs := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{}).Errors()
+	if len(errs) != 1 || errs[0].Kind != discovery.KindUniqueIDMissing {
+		t.Errorf("want unique_id required beside child_device, got:\n%s", dumpFindings(errs))
 	}
 }

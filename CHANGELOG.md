@@ -79,6 +79,13 @@ fine, because a change here moves them.
   naming the device itself (dropped by Home Assistant), and a
   `default_entity_id` of another domain or without a dot.
 
+- `discovery.InspectBody(platform, body, opts)`: `Inspect` for one body of
+  the per-entity form. `unique_id` is optional there, so its absence is a
+  warning (an error beside a `device.child_device`); every other rule is
+  `Inspect`'s. Run `ExpandBody` first on a body read off a broker.
+  `ValidateBody` is unchanged and documents that it applies the device
+  form's `unique_id` rule.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job

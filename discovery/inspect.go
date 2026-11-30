@@ -507,6 +507,42 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 	return in.sorted()
 }
 
+// InspectBody is [Inspect] for one body of the per-entity form — one
+// retained config per entity at <prefix>/<platform>/[<node_id>/]<object_id>
+// /config — which never passes through a [Bundle]. It reports each finding
+// with [ScopeComponent] and the platform's name as [Finding.Component];
+// there is no document level.
+//
+// The one rule that differs from a device document's component is
+// `unique_id`: optional in this form (components/mqtt/schemas.py:243 at
+// 2026.11.3, where the device form's check_unique_id does not run), so its
+// absence is a warning — unless the body's device block names a
+// `child_device`, which requires one. [ValidateBody] keeps applying the
+// device form's rule, unchanged.
+//
+// body must be in long form; run [ExpandBody] first on a body read off a
+// broker. Its `platform` key, if any, is ignored in favour of platform.
+func InspectBody(platform hacatalog.Platform, body map[string]any, opts InspectOptions) Findings {
+	in := &inspector{perEntity: true, seen: map[identityKey]string{}}
+	tables, err := loadInspectTables()
+	if err != nil {
+		in.doc(KindCatalog, "", SeverityError, nil, err.Error())
+		return in.sorted()
+	}
+	in.t = tables
+	in.ignore = opts.Ignore
+	b := make(map[string]any, len(body)+1)
+	for k, v := range body {
+		b[k] = v
+	}
+	b["platform"] = string(platform)
+	in.body(string(platform), b)
+	for i := range in.out {
+		in.out[i].Scope = ScopeComponent
+	}
+	return in.sorted()
+}
+
 // discoveryIDPattern is the node-id/object-id group of TOPIC_MATCHER
 // (components/mqtt/discovery.py:75-78).
 var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
@@ -606,6 +642,9 @@ type inspector struct {
 	ignore map[string]bool
 	seen   map[identityKey]string
 	out    Findings
+	// perEntity judges a body of the per-entity form (InspectBody), where
+	// unique_id is optional.
+	perEntity bool
 }
 
 func (in *inspector) doc(kind FindingKind, component string, sev Severity, keys []string, msg string) {
@@ -737,10 +776,21 @@ func (in *inspector) body(key string, body map[string]any) {
 		return
 	}
 
-	// cv.string coerces a number to its text (schemas.py:243, :259 at
+	// cv.string coerces a number to its text (schemas.py:243, :262 at
 	// 2026.11.3), so a numeric unique_id from Extra is a unique_id.
 	uniqueID, _ := coreString(body["unique_id"])
 	switch {
+	case uniqueID == "" && !nonEntityPlatforms[platform] && in.perEntity:
+		device, _ := body["device"].(map[string]any)
+		if _, child := device["child_device"]; child {
+			// validate_child_device_has_unique_id
+			// (components/mqtt/schemas.py:249-258 at 2026.11.3).
+			in.comp(KindUniqueIDMissing, key, SeverityError, []string{"unique_id"},
+				key+": unique_id is required when device.child_device is set")
+		} else {
+			in.comp(KindUniqueIDMissing, key, SeverityWarning, []string{"unique_id"},
+				key+": no unique_id; Home Assistant creates the entity, but it cannot be edited in the UI or renamed")
+		}
 	case uniqueID == "" && !nonEntityPlatforms[platform]:
 		in.doc(KindUniqueIDMissing, key, SeverityError, []string{"unique_id"}, key+": unique_id is required")
 		return

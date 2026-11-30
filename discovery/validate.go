@@ -179,7 +179,12 @@ func ValidateIgnoring(b *Bundle, ignore map[string]bool) error {
 // this is the entry point that lets them be checked anyway.
 //
 // The rules are the same ones [Validate] applies per component, because they
-// are the same rules: this function is what [Validate] calls.
+// are the same rules: this function is what [Validate] calls. That includes
+// the device form's `unique_id` rule: a body without one is an issue here,
+// although the per-entity form makes the key optional (core
+// components/mqtt/schemas.py:243 at 2026.11.3) and Home Assistant creates
+// the entity. ValidateBody is frozen; [InspectBody] judges the per-entity
+// form as Home Assistant does.
 func ValidateBody(platform hacatalog.Platform, body map[string]any) error {
 	return ValidateBodyIgnoring(platform, body, nil)
 }
