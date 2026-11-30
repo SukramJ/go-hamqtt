@@ -10,10 +10,14 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 GO            ?= go
-# Runs the pinned version (GOFUMPT_VERSION below, the one CI installs)
-# whatever gofumpt is on PATH; override with GOFUMPT=gofumpt.
+# Runs the pinned version (GOFUMPT_VERSION below) whatever gofumpt is on
+# PATH; override with GOFUMPT=gofumpt.
 GOFUMPT       ?= $(GO) run mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
-GOLANGCI_LINT ?= golangci-lint
+# golangci-lint and govulncheck run the pinned versions below the same way,
+# so `make lint` and `make vuln` report what CI reports whatever binary is
+# on PATH (HQ-P3-sup-64); override with GOLANGCI_LINT=golangci-lint.
+GOLANGCI_LINT ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+GOVULNCHECK   ?= $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 COVER_MIN     ?= 80
 MODULE        := sukramj.dev/go-hamqtt
 
@@ -23,10 +27,10 @@ export CGO_ENABLED := 0
 help: ## show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# Tool versions, pinned to match .github/workflows/ci.yml. A local gate is
-# only usable if it reports what CI reports, so the two lists must be bumped
-# together — raise both, run `make check`, and fix or justify whatever the
-# new release finds in the same change.
+# Tool versions, pinned here and nowhere else: CI calls these make targets
+# (.github/workflows/ci.yml), so a local gate reports what CI reports. Raise
+# a version, run `make check`, and fix or justify whatever the new release
+# finds in the same change.
 #
 # gofumpt is the sharpest case, twice over. It is a formatter, so an upstream
 # release rewraps untouched code; and `make generate` runs it over
@@ -34,9 +38,8 @@ help: ## show this help
 # different gofumpt regenerates a file CI rejects.
 GOFUMPT_VERSION       ?= v0.11.0
 GOLANGCI_LINT_VERSION ?= v2.14.0
-# govulncheck is pinned for the same reason (CI's vuln job installs this
-# version and runs `make vuln`). Pinning the binary does not freeze the
-# answer: the vulnerability database is read at run time.
+# govulncheck is pinned for the same reason. Pinning the binary does not
+# freeze the answer: the vulnerability database is read at run time.
 GOVULNCHECK_VERSION   ?= v1.8.0
 
 .PHONY: setup
@@ -95,6 +98,10 @@ tools: ## build hacheck + hadoctor into bin/ (never committed)
 tidy: ## sync go.mod
 	$(GO) mod tidy
 
+.PHONY: tidy-check
+tidy-check: ## fail when go.mod / go.sum are not tidy (CI gate)
+	$(GO) mod tidy -diff
+
 .PHONY: check
 check: vet fmt-check lint test ## the pre-commit / pre-push gate
 
@@ -144,7 +151,7 @@ fuzz-smoke: ## run every Fuzz target for FUZZTIME (default 10s) each
 
 .PHONY: vuln
 vuln: ## scan the module and its dependencies for known vulnerabilities
-	govulncheck ./...
+	$(GOVULNCHECK) ./...
 
 .PHONY: clean
 clean: ## remove build artefacts
