@@ -25,7 +25,7 @@ import (
 )
 
 // Identifier is one namespaced name for a device. The namespace exists because
-// the six consuming projects identify devices six different ways — a serial, a
+// the consuming projects identify devices in different ways — a serial, a
 // vendor API id, a MAC, an appliance haId — and a bare string would make two
 // devices from different bridges collide in Home Assistant's registry the
 // moment their identifiers happened to match.

@@ -17,7 +17,7 @@ import (
 // equivalenceCorpus is every bundle this package's tests judge, plus a
 // combinatorial sweep over the keys the validator's rules read.
 //
-// It is the input half of TestValidateIsUnchanged. Six consumers call
+// It is the input half of TestValidateIsUnchanged. The consumers call
 // Validate and some withhold a whole document on any error, so a stricter
 // answer there — one more issue, a reworded message, a warning promoted —
 // would newly withhold documents in production the moment a consumer bumps

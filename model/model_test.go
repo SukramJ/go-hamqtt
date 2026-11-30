@@ -75,7 +75,7 @@ func TestIdentityMergeKeepsThePrimary(t *testing.T) {
 }
 
 // TestSlotHandlesEveryConsumerShape is why Path is a slice and Channel a
-// string: the six consumers address datapoints at wildly different arities.
+// string: the consumers address datapoints at wildly different arities.
 func TestSlotHandlesEveryConsumerShape(t *testing.T) {
 	t.Parallel()
 

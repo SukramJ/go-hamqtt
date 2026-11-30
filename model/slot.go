@@ -70,7 +70,7 @@ func (b Bucket) Valid() bool { return b >= BucketUnset && b <= BucketCustom }
 // The model addresses datapoints by coordinate and asks the topic layer to
 // render them, which is what keeps the topic schema a consumer's decision
 // rather than the model's. A model that formatted its own topics could not
-// serve six projects with six different schemas.
+// serve the consuming projects with their different schemas.
 //
 // Path is a slice and Channel a string on purpose. A Homematic parameter is
 // one segment on a numbered channel; a Home Connect feature is a dotted name

@@ -341,7 +341,7 @@ migration request is not a defect.
 
 **The model never builds a topic.** It addresses datapoints by coordinate and
 asks a `discovery.Context` for the string. That one indirection is what lets
-six projects with six topic schemas share one model — and it is enforced
+the consumers, each with its own topic schema, share one model — and it is enforced
 structurally: `topic` is a package below `discovery`, and nothing in `model`
 imports it.
 
@@ -351,7 +351,7 @@ wins"; there is only "later wins".
 
 **Capability interfaces are the extension mechanism.** Not implementing one is
 the opt-out, so adding a capability is additive by construction — which matters
-when six consumers pin the module. `Commander`, `Suppressor`, `Deriver`,
+when the consumers (nine on 2026-11-30) pin the module. `Commander`, `Suppressor`, `Deriver`,
 `OriginPolicy`, `EntitySource`, `Enricher`, `discovery.Builder`,
 `discovery.Dynamic`.
 

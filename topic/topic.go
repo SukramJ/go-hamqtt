@@ -6,8 +6,8 @@
 // Keeping it a package of its own, below discovery, is what mechanically
 // enforces the rule the whole model rests on: the model addresses datapoints
 // by coordinate and never formats a topic. A model that could format one would
-// fix the topic schema for every consumer, and the six consuming projects have
-// six different schemas for reasons that are theirs to keep.
+// fix the topic schema for every consumer, and the consuming projects have
+// different schemas for reasons that are theirs to keep.
 //
 // Two normalisers live here and they are deliberately different strengths.
 // [Safe] only removes characters MQTT itself forbids in a topic segment, so a
