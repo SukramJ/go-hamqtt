@@ -368,7 +368,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		}
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
 			r.log.Warn("publisher.sweep.retract_failed",
-				slog.String("topic", t),
+				peerAttr("topic", t),
 				slog.String("err", err.Error()))
 			continue
 		}
