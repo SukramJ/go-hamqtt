@@ -25,7 +25,7 @@ Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/ad
 | `topic` | the only place that turns a coordinate into a string |
 | `payload` | `payload:"info\|config\|state"` struct-tag partitioning |
 | `publisher` | the runtime: discovery publishing, state, command routing, availability, orphan sweep, birth/LWT |
-| `publisher/gomqtt` | the ten lines that adapt a go-mqtt client to the runtime's transport |
+| `publisher/gomqtt` | the adapter from a go-mqtt client to the runtime's transport: four constructors, with and without the MQTT 5.0 capabilities |
 
 ## The shape of it
 

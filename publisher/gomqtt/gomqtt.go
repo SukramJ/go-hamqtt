@@ -7,8 +7,8 @@
 // It is its own package so the runtime stays testable without a transport
 // dependency and a consumer on some other client owes nothing to this one.
 // It exists at all — rather than being left to each consumer — because the
-// same fifteen lines were already written four times in the family, and the
-// copies drifted: the interesting one is the QoS a retained discovery config
+// same adapter was already written four times in the family, and the copies
+// drifted: the interesting one is the QoS a retained discovery config
 // is published at, which is not the QoS the state plane uses.
 package gomqtt
 
