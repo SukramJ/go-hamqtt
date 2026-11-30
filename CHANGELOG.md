@@ -58,6 +58,11 @@ fine, because a change here moves them.
   its `TOPIC_MATCHER` accepts (`[a-zA-Z0-9_-]+`). `discovery.IsSupportedComponent`
   is the component half.
 
+- `payload.Check(obj)` reports the tag mistakes the harvest skips without
+  a word — a kind other than `info`, `config` and `state`, and a `payload`
+  tag on an unexported field — for a consumer's own test over the structs
+  it harvests.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -142,6 +147,21 @@ fine, because a change here moves them.
 - `discovery/gen_fields.go` regenerated from the go-ha-catalog v0.5.0
   snapshot (HA 2026.11.3); only the header line changes, the field set is
   unchanged.
+
+- **Behaviour:** `payload.For`/`ForWith` resolve field names as Go's
+  promotion does: the shallowest field of a name wins, tagged or not, and
+  two fields of one name at the same depth are both dropped. Before, the
+  field declared later won, and an omitted zero outer field let an embedded
+  one through. A nil embedded pointer contributes nothing instead of
+  panicking, a type that embeds itself is walked once instead of never
+  returning, and a kind other than `Info`, `Config` and `State` matches no
+  field (it matched a field tagged `unknown`).
+- **Behaviour:** `payload.ParamFloat64` returns only finite values and
+  reads strings in decimal only: `NaN`, `Inf`, `-infinity`, hexadecimal
+  floats (`0x1p4`) and digit underscores are `ErrInvalidParam`, as is a
+  non-finite float in the map; `ParamInt32` refuses a NaN.
+- **Behaviour:** `payload.ParamString` writes a float in plain decimal
+  (`1000000`, not `1e+06`) and refuses a NaN or an infinity.
 
 ### Removed
 

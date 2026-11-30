@@ -27,6 +27,8 @@
 package payload
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -60,6 +62,11 @@ func (k Kind) String() string {
 		return "unknown"
 	}
 }
+
+// valid reports whether k is one of the three declared kinds. Any other
+// value — the zero Kind included — stringifies as "unknown" and matches no
+// field, even one tagged `payload:"unknown"`.
+func (k Kind) valid() bool { return k >= Info && k <= State }
 
 // Extra is the escape hatch for fields reflection cannot see: values behind a
 // mutex, computed properties, anything not a plain struct field. Whatever it
@@ -118,9 +125,16 @@ type Options struct {
 
 // For harvests the fields of obj tagged with kind, keyed by their tag name.
 //
-// obj may be a struct or a pointer to one; a nil pointer yields an empty map
-// rather than panicking, because a partially built device is a normal
-// intermediate state, not a programming error.
+// obj may be a struct or a pointer to one; a nil pointer — at the top or
+// embedded at any depth — contributes nothing rather than panicking, because
+// a partially built device is a normal intermediate state, not a programming
+// error.
+//
+// Field names resolve as Go's promotion resolves them: the shallowest field
+// of a name wins, whether or not it is tagged for k, and two fields of one
+// name at the same depth are ambiguous and neither is harvested. A kind other
+// than [Info], [Config] and [State] matches no field. A misspelt kind or a
+// tag on an unexported field is skipped without a word; [Check] reports both.
 func For(obj any, k Kind) map[string]any {
 	return ForWith(obj, k, Options{})
 }
@@ -128,7 +142,7 @@ func For(obj any, k Kind) map[string]any {
 // ForWith is [For] with explicit options.
 func ForWith(obj any, k Kind, opts Options) map[string]any {
 	out := map[string]any{}
-	if obj == nil {
+	if obj == nil || !k.valid() {
 		return out
 	}
 
@@ -144,7 +158,12 @@ func ForWith(obj any, k Kind, opts Options) map[string]any {
 	}
 
 	for _, f := range fieldsOf(v.Type(), k) {
-		fv := v.FieldByIndex(f.index)
+		fv, err := v.FieldByIndexErr(f.index)
+		if err != nil {
+			// A nil embedded pointer on the path: the fields behind it are
+			// absent, exactly as a nil pointer at the top is.
+			continue
+		}
 		if !opts.IncludeZero && fv.IsZero() {
 			continue
 		}
@@ -205,53 +224,148 @@ func fieldsOf(t reflect.Type, k Kind) []field {
 		fields, _ := cached.([]field)
 		return fields
 	}
-	fields := collect(t, k, nil)
+	fields := collect(t, k)
 	cache.Store(key, fields)
 	return fields
 }
 
-func collect(t reflect.Type, k Kind, prefix []int) []field {
-	var out []field
-	want := k.String()
+// candidate is one field a type exposes under its Go name, before the
+// names are resolved: depth counts the embedding levels above it.
+type candidate struct {
+	field
+	name    string
+	depth   int
+	matched bool
+}
 
+// collect lists the fields of t tagged with k, resolved by name as Go's
+// promotion resolves selectors.
+func collect(t reflect.Type, k Kind) []field {
+	var cands []candidate
+	walk(t, k.String(), nil, 0, map[reflect.Type]bool{t: true}, &cands)
+
+	shallowest := map[string]int{}
+	count := map[string]int{}
+	for _, c := range cands {
+		d, seen := shallowest[c.name]
+		switch {
+		case !seen || c.depth < d:
+			shallowest[c.name] = c.depth
+			count[c.name] = 1
+		case c.depth == d:
+			count[c.name]++
+		}
+	}
+	var out []field
+	for _, c := range cands {
+		if c.matched && c.depth == shallowest[c.name] && count[c.name] == 1 {
+			out = append(out, c.field)
+		}
+	}
+	return out
+}
+
+// walk appends every field of t, recursing into untagged embedded structs.
+// onPath holds the struct types on the current embedding path, so a type
+// that embeds itself, directly or through another, is entered once and the
+// walk ends.
+func walk(t reflect.Type, want string, prefix []int, depth int, onPath map[reflect.Type]bool, out *[]candidate) {
 	for i := range t.NumField() {
 		sf := t.Field(i)
 		index := append(append([]int(nil), prefix...), i)
+		tag := sf.Tag.Get("payload")
 
 		// An embedded struct with no tag of its own contributes its fields to
 		// the outer payload, which is what embedding means everywhere else in
 		// Go. An embedded struct that *is* tagged is treated as a value.
-		if sf.Anonymous && sf.Tag.Get("payload") == "" {
+		if sf.Anonymous && tag == "" {
 			et := sf.Type
 			for et.Kind() == reflect.Pointer {
 				et = et.Elem()
 			}
 			if et.Kind() == reflect.Struct {
-				out = append(out, collect(et, k, index)...)
+				// The embedded field's own name takes part in the
+				// resolution too: an outer field of the same name hides it.
+				*out = append(*out, candidate{name: sf.Name, depth: depth})
+				if !onPath[et] {
+					onPath[et] = true
+					walk(et, want, index, depth+1, onPath, out)
+					delete(onPath, et)
+				}
 				continue
 			}
 		}
 
-		if !sf.IsExported() {
+		c := candidate{name: sf.Name, depth: depth}
+		if sf.IsExported() && tag != "" && tag != "-" {
+			kinds, alt := parseTag(tag)
+			if containsString(kinds, want) {
+				c.matched = true
+				c.field = field{
+					index: index,
+					snake: snake(sf.Name),
+					lower: strings.ToLower(sf.Name),
+					alt:   alt,
+				}
+			}
+		}
+		*out = append(*out, c)
+	}
+}
+
+// Check reports the tag mistakes the harvest skips without a word: a kind
+// other than `info`, `config` and `state` (a misspelling, or `unknown`), and
+// a `payload` tag on an unexported field, which reflection cannot read. It
+// walks obj's type the way [For] does, embedded structs included, and joins
+// one error per mistake. obj may be a value or a pointer of the type; a
+// non-struct has nothing to check.
+//
+// It is meant for a consumer's own test over the structs it harvests.
+func Check(obj any) error {
+	t := reflect.TypeOf(obj)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct {
+		return nil
+	}
+	var errs []error
+	check(t, map[reflect.Type]bool{t: true}, &errs)
+	return errors.Join(errs...)
+}
+
+func check(t reflect.Type, onPath map[reflect.Type]bool, errs *[]error) {
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		tag := sf.Tag.Get("payload")
+		if sf.Anonymous && tag == "" {
+			et := sf.Type
+			for et.Kind() == reflect.Pointer {
+				et = et.Elem()
+			}
+			if et.Kind() == reflect.Struct && !onPath[et] {
+				onPath[et] = true
+				check(et, onPath, errs)
+				delete(onPath, et)
+			}
 			continue
 		}
-		tag := sf.Tag.Get("payload")
 		if tag == "" || tag == "-" {
 			continue
 		}
-
-		kinds, alt := parseTag(tag)
-		if !containsString(kinds, want) {
+		if !sf.IsExported() {
+			*errs = append(*errs, fmt.Errorf("payload: %s.%s: tag on an unexported field", t.Name(), sf.Name))
 			continue
 		}
-		out = append(out, field{
-			index: index,
-			snake: snake(sf.Name),
-			lower: strings.ToLower(sf.Name),
-			alt:   alt,
-		})
+		kinds, _ := parseTag(tag)
+		for _, kind := range kinds {
+			switch kind {
+			case "info", "config", "state":
+			default:
+				*errs = append(*errs, fmt.Errorf("payload: %s.%s: unknown kind %q", t.Name(), sf.Name, kind))
+			}
+		}
 	}
-	return out
 }
 
 // parseTag splits `payload:"info,config,alt=serial_number"` into its kinds and
