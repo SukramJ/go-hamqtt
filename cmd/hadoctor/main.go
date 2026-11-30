@@ -24,6 +24,7 @@
 // What it reports, in the order the report leads with:
 //
 //	form-conflict         one unique_id retained in BOTH discovery forms
+//	malformed-config      a config payload that is not a JSON object
 //	command-echo          a command topic something also publishes
 //	dead-availability     an availability topic that carries nothing
 //	dead-state            a state topic that carries nothing
@@ -63,7 +64,7 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 		fprintf(errOut, "hadoctor: %v\n", err)
 		return 2
 	}
-	if snap.entities == 0 {
+	if snap.entities == 0 && len(snap.malformed) == 0 {
 		fprintf(errOut, "hadoctor: the capture holds no discovery configs\n")
 		return 2
 	}
@@ -89,6 +90,11 @@ type capture struct {
 	// tells a full capture from a discovery-only one.
 	nonDiscovery int
 	declared     []entity
+	// malformed are the config topics whose payload is not a JSON object,
+	// each already phrased as a finding. Reported rather than returned as
+	// an error: one such record must not end the run and hide every config
+	// after it.
+	malformed []diagnosis
 
 	// markers holds the retained topics outside the discovery tree whose
 	// payload is an availability token, keyed by topic. It is what the
@@ -148,7 +154,11 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		}
 		body, err := dump.Object(rec.Payload)
 		if err != nil {
-			return err
+			c.malformed = append(c.malformed, diagnosis{
+				topic.Label(), "malformed-config",
+				fmt.Sprintf("config payload on %q is not a JSON object: %v", rec.Topic, err),
+			})
+			return nil
 		}
 		if body == nil {
 			return nil
@@ -226,7 +236,7 @@ type diagnosis struct {
 }
 
 func diagnose(c *capture) []diagnosis {
-	var out []diagnosis
+	out := append([]diagnosis(nil), c.malformed...)
 	for _, e := range c.declared {
 		switch {
 		case len(e.availability) == 0:
@@ -274,21 +284,25 @@ func rank(kind string) int {
 		// First because it is the only kind where the payload an operator
 		// is looking at is not the one Home Assistant is using.
 		return 0
-	case "command-echo":
-		// Second: the consumer is actively writing to a device it did not
-		// mean to write to, which is the only kind that changes the world.
+	case "malformed-config":
+		// Next: a config that is not an object declares no entity at all,
+		// so nothing else in the report can describe it.
 		return 1
-	case "dead-availability":
+	case "command-echo":
+		// Then: the consumer is actively writing to a device it did not
+		// mean to write to, which is the only kind that changes the world.
 		return 2
-	case "dead-state":
+	case "dead-availability":
 		return 3
+	case "dead-state":
+		return 4
 	case "orphan-availability":
 		// Last, because it is the only kind whose verdict is the
 		// operator's rather than the tool's.
-		return 5
+		return 6
 	default:
 		// no-availability: the entity works until the bridge dies.
-		return 4
+		return 5
 	}
 }
 
@@ -296,7 +310,9 @@ func report(w io.Writer, found []diagnosis) int {
 	byKind := map[string]int{}
 	for _, d := range found {
 		byKind[d.kind]++
-		fprintf(w, "- [%s] %s: %s\n", d.kind, d.entity, d.text)
+		// Labels and texts come from the capture, which anyone who can
+		// publish to the broker writes; see dump.Printable.
+		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(d.entity), dump.Printable(d.text))
 	}
 	if len(found) > 0 {
 		fprintf(w, "\n")
@@ -315,7 +331,8 @@ func report(w io.Writer, found []diagnosis) int {
 	// markers — so it is reported and left to the operator rather than
 	// failing a CI run somebody else's zigbee2mqtt would break.
 	if byKind["dead-availability"] > 0 || byKind["dead-state"] > 0 ||
-		byKind["form-conflict"] > 0 || byKind["command-echo"] > 0 {
+		byKind["form-conflict"] > 0 || byKind["command-echo"] > 0 ||
+		byKind["malformed-config"] > 0 {
 		return 1
 	}
 	return 0

@@ -94,11 +94,20 @@ func run(in io.Reader, prefix string) ([]finding, int, error) {
 		if !ok {
 			return nil
 		}
+		scanned++
 		body, err := dump.Object(rec.Payload)
 		if err != nil {
-			return err
+			// A config payload that is not a JSON object is the payload's
+			// problem, not the capture's: it is reported for its topic and
+			// the run goes on, so one such record cannot hide every config
+			// after it. A line that is not a record at all is still an
+			// error (dump.Read).
+			findings = append(findings, finding{
+				topic: rec.Topic, entity: topic.Label(), blocking: true,
+				text: fmt.Sprintf("config payload is not a JSON object: %v", err),
+			})
+			return nil
 		}
-		scanned++
 		if body == nil {
 			// An empty retained payload is a retraction, not a config. It
 			// counts as read — a capture full of them is a fleet being torn
@@ -204,7 +213,9 @@ func report(w io.Writer, findings []finding, scanned int, quiet bool) int {
 			if f.blocking {
 				mark = "-"
 			}
-			fprintf(w, "%s %s: %s\n", mark, f.entity, f.text)
+			// Both come from the capture, which anyone who can publish
+			// to the broker writes; see dump.Printable.
+			fprintf(w, "%s %s: %s\n", mark, dump.Printable(f.entity), dump.Printable(f.text))
 		}
 		if len(findings) > 0 {
 			fprintf(w, "\n")
