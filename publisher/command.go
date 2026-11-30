@@ -157,6 +157,12 @@ const DefaultCommandMaxQueuedBytes = 4 << 20
 // its confirmed defects were index arithmetic: one counted absolute segments
 // and broke on every installation whose topic base carried a slash, and one
 // read a literal segment of a sibling route as a parameter name.
+//
+// Every field but Filter is peer data: whoever may publish on a topic the
+// route matches chooses the topic levels, and with them Wildcards and
+// Remainder, and the payload, up to the transport's packet limit (go-mqtt:
+// its configured maximum, 1 MiB by default). Treat them as input to
+// validate, not as identifiers to trust; log them cut.
 type Command struct {
 	// Topic is the topic the message arrived on, complete.
 	Topic string
@@ -434,6 +440,11 @@ type CommandConfig struct {
 	// counts it as a metric to catch a discovery payload advertising a
 	// command topic nobody subscribed, the other ignores it because a
 	// shared broker carries traffic that is not its business. Nil is fine.
+	//
+	// It runs on the transport's read loop, so it must be cheap and must
+	// not block. topic and payload are the peer's and are valid only for
+	// the duration of the call: payload is the transport's buffer, not a
+	// copy, so clone what is kept.
 	OnUnroutable func(topic string, payload []byte)
 
 	// Logger receives the router's diagnostics. Nil means [slog.Default].
