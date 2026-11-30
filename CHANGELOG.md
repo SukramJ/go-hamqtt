@@ -58,6 +58,73 @@ fine, because a change here moves them.
   its `TOPIC_MATCHER` accepts (`[a-zA-Z0-9_-]+`). `discovery.IsSupportedComponent`
   is the component half.
 
+- `payload.Check(obj)` reports the tag mistakes the harvest skips without
+  a word — a kind other than `info`, `config` and `state`, and a `payload`
+  tag on an unexported field — for a consumer's own test over the structs
+  it harvests.
+
+- `discovery.KindKeyGroup` and `discovery.KindKeyValue`: `Inspect` (and so
+  `Contain`) now applies the constraints go-ha-catalog records per key —
+  `Exclusive` groups (`availability` with `availability_topic`,
+  `image_topic` with `url_topic`), `Inclusive` groups (`preset_modes` with
+  `preset_mode_command_topic`, a humidifier's `modes` with
+  `mode_command_topic`) and `Allowed` lists (`availability_mode`,
+  `precision`, a JSON light's `qos` and `supported_color_modes`, …) — and
+  the `icon` (`prefix:name`) and `entity_picture` (URL) validators. Each
+  is a component error: Home Assistant refuses the entity.
+
+- `discovery.KindComponentID`, `KindViaDevice` and `KindDefaultEntityID`
+  (warnings): a component key outside `[a-zA-Z0-9_-]` (Home Assistant's
+  device cleanup splits on spaces and misses the entity), a `via_device`
+  naming the device itself (dropped by Home Assistant), and a
+  `default_entity_id` of another domain or without a dot.
+
+- `discovery.InspectBody(platform, body, opts)`: `Inspect` for one body of
+  the per-entity form. `unique_id` is optional there, so its absence is a
+  warning (an error beside a `device.child_device`); every other rule is
+  `Inspect`'s. Run `ExpandBody` first on a body read off a broker.
+  `ValidateBody` is unchanged and documents that it applies the device
+  form's `unique_id` rule.
+
+- `Config.BirthTopic` and `Config.BirthPayload` (defaults
+  `publisher.DefaultBirthTopic`, `homeassistant/status`, and `online`):
+  where and on what `WatchBirth` hears Home Assistant's birth. Set them to
+  what the operator configured in the MQTT integration's options.
+- `publisher.ErrRuntimeClosed`: `WatchBirth` after `Close`.
+
+- `publisher.ErrNonFiniteValue`: a NaN or infinity published as a status
+  object.
+
+- `publisher.ErrDeviceCollision`: `Runtime.PublishBundle` refuses a
+  document whose node id is already another device's document (another
+  first identifier), or that carries a (platform, `unique_id`) pair
+  another device's published document carries. Home Assistant would
+  overwrite the first device or ignore the second entity, silently. The
+  usual cause is two device ids that slug to one string, or `UniqueID`
+  joining its parts with `_` (`a_b`+`c` = `a`+`b_c`); `topic.SlugID` or a
+  naming override cures it. The claims are reserved before the publish, so
+  two concurrent colliding documents cannot both pass; a document retracted
+  in any way (`Retract`, an empty `Publish`, the sweep, or the supersede
+  step of `PublishComponent`) releases them. An entity moving between
+  devices is refused while the first device's document still carries it:
+  republish or retract that document first.
+
+- `discovery.ExpandBody(body, document)` expands abbreviated keys and the
+  `~` topic base as Home Assistant does before it reads a key (in a device
+  document's components and its child devices' too), and
+  `discovery.IsCoreID` is core's `TOPIC_MATCHER` id class; the tools use
+  both.
+- `discovery.KindDocumentValue`: `Inspect` refuses the document values
+  Home Assistant drops a whole document over — a `configuration_url` or
+  `support_url` that is not a URL it accepts, a `qos` other than 0–2.
+- `topic.SlugID`: `Slug` for an identity — identical to `Slug` except for a
+  non-empty input `Slug` keeps nothing of (no Latin letter, digit or
+  hyphen), where it returns `x_` plus 8 hex digits of the input's SHA-256
+  instead of the shared `x`. `Slug` itself is unchanged and pinned byte
+  for byte. The hash is over raw bytes: NFC and NFD spellings differ.
+- `topic.MaxTopicLen` (65 535): `topic.Join` and `SmartHome` return `""`
+  for a longer topic, which MQTT cannot carry.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -142,6 +209,199 @@ fine, because a change here moves them.
 - `discovery/gen_fields.go` regenerated from the go-ha-catalog v0.5.0
   snapshot (HA 2026.11.3); only the header line changes, the field set is
   unchanged.
+
+- **Behaviour:** `payload.For`/`ForWith` resolve field names as Go's
+  promotion does: the shallowest field of a name wins, tagged or not, and
+  two fields of one name at the same depth are both dropped. Before, the
+  field declared later won, and an omitted zero outer field let an embedded
+  one through. A nil embedded pointer contributes nothing instead of
+  panicking, a type that embeds itself is walked once instead of never
+  returning, and a kind other than `Info`, `Config` and `State` matches no
+  field (it matched a field tagged `unknown`).
+- **Behaviour:** `payload.ParamFloat64` returns only finite values and
+  reads strings in decimal only: `NaN`, `Inf`, `-infinity`, hexadecimal
+  floats (`0x1p4`) and digit underscores are `ErrInvalidParam`, as is a
+  non-finite float in the map; `ParamInt32` refuses a NaN.
+- **Behaviour:** `payload.ParamString` writes a float in plain decimal
+  (`1000000`, not `1e+06`) and refuses a NaN or an infinity.
+
+- **Behaviour:** `Inspect` judges a few keys as Home Assistant core
+  2026.11.3 does: `device_class` (every platform but `humidifier`) and a
+  sensor's `state_class` are lowercased first, a numeric `unique_id` counts
+  as one, a light without `schema` is the `basic` light (its required
+  `command_topic` and key set apply; `schema` is lowercased), an `infrared`
+  entity without `schema` and a `schema` naming no variant are errors, a
+  state class that is not a sensor state class is an error (it was a
+  warning), and a non-finite number bound is `KindNumberBounds`. Messages
+  quote the body values they print.
+- **Behaviour:** `Inspect` judges child devices as `Bundle.MarshalJSON`
+  encodes them: a declared child that carries no component is not in the
+  document, so its missing or repeated identifier is a warning instead of
+  a document error; and a `unique_id` duplicated between the device and a
+  child device is blamed on the component Home Assistant processes later
+  (the device's own components come first, then each child's).
+- **Behaviour:** a state class impossible for its device class is no
+  longer strippable: `Contain` with `StripWarnings` keeps it, because Home
+  Assistant keeps it and compiles long-term statistics for it.
+
+- Build: `make generate-check` (and CI's generated-file step) fails when
+  `discovery/gen_fields.go` is not tracked, and the Makefile runs the
+  pinned gofumpt (`GOFUMPT_VERSION`) by default. A test compares the Go
+  type of every key `Component` declares itself with the catalog's, and a
+  golden file pins `Validate`'s verdict over its test corpus, so a catalog
+  bump shows what it moves. `Inspect` derives the non-entity platforms
+  from the catalog instead of a hand table.
+
+- **Behaviour:** `WatchBirth` listens on `Config.BirthTopic`, by default
+  `homeassistant/status` whatever `Config.Prefix` is — Home Assistant
+  derives its default birth topic from the constant default prefix, not
+  from the configured discovery prefix. A runtime with a non-default
+  prefix watched `<prefix>/status` and never heard the default birth.
+  Migration: a consumer whose operator configured a birth topic passes it
+  as `Config.BirthTopic`; `BirthTopic(prefix)` stays and documents that it
+  is the birth topic only under the default prefix.
+- **Behaviour:** `Runtime.Close` is final: it takes the birth subscription
+  down (best effort, on a bounded context of its own), and `WatchBirth`
+  afterwards returns `ErrRuntimeClosed` instead of subscribing a watch
+  that drops every birth.
+- **Behaviour:** `SetValue.Number` reads decimal numbers only, as spec
+  §5.3 says: Go's hex floats (`0x1p4`) and digit underscores (`1_000`) are
+  `ErrSetConversion`.
+
+- **Behaviour:** a shared-subscription command route (`$share/<group>/…`)
+  is subscribed without No Local — by the router and by `gomqtt`'s
+  `SubscribeNoLocal` and `SubscribeAttributed` — because MQTT 5.0 forbids
+  No Local there and go-mqtt refuses to encode it, so such a router never
+  started. `CheckDisjoint` is that route's only echo guard.
+
+- **Behaviour:** `Runtime.PublishBundle` refuses a node id Home Assistant
+  ignores (empty, or outside `[a-zA-Z0-9_-]`) with an error wrapping
+  `discovery.ErrUnpublishable`, also without `Config.Contain`; it used to
+  publish `<prefix>/device//config` and report success.
+- **Behaviour:** the runtime's memos follow the broker more closely: a
+  supersede retraction or a config publish in flight while the connection
+  is reset is not recorded as done for the new connection (it is sent
+  again); publishing a config topic again clears its supersede memo, so the
+  next document of the other form retracts it again; the per-entity topics
+  a document's withheld components keep from the sweep are replaced only
+  once the new document is published (the old and new sets are both spared
+  until then), and are released when the document is retracted (`Retract`,
+  an empty `Publish`, the sweep or `PublishComponent`'s supersede step).
+  `Runtime.Retract` skips an empty topic,
+  as `StatePublisher.Evict` does.
+
+- **Behaviour:** a non-finite float (NaN, ±Inf) is "no value" in every
+  state encoding: `null` in the JSON envelope (it used to fail the marshal
+  and leave the previous value retained), `None` on a raw topic (it was
+  `NaN`/`+Inf`, which Home Assistant's numeric sensor rejects per message),
+  and `ErrNonFiniteValue` from `PublishStatus`/`PulseStatus`.
+  `RenderRawValue` and `Envelope.JSON` apply the same rule, to any float
+  kind (a named `float64` type, a pointer to one) as well.
+- **Behaviour:** a typed nil status value (a nil pointer in the interface)
+  is `ErrNilStatusValue`, as a nil one is; it published `{"val":null}`.
+
+- **Behaviour:** `discovery.Render` leaves an identifier without a value
+  out of the device block (and a child device's); it was listed as
+  `<namespace>:`.
+
+- **Behaviour:** a replay (`Republish` of `Runtime` and `StatePublisher`)
+  no longer leaves the dedup gate closed over bytes the broker may not
+  hold: every write carries a stamp, and only the latest write of a topic
+  closes its gate. A publish that lands while a replay is in flight wins;
+  a retraction beside a replay stays retracted; `Republish` closes the
+  gate it replayed through, so after `Reset` + `Republish` an identical
+  publish is not sent once more.
+- **Behaviour:** a `Bundle` without components encodes `"components":{}`
+  instead of `null`, which Home Assistant refuses the whole document over.
+- **Behaviour:** `CommandRouter.Stop` and the rollback of a failed `Start`
+  unsubscribe on their own context (the caller's values, its cancellation
+  dropped, at most 5 s), so a shutdown context that has already ended no
+  longer leaves the filters registered on the client, and a `Start` that
+  failed because its context ended can be retried instead of closing the
+  router. A SUBSCRIBE of the router or of a snapshot window that fails (a
+  timeout may have left it applied at the broker) is followed by an
+  UNSUBSCRIBE of that filter.
+- **Behaviour:** a command delivered while `CommandRouter.Start` is still
+  subscribing runs only once `Start` has succeeded; a `Start` that fails
+  drops such commands, counts them in `Dropped` and logs
+  `publisher.command.start_discarded`, instead of running them before it
+  returns its error. Docs: a handler must not call `Stop` or `WaitIdle`.
+- **Behaviour:** `Runtime.Sweep` and the `SupersedeObserved` snapshot
+  subscribe `<prefix>/+/+/config` and `<prefix>/+/+/+/config` instead of
+  `<prefix>/#` (two SUBSCRIBE/UNSUBSCRIBE pairs per window). They cover
+  every config topic form, and a retained birth on `<prefix>/status` no
+  longer reaches `WatchBirth` on every sweep and starts a replay. A config
+  delivered twice in one window is counted, inspected and retracted once,
+  and the snapshot counts only retained configs.
+- **Behaviour:** a `SupersedeObserved` snapshot that fails falls back to
+  the blind retraction round for the rest of the connection and warns
+  once, instead of being retried and warned about on every
+  `PublishBundle`.
+- The maintenance topic's warnings are each rate-limited, an accepted log
+  level is logged only when it changes, and the birth handler compares a
+  payload without copying it. `StateFor`'s
+  `publisher.state.pulse_qos_unstated` warning says when `StateConfig.QoS`
+  was inherited from the runtime. `Runtime` documents the
+  one-writer-per-topic contract `StatePublisher` states.
+- **Behaviour:** `model.Identity.Valid` holds only when the primary
+  identifier has a value (`UID` non-empty); a connection-only identity or
+  one whose primary is empty is no longer valid, so `Render` refuses it
+  instead of rendering it under the shared node id `x`. Migration: give
+  every device a non-empty first identifier. A zero identifier no longer
+  makes two identities `Equal`.
+- **Behaviour:** `model.Slot.Key` (and `String`) quote every segment, so
+  two different coordinates never share a key; `Equal` compares the
+  fields. The spelling changed (`["s"]|"d"|""|1|["x"]`); a consumer that
+  persisted or parsed keys must not — they are map keys, not a format.
+- `model.Description.Clone` copies the pointer fields and each option
+  label's translations; only `Extra`'s values remain shared.
+  `Localized.In` matches a key spelled in another case or with spaces and
+  falls back from a regional tag (`de-AT`) to its language;
+  `Availability.Resolved` returns a copy.
+- **Behaviour:** `topic.Default` renders `""` ("no topic") for a slot
+  without an address from `State`, `Command` and `Availability`, as
+  `Pulse` already did. Migration: give the slot an address.
+- **Behaviour:** `NewSmartHome` and `NewSmartHomeMultiLevel` refuse a name
+  with invalid UTF-8, a control, a space, U+2028/U+2029 or a non-character
+  (`ErrInvalidName`) — every topic of such an instance was refused at
+  publish. Migration: an instance name with a space must be changed.
+  `Layout`, `Default` and `SmartHome` document that distinct slots can
+  render one topic, and which leaves are reserved.
+- **Behaviour (tools):** `hacheck` and `hadoctor` expand abbreviated keys
+  and the `~` topic base before reading a config, read the components of a
+  document's `child_devices` (labelled `<node>/<child>/<key>`), and report
+  a config on a topic Home Assistant never reads — an unsupported platform,
+  or a node or object id outside `[a-zA-Z0-9_-]` — as one blocking finding
+  (`hadoctor` kind `ignored-config`) instead of validating its body. A
+  blank or `null` config payload is not a JSON object; only an empty
+  payload is a retraction. A positional argument is exit 2 with a usage
+  line; `-h` exits 0.
+- **Behaviour (tools):** `hacheck` prints findings as each record is
+  checked and keeps only the counts, at most 50 per entity per record
+  (then "… and N more"). `hadoctor` reports each dead availability or
+  state topic once, with the number of entities it gates and the first
+  three, caps the report at 10 000 diagnoses, treats a topic retracted
+  after its last value as unpublished and reports an over-long capture
+  line with its number. Work and output are linear in the capture.
+
+### Removed
+
+- **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,
+  `AvailabilityConfig`, `ErrNoAvailabilityLayout` and
+  `ErrStatusItemAvailability`. No consumer constructed the type, and it
+  carried confirmed defects of its own. Migration: publish device
+  availability with a second `StatePublisher` (retained, QoS 1 by default,
+  gated on transitions) — `Publish(ctx, layout.Availability(DeviceSlot(dev,
+  e)), []byte("online"))`, `Reset` on reconnect, `Evict` to retract; the
+  parent level uses `ParentSlot`, the self level `SelfAvailabilityPayload`
+  on the state topic of the availability binding, and under
+  `discovery.StatusObjectEncoding` the device's `online` item is written
+  with `PublishStatus`. `DeviceSlot`, `ParentSlot` and
+  `SelfAvailabilityPayload` stay.
+- **Breaking:** the `catalog` package (`sukramj.dev/go-hamqtt/catalog`:
+  priority rules as a `model.Enricher`, a static table as a
+  `model.EntitySource`). No consumer imported it. Migration: implement the
+  two `model` interfaces in the consumer; they are unchanged.
 
 ## [0.41.0] - 2026-11-26
 

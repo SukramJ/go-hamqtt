@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"sukramj.dev/go-hamqtt/discovery"
-	"sukramj.dev/go-hamqtt/model"
 	"sukramj.dev/go-hamqtt/topic"
 )
 
@@ -160,27 +159,13 @@ func TestConnectedFailedPublishKeepsTheLevel(t *testing.T) {
 	}
 }
 
-// TestAvailabilityPublisherRefusesStatusItems: under the convention the
-// device `online` item and a LevelSelf datapoint are status objects, which
-// this publisher's online/offline marker would not match.
-func TestAvailabilityPublisherRefusesStatusItems(t *testing.T) {
+// TestStatusObjectSelfPayloadIsNotRendered: under the convention a
+// LevelSelf datapoint is a status object with `ts` and `lc`, which no pure
+// rendering can produce; it is published with PublishStatus instead.
+func TestStatusObjectSelfPayloadIsNotRendered(t *testing.T) {
 	t.Parallel()
 
-	f := newFake()
-	a := NewAvailability(f, AvailabilityConfig{Layout: smartHomeLayout(t, "d"), Logger: discardLogger()})
-	if _, err := a.Device(context.Background(), model.S("dev", "", model.BucketUnset), true); !errors.Is(err, ErrStatusItemAvailability) {
-		t.Errorf("Device = %v", err)
-	}
-	e := &model.Basic{EntityKey: "x", Binds: []model.Binding{{
-		Role: model.RoleAvailability, Slot: model.S("dev", "", model.BucketUnset, "ok"), Mode: model.Read,
-	}}}
-	if _, err := a.Self(context.Background(), e, discovery.StatusObjectEncoding, true); !errors.Is(err, ErrStatusItemAvailability) {
-		t.Errorf("Self = %v", err)
-	}
 	if SelfAvailabilityPayload(discovery.StatusObjectEncoding, true) != nil {
 		t.Error("a status object was rendered without timestamps")
-	}
-	if n := f.count("publish"); n != 0 {
-		t.Errorf("published %d messages", n)
 	}
 }

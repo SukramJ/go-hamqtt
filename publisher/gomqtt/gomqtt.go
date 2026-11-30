@@ -14,6 +14,7 @@ package gomqtt
 
 import (
 	"context"
+	"strings"
 
 	mqtt "sukramj.dev/go-mqtt"
 
@@ -143,11 +144,22 @@ func (a adapter) Subscribe(ctx context.Context, filter string, qos byte, h publi
 // It does NOT remove the need for [publisher.CommandRouter.CheckDisjoint]:
 // No Local is MQTT 5 only, a v3.1.1 link silently ignores the option, and it
 // says nothing about a second process publishing into the same tree.
+//
+// A shared subscription (`$share/…`) is subscribed without it: MQTT 5.0
+// forbids No Local there [MQTT-3.8.3-4], and go-mqtt refuses to encode it.
 func (a adapter) SubscribeNoLocal(ctx context.Context, filter string, qos byte, h publisher.Handler) error {
 	_, err := a.sub.Subscribe(ctx, filter, mqtt.QoS(qos), func(msg *mqtt.Message) {
 		h(msg.Topic, msg.Payload, msg.Retain)
-	}, mqtt.WithNoLocal())
+	}, noLocal(filter)...)
 	return err
+}
+
+// noLocal is mqtt.WithNoLocal, except for a shared subscription.
+func noLocal(filter string, more ...mqtt.SubscribeOption) []mqtt.SubscribeOption {
+	if strings.HasPrefix(filter, "$share/") {
+		return more
+	}
+	return append([]mqtt.SubscribeOption{mqtt.WithNoLocal()}, more...)
 }
 
 // SubscribeAttributed implements [publisher.AttributingSubscriber] by
@@ -164,7 +176,8 @@ func (a adapter) SubscribeNoLocal(ctx context.Context, filter string, qos byte, 
 // buys that back. go-mqtt v1.5.0 is the first release that lets a caller
 // set an identifier.
 //
-// No Local is set as well, and unconditionally. A Subscription Identifier
+// No Local is set as well, except on a shared subscription, where MQTT 5.0
+// forbids it. A Subscription Identifier
 // is MQTT 5.0 only, so a call that reaches here at all is on a v5 link
 // where No Local is available too, and the router calls this method
 // INSTEAD of [publisher.NoLocalSubscriber.SubscribeNoLocal] rather than as
@@ -185,7 +198,7 @@ func (a adapter) SubscribeAttributed(
 ) error {
 	_, err := a.sub.Subscribe(ctx, filter, mqtt.QoS(qos), func(msg *mqtt.Message) {
 		h(msg.Topic, msg.Payload, msg.Retain)
-	}, mqtt.WithNoLocal(), mqtt.WithSubscriptionID(id))
+	}, noLocal(filter, mqtt.WithSubscriptionID(id))...)
 	return err
 }
 

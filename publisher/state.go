@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -59,12 +61,41 @@ type Envelope struct {
 // reach for [encoding/json], because the bytes are compared against the dedup
 // cache and two call sites marshalling the same value differently would each
 // think the other's payload was a change.
+//
+// A non-finite float (NaN, ±Inf — a Modbus float register reading
+// 0x7FC00000, say) is "no value": it renders as `null`, the empty state,
+// rather than failing the marshal and leaving the previous value retained.
+// The raw encoding renders it as `None` ([RenderRawValue]) and the status
+// object refuses it ([ErrNonFiniteValue]): one rule, three spellings.
 func (e Envelope) JSON() ([]byte, error) {
+	if nonFinite(e.Value) {
+		e.Value = nil
+	}
 	b, err := json.Marshal(&e)
 	if err != nil {
 		return nil, fmt.Errorf("publisher: marshal state envelope: %w", err)
 	}
 	return b, nil
+}
+
+// payloadNone is Home Assistant's "no value" payload on a raw state topic.
+const payloadNone = "None"
+
+// nonFinite reports a float NaN or infinity — of any float kind, named
+// types (`type Celsius float64`) and pointers to them included.
+func nonFinite(v any) bool {
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return false
+		}
+		rv = rv.Elem()
+	}
+	if k := rv.Kind(); k != reflect.Float32 && k != reflect.Float64 {
+		return false
+	}
+	f := rv.Float()
+	return math.IsNaN(f) || math.IsInf(f, 0)
 }
 
 // DefaultLatencyWindow is how many recent acknowledged state publishes
@@ -210,13 +241,8 @@ type StateConfig struct {
 // the one thing that says what the topic should carry, and the topic's
 // presence in the map is what puts it on a republish worklist, in a topic
 // listing and inside a sweep's ownership set. Clearing the whole map to open
-// the gate is what made [AvailabilityPublisher.Reset] followed by
-// [AvailabilityPublisher.Republish] — the two calls a reader pairs on a
-// reconnect — send nothing at all.
-//
-// Shared by both dedup gates in this file's package half ([StatePublisher]
-// and [AvailabilityPublisher]) so the two cannot drift into different
-// answers, which is the failure mode this package keeps finding.
+// the gate is what once made a Reset followed by a Republish — the two calls
+// a reader pairs on a reconnect — send nothing at all.
 type cachedWrite struct {
 	// payload is the exact bytes the broker accepted, for the byte
 	// comparison and for a republish.
@@ -288,6 +314,20 @@ type StatePublisher struct {
 	// what the dedup gate compares and where `lc` comes from. Guarded by mu
 	// and kept in step with published. See [StatePublisher.PublishStatus].
 	status map[string]statusMemo
+	// writes stamps each topic with the clock value of the last write that
+	// started on it — a publish, an eviction, a reset or a replay's send,
+	// stamped before the transport call. A writer that records its result
+	// closes the dedup gate only while its own stamp is still the latest:
+	// otherwise another write ran beside it, the two may have reached the
+	// broker in either order, and the cache cannot prove what the broker
+	// holds (HQ-P1-conc-50), so the entry stays ungated and the next publish
+	// of the current value goes out. clock only grows, so a stamp
+	// removed and taken again never repeats an old value. An eviction keeps
+	// its stamp (a replay must tell it from a Forget), so the map holds one
+	// counter per topic the caller ever wrote, as the runtime's claimed set
+	// does.
+	writes map[string]uint64
+	clock  uint64
 
 	latMu   sync.Mutex
 	samples []time.Duration
@@ -298,6 +338,14 @@ type StatePublisher struct {
 // programming error and panics here rather than on the first publish, where
 // the stack no longer names the composition root that got it wrong.
 func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
+	return newStatePublisher(tr, cfg, false)
+}
+
+// newStatePublisher is [NewStatePublisher]; inherited says that cfg.QoS was
+// not stated by the caller but copied from a [Runtime] by [StateFor], which
+// the pulse-QoS warning names rather than telling the caller it stated a
+// field it left alone.
+func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePublisher {
 	if tr == nil {
 		panic("publisher: nil transport")
 	}
@@ -335,12 +383,16 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 		// stated StateConfig.QoS and forgot it would publish a whole
 		// MQTT_RETAIN: false fleet at a level nobody chose, and only at
 		// MQTT_QOS: 1".
+		effect := "StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; " +
+			"state it with QoSAtMostOnce to say so deliberately"
+		if inherited {
+			effect = "StateConfig.QoS is inherited from the Runtime's Config.QoS and StateConfig.PulseQoS " +
+				"is not stated, so pulses publish at QoS 0; state it with QoSAtMostOnce to say so deliberately"
+		}
 		logger.Warn("publisher.state.pulse_qos_unstated",
 			slog.String("state_qos", cfg.QoS.String()),
 			slog.String("pulse_qos", QoSAtMostOnce.String()),
-			slog.String("effect",
-				"StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; "+
-					"state it with QoSAtMostOnce to say so deliberately"))
+			slog.String("effect", effect))
 	}
 	return &StatePublisher{
 		tr:        tr,
@@ -350,6 +402,7 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 		log:       logger,
 		published: map[string]cachedWrite{},
 		status:    map[string]statusMemo{},
+		writes:    map[string]uint64{},
 	}
 }
 
@@ -365,17 +418,24 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 // [discovery.StatusObjectEncoding]: the convention publishes status at QoS 0
 // while a retained discovery config wants QoS 1, so a status-object plane
 // does not inherit the runtime's level and states its own if it wants one.
+//
+// An inherited QoS beside an unstated [StateConfig.PulseQoS] warns as a
+// stated one does (`publisher.state.pulse_qos_unstated`), since the pulses
+// still publish at QoS 0 while the state does not; the warning says the
+// level came from the runtime.
 func StateFor(r *Runtime, cfg StateConfig) *StatePublisher {
 	if r == nil {
 		panic("publisher: nil runtime")
 	}
+	inherited := false
 	if cfg.Encoding != discovery.StatusObjectEncoding {
+		inherited = cfg.QoS == QoSUnset && r.cfg.QoS != QoSUnset
 		cfg.QoS = cfg.QoS.Or(r.cfg.QoS)
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = r.log
 	}
-	return NewStatePublisher(r.tr, cfg)
+	return newStatePublisher(r.tr, cfg, inherited)
 }
 
 // Publish writes one retained state payload and reports whether it reached
@@ -427,10 +487,12 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 
 	p.mu.Lock()
 	previous := p.published[topic]
-	p.mu.Unlock()
 	if previous.gated && bytes.Equal(previous.payload, payload) {
+		p.mu.Unlock()
 		return false, nil
 	}
+	stamp := p.stampLocked(topic)
+	p.mu.Unlock()
 
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
@@ -443,15 +505,15 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// the value changes again.
 	//
 	// The failure path above removes nothing either, and that is a rule all
-	// three dedup gates in this package follow: this one,
-	// [AvailabilityPublisher.Publish] and [Runtime.Publish] each keep the
+	// both dedup gates in this package follow: this one and
+	// [Runtime.Publish] each keep the
 	// last payload the broker accepted and only decline to record the one it
 	// refused. Declining is already what lets the retry through, because the
 	// refused payload still differs from the cached one; deleting the entry
 	// on top of that costs index membership, and each of these maps is also
 	// its plane's topic list, republish worklist and ownership set.
 	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: true}
+	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp}
 	// Bytes written past the status-object path describe nothing the value
 	// memory could compare against.
 	delete(p.status, topic)
@@ -511,9 +573,7 @@ func StateTopicFor(ctx discovery.Context, dev *model.Device, e model.Entity) (st
 //
 // [StatePublisher.Publish] takes a caller-supplied topic, which is what the
 // state plane needs — a consumer's own batching, a topic it renders itself —
-// but it left the module with no slot- or entity-shaped state call at all, in
-// pointed asymmetry with [AvailabilityPublisher], which ships
-// [DeviceSlot]/[AvailabilityPublisher.DeviceTopic]/[AvailabilityPublisher.Device].
+// but it left the module with no slot- or entity-shaped state call at all.
 // The gap was filled by consumers with `layout.State(slot)`, which is right
 // on 22 platforms and silently wrong on ten. See [ComponentStateTopic].
 func (p *StatePublisher) PublishComponent(
@@ -645,6 +705,9 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 			errs = append(errs, err)
 			continue
 		}
+		p.mu.Lock()
+		p.stampLocked(t)
+		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
@@ -719,6 +782,9 @@ func (p *StatePublisher) EvictPrefix(ctx context.Context, prefix string) (int, e
 			errs = append(errs, err)
 			continue
 		}
+		p.mu.Lock()
+		p.stampLocked(t)
+		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
@@ -772,10 +838,8 @@ func hasFoldedPrefix(t, prefix string) bool {
 func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 	p.mu.Lock()
 	topics := make([]string, 0, len(p.published))
-	snapshot := make(map[string][]byte, len(p.published))
-	for t, v := range p.published {
+	for t := range p.published {
 		topics = append(topics, t)
-		snapshot[t] = v.payload
 	}
 	p.mu.Unlock()
 	sort.Strings(topics)
@@ -791,13 +855,65 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, err)
 			continue
 		}
-		if err := p.send(ctx, t, snapshot[t], p.qos, true); err != nil {
+		// The entry is read just before its send, not from a snapshot taken
+		// at the start of the walk: a value published or evicted since then
+		// is what the broker must end up with.
+		p.mu.Lock()
+		entry, ok := p.published[t]
+		var stamp uint64
+		if ok {
+			stamp = p.stampLocked(t)
+		}
+		p.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if err := p.send(ctx, t, entry.payload, p.qos, true); err != nil {
+			// Nothing reached the broker, so nothing to reconcile: the gate
+			// stays as it was and a racing write keeps its own outcome.
 			errs = append(errs, fmt.Errorf("publisher: republish state %s: %w", t, err))
 			continue
+		}
+		if p.settleReplay(t, stamp, entry.payload) {
+			// Evicted while the replay was in flight: the replay's write may
+			// have landed after the retraction and restored the value, so
+			// the retraction goes out once more (HQ-P1-conc-200).
+			if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
+				errs = append(errs, fmt.Errorf("publisher: republish state %s: re-evict: %w", t, err))
+			}
 		}
 		sent++
 	}
 	return sent, errors.Join(errs...)
+}
+
+// settleReplay reconciles one replayed entry with the writes that may have
+// run beside it, and reports whether an eviction raced the replay and has to
+// be sent again. The gate closes only when no other write started since the
+// replay's and the entry still holds the bytes sent: the broker then holds
+// exactly the cached bytes (HQ-P1-err-53). An entry evicted meanwhile is
+// retracted once more, since the replay's write may have landed after the
+// retraction (HQ-P1-conc-200); a [StatePublisher.Forget] removes the stamp
+// with the entry, and forgetting is not evicting.
+func (p *StatePublisher) settleReplay(topic string, stamp uint64, sent []byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.published[topic]
+	if !ok {
+		_, evicted := p.writes[topic]
+		return evicted
+	}
+	entry.gated = p.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
+	p.published[topic] = entry
+	return false
+}
+
+// stampLocked marks the start of a write on topic and returns its stamp.
+// p.mu is held.
+func (p *StatePublisher) stampLocked(topic string) uint64 {
+	p.clock++
+	p.writes[topic] = p.clock
+	return p.clock
 }
 
 // Forget drops topics from the dedup index without publishing anything.
@@ -817,6 +933,7 @@ func (p *StatePublisher) Forget(topics ...string) {
 	for _, t := range topics {
 		delete(p.published, t)
 		delete(p.status, t)
+		delete(p.writes, t)
 	}
 }
 
@@ -824,12 +941,9 @@ func (p *StatePublisher) Forget(topics ...string) {
 // what they carry, so the next publish of each goes out once even if its
 // value has not changed.
 //
-// This is the reconnect call, and it is deliberately the same shape and the
-// same name as [AvailabilityPublisher.Reset]: one reconnect handler, one
-// idiom for both planes. A consumer previously had to remember that the
-// availability plane offered a Reset and the state plane only
-// [StatePublisher.Forget] plus [StatePublisher.Republish], for the identical
-// problem — a broker that came back without its retained store.
+// This is the reconnect call for a broker that came back without its
+// retained store; a consumer that publishes device availability through a
+// second [StatePublisher] resets both with the same idiom.
 //
 // Pair it with the consumer's own snapshot pass, which re-publishes each
 // datapoint's current value: the reset is what stops the gate suppressing
@@ -843,6 +957,8 @@ func (p *StatePublisher) Reset() {
 	for t, e := range p.published {
 		e.gated = false
 		p.published[t] = e
+		// A replay in flight must not close the gate this opens.
+		p.stampLocked(t)
 	}
 }
 
@@ -998,7 +1114,15 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 // reaches the broker as `0` and a power meter reporting in kilowatts loses
 // its last digits. This renders the shortest decimal that round-trips
 // instead. Anything not a Go scalar falls through to JSON.
+//
+// A non-finite float renders as `None`, the payload Home Assistant's MQTT
+// sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
+// const.py:387 at 2026.11.3); `NaN` or `+Inf` would be rejected by its
+// numeric parse on every message.
 func RenderRawValue(v any) ([]byte, error) {
+	if nonFinite(v) {
+		return []byte(payloadNone), nil
+	}
 	switch x := v.(type) {
 	case nil:
 		return nil, ErrRawNilValue

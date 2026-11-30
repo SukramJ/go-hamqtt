@@ -25,11 +25,12 @@ type ContainOptions struct {
 	// Ignore is the deliberate-key set, as for [InspectOptions.Ignore].
 	Ignore map[string]bool
 	// StripWarnings removes the keys of every strippable warning — an
-	// unknown key, an extra key in an availability entry, a state class
-	// impossible for its device class. Home Assistant discards or ignores
-	// each of them anyway, so the document it ends up with is the same;
-	// what changes is that the payload says so, and that the state-class
-	// warning stops appearing in its log. False leaves them in place.
+	// unknown key and an extra key in an availability entry. Home Assistant
+	// drops each of them itself, so the document it ends up with is the
+	// same; what changes is that the payload says so. A state class
+	// impossible for its device class is a warning but not strippable:
+	// Home Assistant keeps it and compiles statistics for it, so removing
+	// it would end the entity's statistics. False leaves them in place.
 	StripWarnings bool
 }
 

@@ -900,6 +900,14 @@ func TestStateResetIsTheSameIdiomAsTheAvailabilityPlanes(t *testing.T) {
 	if n, err := p.Republish(ctx); err != nil || n != 1 {
 		t.Errorf("Reset then Republish sent %d, %v; want the value re-sent", n, err)
 	}
+	// The replay wrote exactly the cached bytes, so the broker holds them and
+	// the gate closes again (HQ-P1-err-53): a third identical write is waste.
+	if sent, err := p.Publish(ctx, name, []byte("21.5")); err != nil || sent {
+		t.Errorf("the gate stayed open after Republish re-sent the value: %v, %v", sent, err)
+	}
+
+	// Without a Republish the reset's one write goes out, then the gate holds.
+	p.Reset()
 	sent, err := p.Publish(ctx, name, []byte("21.5"))
 	if err != nil || !sent {
 		t.Fatalf("the post-reconnect publish was suppressed: %v, %v", sent, err)

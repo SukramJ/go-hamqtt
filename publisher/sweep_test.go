@@ -104,8 +104,9 @@ func TestSweepTakesItsSubscriptionDown(t *testing.T) {
 	if _, err := r.Sweep(context.Background(), SweepRequest{Owns: func(ConfigTopic) bool { return true }, Window: testWindow}); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("unsubscribe") != 1 {
-		t.Fatalf("want exactly one unsubscribe, got %d", f.count("unsubscribe"))
+	// One unsubscribe per filter of the one window.
+	if want := len(configFilters("")); f.count("unsubscribe") != want {
+		t.Fatalf("want exactly %d unsubscribes, got %d", want, f.count("unsubscribe"))
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -258,7 +259,7 @@ func TestSweepSerialisesWindows(t *testing.T) {
 	if cleared != 1 {
 		t.Fatalf("want the orphan cleared once, got %d", cleared)
 	}
-	if f.count("subscribe") != 2 || f.count("unsubscribe") != 2 {
+	if want := 2 * len(configFilters("")); f.count("subscribe") != want || f.count("unsubscribe") != want {
 		t.Fatalf("want two complete windows, got %d/%d", f.count("subscribe"), f.count("unsubscribe"))
 	}
 }

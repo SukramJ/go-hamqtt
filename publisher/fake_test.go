@@ -5,7 +5,6 @@ package publisher
 
 import (
 	"context"
-	"strings"
 	"sync"
 )
 
@@ -80,8 +79,15 @@ func (f *fakeTransport) Publish(_ context.Context, topic string, payload []byte,
 	f.mu.Unlock()
 	// Fanned out before Publish returns, exactly as a broker does — which
 	// is what makes the in-flight claim in Runtime.announced necessary.
+	//
+	// A live publish reaches a subscriber with RETAIN 0 whatever flag it
+	// was sent with: a broker forwards it so unless the subscription asked
+	// for Retain As Published, which nothing in this module does (MQTT 5.0
+	// §3.3.1.3). A fake that forwarded the sender's flag would make a live
+	// publish look like the broker's replay of a retained one, and every
+	// "only retained configs count" rule untestable.
 	for _, h := range handlers {
-		h(topic, payload, retain)
+		h(topic, payload, false)
 	}
 	return nil
 }
@@ -95,15 +101,36 @@ func (f *fakeTransport) Subscribe(_ context.Context, filter string, qos byte, h 
 	}
 	f.ops = append(f.ops, op{kind: "subscribe", topic: filter, qos: qos})
 	f.subs[filter] = h
-	replay := map[string][]byte{}
+	type delivery struct {
+		topic    string
+		payload  []byte
+		handlers []Handler
+	}
+	var replay []delivery
 	for t, p := range f.retained {
-		if matches(filter, t) {
-			replay[t] = p
+		if !matches(filter, t) {
+			continue
 		}
+		// The broker's replay for the new filter is an ordinary PUBLISH
+		// on the client, and go-mqtt hands an identifier-less PUBLISH to
+		// every unstamped subscription whose filter matches it, not only
+		// to the one just made (go-mqtt v1.9.0 pump.go:906-923). Two
+		// overlapping subscriptions on one client therefore each see the
+		// other's replay; a fake that delivered to the new handler alone
+		// hid that cross-delivery from every test.
+		d := delivery{topic: t, payload: p}
+		for other, oh := range f.subs {
+			if matches(other, t) {
+				d.handlers = append(d.handlers, oh)
+			}
+		}
+		replay = append(replay, d)
 	}
 	f.mu.Unlock()
-	for t, p := range replay {
-		h(t, p, true)
+	for _, d := range replay {
+		for _, oh := range d.handlers {
+			oh(d.topic, d.payload, true)
+		}
 	}
 	return nil
 }
@@ -124,14 +151,9 @@ func (f *fakeTransport) Unsubscribe(_ context.Context, filter string) error {
 	return nil
 }
 
-// matches is the sliver of MQTT filter matching the fixture needs: an exact
-// topic or a trailing multi-level wildcard.
-func matches(filter, topic string) bool {
-	if before, ok := strings.CutSuffix(filter, "#"); ok {
-		return strings.HasPrefix(topic, before)
-	}
-	return filter == topic
-}
+// matches is MQTT filter matching, `+` and `#` included, so that a test
+// subscribing the two config shapes sees what a broker would send it.
+func matches(filter, topic string) bool { return MatchFilter(filter, topic) }
 
 // publishes returns the topics published, in order.
 func (f *fakeTransport) publishes() []string {

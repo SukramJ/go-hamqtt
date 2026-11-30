@@ -54,6 +54,9 @@ type commandQueue struct {
 	maxJobs, maxBytes int
 	softDepth         int
 	closed            bool
+	// held keeps the worker from taking a job while a Start is still
+	// subscribing, see [commandPool.hold].
+	held bool
 	// backlogged is set when the depth crossed softDepth upward and
 	// cleared once it is back at half of it, so the backlog is logged once
 	// per episode rather than once per job.
@@ -72,6 +75,9 @@ type commandQueue struct {
 type queuedJob struct {
 	run  func()
 	size int
+	// barrier marks a [commandPool.flush] sentinel, which a discard keeps:
+	// its waiter must be released whatever happens to the commands.
+	barrier bool
 }
 
 // pushResult says what push did, for the caller to log outside its locks.
@@ -147,7 +153,7 @@ func (q *commandQueue) push(job func(), size int) pushResult {
 func (q *commandQueue) pop() (job func(), cleared, ok bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for len(q.jobs) == 0 && !q.closed {
+	for (len(q.jobs) == 0 || q.held) && !q.closed {
 		q.ready.Wait()
 	}
 	if len(q.jobs) == 0 {
@@ -168,6 +174,64 @@ func (q *commandQueue) close() {
 	q.closed = true
 	q.mu.Unlock()
 	q.ready.Broadcast()
+}
+
+// hold stops the workers from taking jobs until [commandPool.release]; jobs
+// are still accepted and queued. The router holds the pool for the length of
+// Start: the pool has to exist before the first SUBSCRIBE, because a broker
+// may deliver the moment it acknowledges one, but a command must not run
+// before Start has succeeded — a Start that fails later would otherwise run
+// it in a consumer that is told its start failed and has not finished
+// wiring itself. Called before the pool is reachable by any delivery.
+func (p *commandPool) hold() {
+	for _, q := range p.queues {
+		q.mu.Lock()
+		q.held = true
+		q.mu.Unlock()
+	}
+}
+
+// release lets the workers take the jobs [commandPool.hold] kept back, in
+// the order they were accepted.
+func (p *commandPool) release() {
+	for _, q := range p.queues {
+		q.mu.Lock()
+		q.held = false
+		q.mu.Unlock()
+		q.ready.Broadcast()
+	}
+}
+
+// discard closes the pool without running the commands still queued, counts
+// them into the router's dropped total and returns their number; it blocks
+// until every worker has exited, as [commandPool.close] does. A flush
+// barrier is not a command and still runs, so a [CommandRouter.WaitIdle]
+// waiting on it returns.
+func (p *commandPool) discard() int {
+	if p == nil {
+		return 0
+	}
+	n := 0
+	for _, q := range p.queues {
+		q.mu.Lock()
+		kept := q.jobs[:0]
+		for _, j := range q.jobs {
+			if j.barrier {
+				kept = append(kept, j)
+			}
+		}
+		dropped := len(q.jobs) - len(kept)
+		clear(q.jobs[len(kept):])
+		q.jobs = kept
+		q.bytes = 0
+		q.closed = true
+		q.dropped.Add(uint64(dropped)) //nolint:gosec // a length, never negative
+		n += dropped
+		q.mu.Unlock()
+		q.ready.Broadcast()
+	}
+	p.wg.Wait()
+	return n
 }
 
 // newCommandPool starts workers goroutines. Both counts are clamped to at
@@ -255,7 +319,7 @@ func (q *commandQueue) pushSentinel(job func()) pushResult {
 	if q.closed {
 		return pushResult{closed: true}
 	}
-	q.jobs = append(q.jobs, queuedJob{run: job})
+	q.jobs = append(q.jobs, queuedJob{run: job, barrier: true})
 	q.ready.Signal()
 	return pushResult{accepted: true, depth: len(q.jobs)}
 }

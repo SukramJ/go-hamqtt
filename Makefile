@@ -10,7 +10,9 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 GO            ?= go
-GOFUMPT       ?= gofumpt
+# Runs the pinned version (GOFUMPT_VERSION below, the one CI installs)
+# whatever gofumpt is on PATH; override with GOFUMPT=gofumpt.
+GOFUMPT       ?= $(GO) run mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 GOLANGCI_LINT ?= golangci-lint
 COVER_MIN     ?= 80
 MODULE        := sukramj.dev/go-hamqtt
@@ -55,12 +57,15 @@ test-cover: ## run tests + coverage report
 .PHONY: generate
 generate: ## regenerate discovery/gen_fields.go from the catalog
 	$(GO) run ./script/genfields
-	gofumpt -w discovery/gen_fields.go
+	$(GOFUMPT) -w discovery/gen_fields.go
 
+# The file must be tracked: git diff compares with the index, so a
+# gen_fields.go removed from it would pass the diff (HQ-P1-gen-111).
 .PHONY: generate-check
 generate-check: ## fail when the generated file is stale (CI gate)
+	git ls-files --error-unmatch discovery/gen_fields.go >/dev/null
 	$(GO) run ./script/genfields
-	gofumpt -w discovery/gen_fields.go
+	$(GOFUMPT) -w discovery/gen_fields.go
 	git diff --exit-code -- discovery/gen_fields.go
 
 .PHONY: vet

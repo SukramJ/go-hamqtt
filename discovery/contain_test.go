@@ -41,9 +41,10 @@ func componentJSON(t *testing.T, c discovery.Component) string {
 // release exists for. go-homeconnect2mqtt 0.15.0 withheld every appliance's
 // document because Validate refused one component's `state_class` for its
 // `device_class: timestamp`. Home Assistant only logs a warning about that
-// (sensor/__init__.py:620-645), so containment withholds nothing: every
-// component is published, and with StripWarnings the one offending key is
-// removed from the one component that carried it — and from nothing else.
+// (sensor/entity.py:547-572 at 2026.11.3), so containment withholds nothing:
+// every component is published. The state class is kept even with
+// StripWarnings: Home Assistant keeps it too and compiles statistics for it,
+// so stripping it would end the entity's statistics (HQ-P1-disc-103).
 func TestContainPublishesTheHomeconnectDocument(t *testing.T) {
 	t.Parallel()
 	in := homeconnectBundle()
@@ -58,32 +59,19 @@ func TestContainPublishesTheHomeconnectDocument(t *testing.T) {
 	if len(c.Withheld) != 0 {
 		t.Fatalf("withheld %v, want nothing", c.Withheld)
 	}
-	if want := []discovery.StrippedKey{{Component: "finish", Key: "state_class", Kind: discovery.KindStateClass}}; !slices.Equal(c.Stripped, want) {
-		t.Fatalf("stripped %v, want %v", c.Stripped, want)
+	if len(c.Stripped) != 0 {
+		t.Fatalf("stripped %v, want nothing", c.Stripped)
 	}
 	if got, want := c.Bundle.Keys(), in.Keys(); !slices.Equal(got, want) {
 		t.Fatalf("components %v, want all of %v", got, want)
 	}
 	for _, key := range in.Keys() {
-		if key == "finish" {
-			continue
-		}
 		if a, b := componentJSON(t, c.Bundle.Components[key]), componentJSON(t, in.Components[key]); a != b {
 			t.Errorf("%s changed:\n got %s\nwant %s", key, a, b)
 		}
 	}
-	finish := c.Bundle.Components["finish"]
-	if strings.Contains(componentJSON(t, finish), "state_class") {
-		t.Errorf("finish still carries state_class: %s", componentJSON(t, finish))
-	}
-	if finish.UniqueID != "hc_dishwasher_1_finish" || finish.DeviceClass != "timestamp" {
-		t.Errorf("the rebuilt component lost its typed fields: %+v", finish)
-	}
-	if got := discovery.Inspect(c.Bundle, discovery.InspectOptions{}); len(got) != 0 {
-		t.Errorf("the contained document still has findings:\n%s", dumpFindings(got))
-	}
-	if in.Components["finish"].StateClass == "" {
-		t.Error("Contain modified its input")
+	if got := discovery.Inspect(c.Bundle, discovery.InspectOptions{}).Errors(); len(got) != 0 {
+		t.Errorf("the contained document has errors:\n%s", dumpFindings(got))
 	}
 }
 

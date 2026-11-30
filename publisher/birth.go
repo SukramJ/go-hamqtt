@@ -4,12 +4,12 @@
 package publisher
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -26,8 +26,22 @@ const (
 	DeathPayload = discovery.PayloadOffline
 )
 
-// BirthTopic is where Home Assistant announces its own lifecycle,
-// `<prefix>/status`.
+// DefaultBirthTopic is where Home Assistant announces its own lifecycle
+// unless its operator configured otherwise: `homeassistant/status`, whatever
+// the discovery prefix (core components/mqtt/const.py:284-285 at
+// 2026.11.3). [Config.BirthTopic] defaults to it.
+const DefaultBirthTopic = "homeassistant/status"
+
+// ErrRuntimeClosed is returned by [Runtime.WatchBirth] after
+// [Runtime.Close]: the birth worker is gone, and a watch that subscribed
+// anyway would drop every birth.
+var ErrRuntimeClosed = errors.New("publisher: runtime closed")
+
+// BirthTopic is `<prefix>/status`: Home Assistant's birth topic when its
+// discovery prefix is the default, and only then — core derives its
+// default birth topic from the constant default prefix, not from the
+// configured one (see [DefaultBirthTopic]). [Runtime.WatchBirth] listens on
+// [Config.BirthTopic] instead.
 //
 // It shares the discovery root with the config topics but not their grammar:
 // this is Home Assistant's topic, not a `.../config` entry, so it is built
@@ -182,8 +196,9 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 	return r.tr.Publish(ctx, r.cfg.StatusTopic, []byte(payload), r.qos, true)
 }
 
-// WatchBirth subscribes to [BirthTopic] and replays every declared config
-// when Home Assistant comes back.
+// WatchBirth subscribes to [Config.BirthTopic] and replays every declared
+// config when Home Assistant comes back, on [Config.BirthPayload]. After
+// [Runtime.Close] it returns [ErrRuntimeClosed].
 //
 // Home Assistant keeps the retained configs across its own restart, but does
 // not reliably re-read them across every addon reload and firmware update.
@@ -213,14 +228,22 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // replay that runs when the cooldown ends.
 func (r *Runtime) WatchBirth(ctx context.Context) error {
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return ErrRuntimeClosed
+	}
 	if r.birth == nil {
 		r.birth = newDispatcher(r.cfg.BirthCooldown, r.log)
 	}
 	d := r.birth
+	r.birthWatched = true
 	r.mu.Unlock()
+	want := []byte(r.cfg.BirthPayload)
 
 	handler := func(_ string, payload []byte, _ bool) {
-		if strings.TrimSpace(string(payload)) != BirthPayload {
+		// Compared in place: the payload may be as large as the
+		// transport's packet limit, and this runs on the read loop.
+		if !bytes.Equal(bytes.TrimSpace(payload), want) {
 			// Home Assistant emits "offline" before its own restart.
 			// Nothing to do: the configs it will re-read are already
 			// retained, and the replay belongs on the way back up.
@@ -248,20 +271,46 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 			}
 		})
 	}
-	return r.tr.Subscribe(ctx, BirthTopic(r.cfg.Prefix), r.qos, handler)
+	if err := r.tr.Subscribe(ctx, r.cfg.BirthTopic, r.qos, handler); err != nil {
+		return err
+	}
+	// A Close that ran while the subscribe was in flight unsubscribed
+	// before it existed; take it down here, or it would outlive Close.
+	r.mu.Lock()
+	closed := r.closed
+	r.mu.Unlock()
+	if closed {
+		tctx, cancel := teardownContext(ctx)
+		defer cancel()
+		_ = r.tr.Unsubscribe(tctx, r.cfg.BirthTopic)
+		return ErrRuntimeClosed
+	}
+	return nil
 }
 
 // Close stops accepting birth events, cancels a replay in flight, drops a
-// trailing one still waiting out its cooldown, and blocks until the worker
-// has returned. Safe on a runtime that never watched, and safe to call
-// twice — a shutdown path that is reached from two places is the normal
-// case, not a bug to punish with a panic on a closed channel.
+// trailing one still waiting out its cooldown, blocks until the worker has
+// returned, and takes the birth subscription down (best effort, on a
+// teardown context of its own), so the client does not resubscribe it on
+// every reconnect. It is final: [Runtime.WatchBirth] afterwards returns
+// [ErrRuntimeClosed]. Safe on a runtime that never watched, and safe to
+// call twice — a shutdown path that is reached from two places is the
+// normal case, not a bug to punish with a panic on a closed channel.
 func (r *Runtime) Close() {
 	r.mu.Lock()
 	d := r.birth
+	watched := r.birthWatched && !r.closed
+	r.closed = true
 	r.mu.Unlock()
 	if d != nil {
 		d.close()
+	}
+	if watched {
+		ctx, cancel := teardownContext(context.Background())
+		defer cancel()
+		if err := r.tr.Unsubscribe(ctx, r.cfg.BirthTopic); err != nil {
+			r.log.Debug("publisher.birth.unsubscribe", slog.String("err", err.Error()))
+		}
 	}
 }
 

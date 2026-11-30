@@ -24,7 +24,6 @@ Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/ad
 | `discovery` | the device-based bundle, the render pipeline, the validator, inspection and containment |
 | `topic` | the only place that turns a coordinate into a string |
 | `payload` | `payload:"info\|config\|state"` struct-tag partitioning |
-| `catalog` | priority rules as an `Enricher`, a static table as an `EntitySource` |
 | `publisher` | the runtime: discovery publishing, state, command routing, availability, orphan sweep, birth/LWT |
 | `publisher/gomqtt` | the ten lines that adapt a go-mqtt client to the runtime's transport |
 
@@ -133,7 +132,7 @@ Four facts it encodes, each measured rather than chosen:
 
 ## The runtime layer
 
-`Runtime` publishes discovery. Three more types publish and read everything
+`Runtime` publishes discovery. Two more types publish and read everything
 else, and they are separate because they own different trees and must be able
 to fail apart: `Runtime` writes under the discovery prefix, which is Home
 Assistant's; the rest write in the consumer's own.
@@ -142,9 +141,14 @@ Assistant's; the rest write in the consumer's own.
 | --- | --- |
 | `StatePublisher` | retained entity state, deduped against the last value, with an eviction index and an acknowledgement-latency summary |
 | `CommandRouter` | the command topics the configs advertise — subscribe, route, dispatch off the read loop, resubscribe |
-| `AvailabilityPublisher` | the device and self availability levels `model.Availability` declares and only the bridge level used to publish |
 
-The composition root wires all four onto one client. `topic.Layout` is named
+Device and self availability are retained state like any other: a second
+`StatePublisher` writes `online`/`offline` on
+`layout.Availability(publisher.DeviceSlot(dev, e))` (`ParentSlot` for the
+parent level, `SelfAvailabilityPayload` for the self level), so the topic is
+the one the config names and the gate flips only on transitions.
+
+The composition root wires them all onto one client. `topic.Layout` is named
 **once**: everything that has to agree about a topic derives it from that one
 value, because the alternative is an entity permanently `unknown` with a valid
 config and a valid value on the broker and nothing on the wire naming the
@@ -163,9 +167,7 @@ run := publisher.New(gomqtt.Split(breaker, client), publisher.Config{
 defer run.Close()
 
 state := publisher.StateFor(run, publisher.StateConfig{Encoding: dctx.Encoding()})
-avail := publisher.NewAvailability(gomqtt.Transport(client), publisher.AvailabilityConfig{
-    Layout: layout,
-})
+avail := publisher.NewStatePublisher(gomqtt.Transport(client), publisher.StateConfig{})
 router := publisher.NewCommandRouter(gomqtt.Transport(client), publisher.CommandConfig{
     Lifecycle: ctx, // process-lifetime, NOT Start's ctx — see the field
 })
@@ -210,7 +212,7 @@ available on stale data, discovery before state, the sweep last:
 
 ```go
 _ = run.AnnounceOnline(ctx)
-_, _ = avail.Device(ctx, publisher.DeviceSlot(dev, power), true)
+_, _ = avail.Publish(ctx, layout.Availability(publisher.DeviceSlot(dev, power)), []byte("online"))
 _, _ = run.PublishBundle(ctx, bundle)
 _, _ = state.PublishValue(ctx, layout.State(stateSlot), 420, true)
 _ = router.Start(ctx)
@@ -237,7 +239,7 @@ lc.OnConnect(func(ctx context.Context) {
     run.Reset()                 // its memos describe the connection that just died
     _, _ = run.Republish(ctx)   // cached bytes: HA does not always re-read retained configs
     avail.Reset()               // the gate still believes every device is online
-    _, _ = avail.Device(ctx, publisher.DeviceSlot(dev, power), true)
+    _, _ = avail.Publish(ctx, layout.Availability(publisher.DeviceSlot(dev, power)), []byte("online"))
     _, _ = state.Republish(ctx) // a broker back without a persistent retained store
     _ = router.Resubscribe(ctx)
 })
@@ -247,7 +249,7 @@ Removing a device clears all three trees, config first:
 
 ```go
 _ = run.Retract(ctx, bundle.Topic(run.Prefix()))
-_ = avail.RetractDevice(ctx, publisher.DeviceSlot(dev, power))
+_ = avail.Evict(ctx, layout.Availability(publisher.DeviceSlot(dev, power)))
 _, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: dev.UID()}))
 ```
 
@@ -471,9 +473,8 @@ changes nothing publishes the same bytes as before.
 | `Instance` | retained `<name>/info` (`name`, `version`, `spec`, `go`, `host`, `pid`, `started`, `maintenance`, project fields — static `Extra` and per-render `ExtraFunc`), `maintenance/set/loglevel`, `maintenance/set/restart` (any non-retained payload, empty included as she sends it; only when `Supervised` answers true), retained `maintenance/stats` every 60 s with `rss` always present (`/proc` on Linux, the Go runtime's mapped memory elsewhere) |
 
 The device's `online` item is a status item like any other, so it is written
-with `PublishStatus`, not `AvailabilityPublisher`, which refuses it with
-`ErrStatusItemAvailability` rather than writing a marker the config cannot
-read. `publisher/example_smarthome_test.go` is this snippet compiled.
+with `PublishStatus`; an `online`/`offline` marker would not match what
+the config reads. `publisher/example_smarthome_test.go` is this snippet compiled.
 
 `publisher.DetectSupervised("MTEC_SUPERVISED")` is a ready-made `Supervised`
 answer: the named variable decides when set (`1`/`true` or `0`/`false`),

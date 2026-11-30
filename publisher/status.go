@@ -17,7 +17,16 @@ import (
 // object. `{"val":null}` renders as the string "None" through
 // [discovery.StatusValueTemplate]; a value that is gone is an empty retained
 // payload, which is [StatePublisher.Evict].
+//
+// A typed nil (a nil pointer, map or slice in the interface) is refused the
+// same way: it marshals to the same `null`.
 var ErrNilStatusValue = errors.New("publisher: nil status value, use Evict to clear an item")
+
+// ErrNonFiniteValue is returned when a NaN or an infinity is published as a
+// status object. It has no JSON spelling, and a status object always
+// carries a value; the envelope and raw encodings publish it as "no value"
+// instead (see [Envelope.JSON]).
+var ErrNonFiniteValue = errors.New("publisher: non-finite status value")
 
 // StatusObject is mqtt-smarthome 2.0's status object (spec §5.2), the payload
 // [discovery.StatusObjectEncoding] points Home Assistant at:
@@ -193,7 +202,13 @@ func (p *StatePublisher) observedAt(obs Observation) int64 {
 // marshalObservation renders the two compared halves once, so the gate and
 // the payload cannot disagree about what the value was.
 func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, err error) {
+	if nonFinite(obs.Value) {
+		return nil, nil, ErrNonFiniteValue
+	}
 	val, err = json.Marshal(obs.Value)
+	if err == nil && string(val) == "null" {
+		return nil, nil, ErrNilStatusValue
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("publisher: marshal status value: %w", err)
 	}

@@ -215,7 +215,8 @@ type SweepResult struct {
 // phantom on every integration restart. Before this existed, operators ran a
 // shell script by hand.
 //
-// The mechanism is a short snapshot subscription over `<prefix>/#`: every
+// The mechanism is a short snapshot subscription over the config topics
+// under the prefix (`<prefix>/+/+/config` and `<prefix>/+/+/+/config`): every
 // retained config the broker replays is parsed, scoped by
 // [SweepRequest.Owns] or [SweepRequest.SelfClaimed], and compared against
 // what this process has claimed. Anything owned and unclaimed is a leftover
@@ -271,6 +272,10 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		candidate []string
 		owned     []string
 		inspected int
+		// seen keeps a config the window delivers twice — a reconnect
+		// inside it replays the retained set again — from being counted,
+		// listed, inspected and retracted twice. The first delivery wins.
+		seen = map[string]bool{}
 	)
 	collect := func(topic string, payload []byte, retained bool) {
 		// Only the subscribe-time replay is what this pass is about. A live
@@ -290,6 +295,11 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 			return
 		}
 		mu.Lock()
+		if seen[topic] {
+			mu.Unlock()
+			return
+		}
+		seen[topic] = true
 		inspected++
 		owned = append(owned, topic)
 		mu.Unlock()
@@ -306,7 +316,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		mu.Unlock()
 	}
 
-	err := r.snapshot(ctx, topicPrefix(r.cfg.Prefix)+"#", window, collect)
+	err := r.snapshot(ctx, configFilters(r.cfg.Prefix), window, collect)
 
 	// Read under the lock the deliveries write under: the window is closed
 	// by an atomic flag, so a delivery that passed the gate a moment earlier
@@ -358,7 +368,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		}
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
 			r.log.Warn("publisher.sweep.retract_failed",
-				slog.String("topic", t),
+				peerAttr("topic", t),
 				slog.String("err", err.Error()))
 			continue
 		}
@@ -366,6 +376,8 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// topic is not dedup-suppressed against the payload just cleared.
 		r.mu.Lock()
 		delete(r.declared, t)
+		r.keepLocked(t, nil)
+		r.releaseOwnerLocked(t)
 		r.mu.Unlock()
 		result.Retracted = append(result.Retracted, t)
 	}
@@ -414,9 +426,10 @@ func (r *Runtime) claims(topic string) bool {
 	return declared || r.announced[topic] || r.keptCount[topic] > 0
 }
 
-// snapshot installs filter for the length of window, feeds every delivery to
-// collect, and takes the subscription down again on every exit path — a
-// cancelled context and a broker that refuses the UNSUBSCRIBE included.
+// snapshot installs filters for the length of window, feeds every delivery
+// to collect, and takes the subscriptions down again on every exit path — a
+// cancelled context, a failed subscribe and a broker that refuses the
+// UNSUBSCRIBE included.
 //
 // Both halves matter and both used to be missing in the reference
 // implementation. A one-shot boot pass over a broad wildcard whose handler
@@ -430,7 +443,7 @@ func (r *Runtime) claims(topic string) bool {
 // The caller holds the snapshot slot; see [Runtime.Sweep].
 func (r *Runtime) snapshot(
 	ctx context.Context,
-	filter string,
+	filters []string,
 	window time.Duration,
 	collect Handler,
 ) error {
@@ -461,8 +474,16 @@ func (r *Runtime) snapshot(
 		}
 		collect(topic, payload, retained)
 	}
-	if err := r.tr.Subscribe(ctx, filter, r.qos, gated); err != nil {
-		return fmt.Errorf("publisher: snapshot subscribe %s: %w", filter, err)
+	for i, filter := range filters {
+		if err := r.tr.Subscribe(ctx, filter, r.qos, gated); err != nil {
+			closed.Store(true)
+			// The failed filter is taken down with the others: a SUBSCRIBE
+			// that ran out of time was written and may be live at the
+			// broker, forwarding the discovery tree to a client that has
+			// no handler for it.
+			r.teardownSnapshot(ctx, filters[:i+1])
+			return fmt.Errorf("publisher: snapshot subscribe %s: %w", filter, err)
+		}
 	}
 	timer := time.NewTimer(window)
 	defer timer.Stop()
@@ -471,18 +492,24 @@ func (r *Runtime) snapshot(
 	case <-ctx.Done():
 	}
 	closed.Store(true)
-
-	// The unsubscribe runs on a context of its own: the caller's may already
-	// be cancelled, and that is precisely the case where leaving the
-	// wildcard subscription installed does the most damage.
-	teardown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if err := r.tr.Unsubscribe(teardown, filter); err != nil {
-		r.log.Warn("publisher.snapshot.unsubscribe_failed",
-			slog.String("filter", filter),
-			slog.String("err", err.Error()))
-	}
+	r.teardownSnapshot(ctx, filters)
 	return ctx.Err()
+}
+
+// teardownSnapshot unsubscribes a window's filters. It runs on a context of
+// its own ([teardownContext]): the caller's may already be cancelled, and
+// that is precisely the case where leaving the wildcard subscriptions
+// installed does the most damage.
+func (r *Runtime) teardownSnapshot(ctx context.Context, filters []string) {
+	teardown, cancel := teardownContext(ctx)
+	defer cancel()
+	for _, filter := range filters {
+		if err := r.tr.Unsubscribe(teardown, filter); err != nil {
+			r.log.Warn("publisher.snapshot.unsubscribe_failed",
+				slog.String("filter", filter),
+				slog.String("err", err.Error()))
+		}
+	}
 }
 
 // snapshotReserve caps the part of a caller's budget [Runtime.snapshot]
@@ -510,4 +537,21 @@ func (r *Runtime) acquireSweepSlot(ctx context.Context) bool {
 		}()
 		return false
 	}
+}
+
+// configFilters are the two filters a snapshot window subscribes: together
+// they match every topic shape [ParseConfigTopic] accepts (three and four
+// levels below the prefix, ending in `config`), each exactly once, and
+// neither matches [BirthTopic].
+//
+// Not `<prefix>/#`. Every subscription of the runtime is unstamped and on one
+// client, and go-mqtt hands an identifier-less PUBLISH to every unstamped
+// subscription whose filter matches it (go-mqtt v1.9.0 pump.go:906-923): the
+// broker's retained replay for a `<prefix>/#` window included
+// `<prefix>/status`, so a retained birth reached [Runtime.WatchBirth]'s
+// handler on every pass and started a full replay each time. The two shapes
+// also carry less of the unrelated traffic under the prefix.
+func configFilters(prefix string) []string {
+	p := topicPrefix(prefix)
+	return []string{p + "+/+/config", p + "+/+/+/config"}
 }

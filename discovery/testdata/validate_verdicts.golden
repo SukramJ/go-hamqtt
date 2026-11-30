@@ -1,0 +1,3343 @@
+homeconnectBundle: 1 issues, 0 warnings
+	issue finish: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+inspect: availability entry without topic (mqtt/schemas.py:103): component error: 1 issues, 0 warnings
+	issue door: availability[0] has no topic, so nothing can ever mark this entity available
+inspect: binary_sensor refuses entity_category config when added (binary_sensor/__init__.py:76-83): ok
+inspect: child device identifier declared twice (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document: ok
+inspect: child device identifier shared with the device (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document: ok
+inspect: child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106): ok
+inspect: child_device in a device document's device block (mqtt/schemas.py:150-187 at 2026.11.1) refuses the document: ok
+inspect: component assigned to an undeclared child device cannot be encoded: ok
+inspect: device without identifier (mqtt/schemas.py:123-130) refuses the document: 1 issues, 0 warnings
+	issue device needs at least one identifier or connection
+inspect: duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:995-1015): 1 issues, 0 warnings
+	issue power2: unique_id "hc_dishwasher_1_power" already used by "power" on platform "sensor"
+inspect: empty components is accepted by DEVICE_DISCOVERY_SCHEMA (mqtt/schemas.py:217-219): warning: 1 issues, 0 warnings
+	issue bundle has no components
+inspect: empty node id refuses the document: 1 issues, 0 warnings
+	issue node id is empty
+inspect: empty options list (mqtt/sensor.py:112-113): component error: ok
+inspect: empty origin.name passes cv.string (mqtt/schemas.py:162): document warning, not a refusal: 1 issues, 0 warnings
+	issue origin.name is required on a device bundle
+inspect: entity_category outside the enum (helpers/entity.py:212): component error: ok
+inspect: extra key in a component's availability entry is stripped (mqtt/schemas.py:94-116 under REMOVE_EXTRA): ok
+inspect: last_reset_value_template without state_class total (mqtt/sensor.py:94-101): component error: ok
+inspect: legacy micro sign is rewritten by AMBIGUOUS_UNITS (mqtt/sensor.py:141-143): warning, kept: 0 issues, 1 warnings
+	warning pm: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+inspect: missing Required key refuses the entity (mqtt/entity.py:324-347): 1 issues, 0 warnings
+	issue door: "state_topic" is required by platform "binary_sensor"
+inspect: missing platform (mqtt/schemas.py:207-211) refuses the document, curable by withholding: 1 issues, 0 warnings
+	issue door: platform is required
+inspect: missing unique_id on an entity platform (mqtt/schemas.py:199-204) refuses the document: 1 issues, 0 warnings
+	issue door: unique_id is required
+inspect: node id outside TOPIC_MATCHER (mqtt/discovery.py:75-78) refuses the document: ok
+inspect: non-numeric device class with a unit raises on every state (sensor/__init__.py:612-618): component error: ok
+inspect: number accepts entity_category config: no platform rule outside sensor and binary_sensor: ok
+inspect: number bound that is not a number fails Coerce(float) (mqtt/number.py:91-92): ok
+inspect: number max below the default min 0 (mqtt/number.py:79-80): component error: ok
+inspect: number min above the default max 100 (mqtt/number.py:79-80, number/const.py:93-94): component error: ok
+inspect: number step below Range(min=1e-3) (mqtt/number.py:98-100): component error: ok
+inspect: options without enum device class (mqtt/sensor.py:120-125): component error: 1 issues, 0 warnings
+	issue phase: options require device_class "enum", got ""
+inspect: platform outside SUPPORTED_COMPONENTS (mqtt/schemas.py:209) refuses the document: 1 issues, 0 warnings
+	issue door: "sensr" is not an MQTT-capable platform
+inspect: sensor refuses entity_category config when added (sensor/__init__.py:305-313): component error: ok
+inspect: state class impossible for device class only logs (sensor/entity.py:547-572): warning, kept: 1 issues, 0 warnings
+	issue finish: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+inspect: tag is not in ENTITY_PLATFORMS (mqtt/const.py:388-419): no unique_id needed: 1 issues, 0 warnings
+	issue scanner: unique_id is required
+inspect: undeclared device class fails the platform's Coerce (mqtt/sensor.py:79): component error: 1 issues, 0 warnings
+	issue door: device_class "garage" is not valid for platform "binary_sensor"
+inspect: unit outside DEVICE_CLASS_UNITS (mqtt/sensor.py:148-155): component error: ok
+inspect: unit outside STATE_CLASS_UNITS (mqtt/sensor.py:127-136): component error: ok
+inspect: unknown key is stripped by REMOVE_EXTRA (mqtt/sensor.py:165-168): strippable warning: 1 issues, 0 warnings
+	issue power: "translation_key" is not a valid key for platform "sensor" (Home Assistant would drop it silently)
+inspectBundle: ok
+nil components: 2 issues, 0 warnings
+	issue bundle has no components
+	issue device needs at least one identifier or connection
+parityBundle: 1 issues, 0 warnings
+	issue temperature: "translation_key" is not a valid key for platform "sensor" (Home Assistant would drop it silently)
+slash node id: 3 issues, 0 warnings
+	issue bundle has no components
+	issue node id "a/b c" is not a legal topic segment (want "a_b_c")
+	issue origin.name is required on a device bundle
+sweep 0: ok
+sweep 1: ok
+sweep 10: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 100: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 1000: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1001: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1002: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1003: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1004: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1005: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1006: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1007: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1008: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1009: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 101: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 1010: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1011: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 1012: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 1013: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 1014: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1015: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1016: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1017: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1018: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1019: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 102: ok
+sweep 1020: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1021: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1022: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1023: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1024: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1025: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1026: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1027: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1028: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1029: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 103: ok
+sweep 1030: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1031: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1032: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1033: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1034: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1035: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1036: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1037: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1038: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1039: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 104: ok
+sweep 1040: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1041: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1042: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1043: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1044: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1045: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1046: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1047: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 1048: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 1049: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 105: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 1050: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1051: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1052: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1053: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1054: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1055: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1056: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1057: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1058: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1059: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 106: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 1060: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1061: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1062: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1063: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1064: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1065: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1066: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1067: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 1068: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1069: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 107: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 1070: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1071: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1072: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1073: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1074: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1075: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1076: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 1077: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1078: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 1079: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 108: ok
+sweep 1080: ok
+sweep 1081: ok
+sweep 1082: ok
+sweep 1083: ok
+sweep 1084: ok
+sweep 109: ok
+sweep 11: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 110: ok
+sweep 111: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 112: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 113: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 114: ok
+sweep 115: ok
+sweep 116: ok
+sweep 117: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 118: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 119: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 12: ok
+sweep 120: ok
+sweep 121: ok
+sweep 122: ok
+sweep 123: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 124: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 125: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 126: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 127: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 128: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 129: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 13: ok
+sweep 130: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 131: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 132: ok
+sweep 133: ok
+sweep 134: ok
+sweep 135: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 136: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 137: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 138: ok
+sweep 139: ok
+sweep 14: ok
+sweep 140: ok
+sweep 141: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 142: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 143: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 144: ok
+sweep 145: ok
+sweep 146: ok
+sweep 147: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 148: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 149: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 15: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 150: ok
+sweep 151: ok
+sweep 152: ok
+sweep 153: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 154: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 155: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 156: ok
+sweep 157: ok
+sweep 158: ok
+sweep 159: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 16: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 160: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 161: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 162: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 163: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 164: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 165: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 166: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 167: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 168: ok
+sweep 169: ok
+sweep 17: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 170: ok
+sweep 171: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 172: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 173: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 174: ok
+sweep 175: ok
+sweep 176: ok
+sweep 177: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 178: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 179: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 18: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 180: ok
+sweep 181: ok
+sweep 182: ok
+sweep 183: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "power"
+sweep 184: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "power"
+sweep 185: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "power"
+sweep 186: ok
+sweep 187: ok
+sweep 188: ok
+sweep 189: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 19: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 190: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 191: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 192: ok
+sweep 193: ok
+sweep 194: ok
+sweep 195: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 196: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 197: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 198: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 199: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 2: ok
+sweep 20: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 200: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 201: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 202: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 203: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 204: ok
+sweep 205: ok
+sweep 206: ok
+sweep 207: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 208: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 209: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 21: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 210: ok
+sweep 211: ok
+sweep 212: ok
+sweep 213: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 214: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 215: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 216: ok
+sweep 217: ok
+sweep 218: ok
+sweep 219: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+sweep 22: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 220: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+sweep 221: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+sweep 222: ok
+sweep 223: ok
+sweep 224: ok
+sweep 225: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 226: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 227: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 228: ok
+sweep 229: ok
+sweep 23: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 230: ok
+sweep 231: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 232: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 233: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 234: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 235: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 236: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 237: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 238: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 239: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 24: ok
+sweep 240: ok
+sweep 241: ok
+sweep 242: ok
+sweep 243: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 244: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 245: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 246: ok
+sweep 247: ok
+sweep 248: ok
+sweep 249: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 25: ok
+sweep 250: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 251: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+sweep 252: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 253: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 254: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 255: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 256: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 257: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 258: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 259: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 26: ok
+sweep 260: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 261: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 262: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 263: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 264: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 265: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 266: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 267: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 268: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 269: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 27: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 270: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 271: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 272: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 273: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 274: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 275: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 276: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 277: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 278: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 279: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 28: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 280: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 281: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 282: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 283: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 284: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 285: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 286: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 287: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total" is not allowed for device_class "power" (allowed: measurement)
+sweep 288: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 289: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 29: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 290: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 291: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 292: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 293: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 294: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 295: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 296: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 297: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 298: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 299: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 3: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got ""
+sweep 30: ok
+sweep 300: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 301: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 302: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 303: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 304: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 305: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 306: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 307: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 308: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 309: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 31: ok
+sweep 310: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 311: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 312: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 313: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 314: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 315: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 316: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 317: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 318: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 319: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 32: ok
+sweep 320: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 321: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 322: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 323: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+sweep 324: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 325: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 326: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 327: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 328: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 329: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 33: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 330: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 331: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 332: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 333: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 334: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 335: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 336: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 337: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 338: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 339: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 34: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 340: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 341: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 342: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 343: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 344: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 345: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 346: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 347: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 348: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 349: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 35: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 350: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 351: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 352: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 353: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 354: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 355: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 356: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 357: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 358: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 359: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "power"
+	issue x: state_class "measurement_angle" is not allowed for device_class "power" (allowed: measurement)
+sweep 36: ok
+sweep 360: ok
+sweep 361: ok
+sweep 362: ok
+sweep 363: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "energy"
+sweep 364: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "energy"
+sweep 365: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "energy"
+sweep 366: ok
+sweep 367: ok
+sweep 368: ok
+sweep 369: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 37: ok
+sweep 370: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 371: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 372: ok
+sweep 373: ok
+sweep 374: ok
+sweep 375: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 376: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 377: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 378: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 379: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 38: ok
+sweep 380: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 381: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 382: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 383: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 384: ok
+sweep 385: ok
+sweep 386: ok
+sweep 387: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 388: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 389: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 39: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 390: ok
+sweep 391: ok
+sweep 392: ok
+sweep 393: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 394: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 395: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 396: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 397: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 398: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 399: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 4: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got ""
+sweep 40: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 400: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 401: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 402: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 403: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 404: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 405: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 406: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 407: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 408: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 409: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 41: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 410: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 411: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 412: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 413: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 414: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 415: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 416: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 417: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 418: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 419: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 42: ok
+sweep 420: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 421: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 422: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 423: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 424: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 425: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 426: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 427: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 428: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 429: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 43: ok
+sweep 430: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 431: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 432: ok
+sweep 433: ok
+sweep 434: ok
+sweep 435: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 436: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 437: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 438: ok
+sweep 439: ok
+sweep 44: ok
+sweep 440: ok
+sweep 441: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 442: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 443: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 444: ok
+sweep 445: ok
+sweep 446: ok
+sweep 447: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 448: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 449: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 45: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 450: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 451: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 452: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 453: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 454: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 455: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 456: ok
+sweep 457: ok
+sweep 458: ok
+sweep 459: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 46: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 460: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 461: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 462: ok
+sweep 463: ok
+sweep 464: ok
+sweep 465: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 466: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 467: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 468: ok
+sweep 469: ok
+sweep 47: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 470: ok
+sweep 471: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 472: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 473: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+sweep 474: ok
+sweep 475: ok
+sweep 476: ok
+sweep 477: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 478: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 479: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 48: ok
+sweep 480: ok
+sweep 481: ok
+sweep 482: ok
+sweep 483: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 484: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 485: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 486: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 487: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 488: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 489: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 49: ok
+sweep 490: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 491: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 492: ok
+sweep 493: ok
+sweep 494: ok
+sweep 495: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 496: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 497: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 498: ok
+sweep 499: ok
+sweep 5: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got ""
+sweep 50: ok
+sweep 500: ok
+sweep 501: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 502: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 503: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+sweep 504: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 505: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 506: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 507: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 508: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 509: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 51: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 510: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 511: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 512: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 513: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 514: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 515: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 516: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 517: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 518: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 519: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 52: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 520: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 521: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 522: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 523: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 524: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 525: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 526: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 527: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 528: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 529: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 53: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 530: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 531: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 532: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 533: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 534: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 535: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 536: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 537: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 538: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 539: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "energy"
+	issue x: state_class "measurement_angle" is not allowed for device_class "energy" (allowed: total, total_increasing)
+sweep 54: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 540: ok
+sweep 541: ok
+sweep 542: ok
+sweep 543: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "timestamp"
+sweep 544: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "timestamp"
+sweep 545: 1 issues, 0 warnings
+	issue x: options require device_class "enum", got "timestamp"
+sweep 546: ok
+sweep 547: ok
+sweep 548: ok
+sweep 549: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 55: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 550: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 551: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 552: ok
+sweep 553: ok
+sweep 554: ok
+sweep 555: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 556: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 557: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 558: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 559: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 56: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 560: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 561: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 562: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 563: 2 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 564: ok
+sweep 565: ok
+sweep 566: ok
+sweep 567: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 568: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 569: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 57: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 570: ok
+sweep 571: ok
+sweep 572: ok
+sweep 573: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 574: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 575: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+sweep 576: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 577: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 578: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 579: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 58: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 580: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 581: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 582: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 583: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 584: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 585: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 586: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 587: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 588: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 589: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 59: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 590: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 591: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 592: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 593: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 594: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 595: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 596: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 597: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 598: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 599: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 6: ok
+sweep 60: ok
+sweep 600: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 601: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 602: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 603: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 604: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 605: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 606: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 607: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 608: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 609: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 61: ok
+sweep 610: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 611: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
+sweep 612: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 613: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 614: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 615: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 616: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 617: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 618: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 619: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 62: ok
+sweep 620: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 621: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 622: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 623: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 624: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 625: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 626: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 627: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 628: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 629: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 63: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 630: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 631: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 632: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 633: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 634: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 635: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 636: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 637: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 638: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 639: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 64: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 640: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 641: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 642: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 643: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 644: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 645: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 646: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 647: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total" is not allowed for device_class "timestamp" (allowed: none)
+sweep 648: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 649: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 65: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 650: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 651: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 652: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 653: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 654: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 655: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 656: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 657: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 658: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 659: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 66: ok
+sweep 660: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 661: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 662: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 663: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 664: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 665: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 666: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 667: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 668: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 669: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 67: ok
+sweep 670: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 671: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 672: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 673: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 674: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 675: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 676: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 677: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 678: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 679: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 68: ok
+sweep 680: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 681: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 682: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 683: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "total_increasing" is not allowed for device_class "timestamp" (allowed: none)
+sweep 684: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 685: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 686: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 687: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 688: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 689: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 69: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 690: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 691: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 692: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 693: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 694: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 695: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 696: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 697: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 698: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 699: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 7: ok
+sweep 70: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 700: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 701: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 702: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 703: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 704: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 705: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 706: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 707: 4 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 708: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 709: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 71: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 710: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 711: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 712: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 713: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 714: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 715: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 716: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 717: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 718: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 719: 4 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "timestamp"
+	issue x: state_class "measurement_angle" is not allowed for device_class "timestamp" (allowed: none)
+sweep 72: ok
+sweep 720: ok
+sweep 721: ok
+sweep 722: ok
+sweep 723: ok
+sweep 724: ok
+sweep 725: ok
+sweep 726: ok
+sweep 727: ok
+sweep 728: ok
+sweep 729: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 73: ok
+sweep 730: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 731: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 732: ok
+sweep 733: ok
+sweep 734: ok
+sweep 735: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 736: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 737: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 738: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 739: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 74: ok
+sweep 740: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 741: 1 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 742: 1 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 743: 1 issues, 1 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 744: ok
+sweep 745: ok
+sweep 746: ok
+sweep 747: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 748: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 749: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 75: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 750: ok
+sweep 751: ok
+sweep 752: ok
+sweep 753: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 754: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 755: 1 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+sweep 756: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 757: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 758: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 759: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 76: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 760: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 761: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 762: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 763: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 764: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 765: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 766: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 767: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 768: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 769: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 77: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got ""
+sweep 770: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 771: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 772: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 773: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 774: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 775: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 776: 1 issues, 1 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 777: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 778: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 779: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 78: ok
+sweep 780: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 781: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 782: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 783: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 784: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 785: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 786: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 787: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 788: 1 issues, 0 warnings
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 789: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 79: ok
+sweep 790: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 791: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement" is not allowed for device_class "enum" (allowed: none)
+sweep 792: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 793: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 794: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 795: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 796: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 797: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 798: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 799: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 8: ok
+sweep 80: ok
+sweep 800: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 801: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 802: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 803: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 804: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 805: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 806: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 807: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 808: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 809: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 81: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 810: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 811: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 812: 1 issues, 1 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 813: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 814: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 815: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 816: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 817: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 818: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 819: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 82: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 820: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 821: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 822: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 823: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 824: 1 issues, 0 warnings
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 825: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 826: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 827: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total" is not allowed for device_class "enum" (allowed: none)
+sweep 828: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 829: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 83: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 830: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 831: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 832: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 833: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 834: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 835: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 836: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 837: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 838: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 839: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 84: ok
+sweep 840: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 841: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 842: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 843: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 844: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 845: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 846: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 847: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 848: 1 issues, 1 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 849: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 85: ok
+sweep 850: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 851: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 852: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 853: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 854: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 855: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 856: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 857: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 858: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 859: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 86: ok
+sweep 860: 1 issues, 0 warnings
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 861: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 862: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 863: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "total_increasing" is not allowed for device_class "enum" (allowed: none)
+sweep 864: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 865: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 866: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 867: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 868: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 869: 2 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 87: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 870: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 871: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 872: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 873: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 874: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 875: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 876: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 877: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 878: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 879: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 88: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 880: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 881: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 882: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 883: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 884: 1 issues, 1 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 885: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 886: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 887: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 888: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 889: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 89: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 890: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 891: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 892: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 893: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 894: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 895: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 896: 1 issues, 0 warnings
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 897: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 898: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 899: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: state_class "measurement_angle" is not allowed for device_class "enum" (allowed: none)
+sweep 9: 2 issues, 0 warnings
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 90: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 900: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 901: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 902: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 903: 2 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options require device_class "enum", got "garage"
+sweep 904: 2 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options require device_class "enum", got "garage"
+sweep 905: 2 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options require device_class "enum", got "garage"
+sweep 906: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 907: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 908: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 909: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 91: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 910: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 911: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 912: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 913: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 914: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 915: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 916: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 917: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 918: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 919: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 92: 0 issues, 1 warnings
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 920: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 921: 3 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 922: 3 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 923: 3 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 924: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 925: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 926: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 927: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 928: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 929: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 93: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 930: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 931: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 932: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 933: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 934: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 935: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 936: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 937: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 938: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 939: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 94: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 940: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 941: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 942: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 943: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 944: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 945: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 946: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 947: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 948: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 949: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 95: 3 issues, 1 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 950: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 951: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 952: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 953: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 954: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 955: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 956: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 957: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 958: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 959: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 96: ok
+sweep 960: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 961: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 962: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 963: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 964: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 965: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 966: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 967: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 968: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 969: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 97: ok
+sweep 970: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 971: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 972: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 973: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 974: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 975: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 976: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 977: 3 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options require device_class "enum", got "garage"
+sweep 978: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 979: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 98: ok
+sweep 980: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 981: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 982: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 983: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 984: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 985: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 986: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 987: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 988: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 989: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+sweep 99: 3 issues, 0 warnings
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got ""
+sweep 990: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 991: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 992: 1 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 993: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 994: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 995: 4 issues, 1 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+	warning x: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+sweep 996: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 997: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 998: 1 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+sweep 999: 4 issues, 0 warnings
+	issue x: device_class "garage" is not valid for platform "sensor"
+	issue x: options cannot be combined with state_class
+	issue x: options cannot be combined with unit_of_measurement
+	issue x: options require device_class "enum", got "garage"
+validBundle: ok
+validate: avail no topic: 1 issues, 0 warnings
+	issue power: availability[0] has no topic, so nothing can ever mark this entity available
+validate: bad device class: 1 issues, 0 warnings
+	issue power: device_class "garage" is not valid for platform "sensor"
+validate: bad platform: 1 issues, 0 warnings
+	issue power: "sensr" is not an MQTT-capable platform
+validate: bad state class: 1 issues, 0 warnings
+	issue power: state_class "total_increasing" is not allowed for device_class "power" (allowed: measurement)
+validate: cross-platform id: 2 issues, 0 warnings
+	issue n: "command_topic" is required by platform "number"
+	issue n: "state_class" is not a valid key for platform "number" (Home Assistant would drop it silently)
+validate: duplicate: 1 issues, 0 warnings
+	issue power2: unique_id "daikin_serial_ac_1_power" already used by "power" on platform "sensor"
+validate: enum rules: 3 issues, 0 warnings
+	issue power: options cannot be combined with state_class
+	issue power: options cannot be combined with unit_of_measurement
+	issue power: options require device_class "enum", got "power"
+validate: extra key: 1 issues, 0 warnings
+	issue power: "object_id" is not a valid key for platform "sensor" (Home Assistant would drop it silently)
+validate: light no schema: ok
+validate: light variant: ok
+validate: micro sign: 0 issues, 1 warnings
+	warning power: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
+validate: no identity: 1 issues, 0 warnings
+	issue device needs at least one identifier or connection
+validate: no origin: 1 issues, 0 warnings
+	issue origin.name is required on a device bundle
+validate: no unique id: 1 issues, 0 warnings
+	issue power: unique_id is required
+validate: non-finite: 1 issues, 0 warnings
+	issue n: cannot encode component: json: error calling MarshalJSON for type *discovery.Component: discovery: encode component: json: unsupported value: +Inf
+validate: removal: ok
+validate: select: ok

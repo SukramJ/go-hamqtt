@@ -399,7 +399,7 @@ func TestConformanceReconnectRestoresEveryPlane(t *testing.T) {
 // negative of the test above, pinned because it is the failure a consumer
 // will actually write.
 //
-// Skipping the [AvailabilityPublisher.Reset] leaves the gate believing every
+// Skipping the availability plane's reset leaves the gate believing every
 // device is online, so the re-flip publishes nothing and every entity of the
 // fleet sits unavailable until the daemon restarts. Asserting the broken
 // outcome is what documents that the Reset is load-bearing rather than

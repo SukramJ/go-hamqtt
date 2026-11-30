@@ -191,8 +191,8 @@ func TestScopeRendersAboveTheDevice(t *testing.T) {
 
 	// One segment, and none, are the other two shapes in the family.
 	one := model.S("aabbcc", "", model.BucketValues, "poe").In("default")
-	if got, want := one.String(), "default|aabbcc||values|poe"; got != want {
-		t.Errorf("Key = %q, want %q", got, want)
+	if one.Equal(model.S("aabbcc", "", model.BucketValues, "poe")) {
+		t.Errorf("the scope is not part of the slot's identity (Key %q)", one.Key())
 	}
 	if got, want := l.State(model.S("d", "", model.BucketValues, "x")), "loom/d/values/x"; got != want {
 		t.Errorf("unscoped State = %q, want %q", got, want)

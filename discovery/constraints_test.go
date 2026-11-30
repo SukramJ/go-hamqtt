@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 go-hamqtt authors.
+
+package discovery_test
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	hacatalog "sukramj.dev/go-ha-catalog"
+
+	"sukramj.dev/go-hamqtt/discovery"
+	"sukramj.dev/go-hamqtt/model"
+	"sukramj.dev/go-hamqtt/topic"
+)
+
+// constraintCases are the probes of HQ-P1-disc-102, -104, -105, -108 and
+// -114: each a body Home Assistant core 2026.11.3 judges differently from
+// what Inspect used to say.
+var constraintCases = []struct {
+	name string
+	edit func(b *discovery.Bundle)
+	want []want
+}{
+	{
+		name: "availability and availability_topic are exclusive (schemas.py:91-111)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) {
+				c.Availability = []discovery.AvailabilityEntry{{Topic: "hc/dishwasher-1/online"}}
+				c.AvailabilityTopic = "hc/bridge"
+			})
+		},
+		want: []want{{"door", discovery.KindKeyGroup, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "preset_modes without preset_mode_command_topic (climate.py, Inclusive)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["ac"] = discovery.Component{
+				Platform: hacatalog.PlatformClimate, UniqueID: "hc_ac",
+				Extra: map[string]any{"preset_modes": []any{"eco"}},
+			}
+		},
+		want: []want{{"ac", discovery.KindKeyGroup, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "availability_mode outside its In list (schemas.py:108)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.AvailabilityMode = "ALL" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "JSON light qos 5 (light/schema_json.py:116-118)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "json", "qos": 5},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "JSON light supported_color_modes element outside the list",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "json", "supported_color_modes": []any{"rgb", "sparkle"}},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "icon without prefix (config_validation.py:451-458)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.Icon = "thermometer" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "entity_picture that is not a URL (config_validation.py:826-847)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.EntityPicture = "/local/x.png" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "device_class in capitals is lowercased by core (sensor/const.py:568-570)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "power", func(c *discovery.Component) {
+				c.DeviceClass = "Power"
+				c.StateClass = "MEASUREMENT"
+			})
+		},
+	},
+	{
+		name: "a binary_sensor device_class in capitals is lowercased too",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DeviceClass = "DOOR" })
+		},
+	},
+	{
+		name: "a numeric unique_id is coerced by cv.string (schemas.py:243, :262)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) {
+				c.UniqueID = ""
+				c.Extra = map[string]any{"unique_id": 42}
+			})
+		},
+	},
+	{
+		name: "an invalid state class refuses the entity (sensor/const.py:600-602)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "power", func(c *discovery.Component) { c.StateClass = "totalincreasing" })
+		},
+		want: []want{{"power", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a light without schema is basic and needs command_topic (light/schema.py:7-13)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp"}
+		},
+		want: []want{{"lamp", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a light without schema strips json-only keys",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"brightness": true},
+			}
+		},
+		want: []want{{"lamp", discovery.KindUnknownKey, discovery.ScopeComponent, discovery.SeverityWarning, true}},
+	},
+	{
+		name: "a light's schema is lowercased: JSON is json",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "JSON", "brightness": true},
+			}
+		},
+	},
+	{
+		name: "a light schema naming no variant",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "fancy"},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "an infrared entity without schema is refused (infrared.py:67-93)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["ir"] = discovery.Component{
+				Platform: hacatalog.PlatformInfrared, UniqueID: "hc_ir", CommandTopic: "hc/set/ir",
+			}
+		},
+		want: []want{{"ir", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a component id with a space (discovery.py:317-320)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["rack door"] = b.Components["door"]
+			delete(b.Components, "door")
+		},
+		want: []want{{"rack door", discovery.KindComponentID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a via_device naming the device itself (schemas.py:143-160)",
+		edit: func(b *discovery.Bundle) { b.Device.ViaDevice = "hc:dishwasher-1" },
+		want: []want{{"", discovery.KindViaDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a default_entity_id of another domain (entity.py:1870-1885)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "sensor.door" })
+		},
+		want: []want{{"door", discovery.KindDefaultEntityID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a default_entity_id without a dot",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "door" })
+		},
+		want: []want{{"door", discovery.KindDefaultEntityID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a number step of NaN is not a number (number.py:98-100)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "delay", func(c *discovery.Component) {
+				c.Step = nil
+				c.Extra = map[string]any{"step": "nan"}
+			})
+		},
+		want: []want{{"delay", discovery.KindNumberBounds, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+}
+
+func TestInspectAppliesCoreConstraints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range constraintCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := inspectBundle()
+			tc.edit(b)
+			findingsMatch(t, discovery.Inspect(b, discovery.InspectOptions{}), tc.want)
+		})
+	}
+}
+
+// TestInspectMessagesQuoteBodyValues: a value from the body reaches
+// Finding.Message quoted, its control bytes escaped (HQ-P1-data-108).
+func TestInspectMessagesQuoteBodyValues(t *testing.T) {
+	t.Parallel()
+	b := inspectBundle()
+	set(b, "door", func(c *discovery.Component) {
+		c.Extra = map[string]any{"entity_category": "conf\x1b[31mig\nX"}
+	})
+	set(b, "delay", func(c *discovery.Component) {
+		c.Step = nil
+		c.Extra = map[string]any{"step": "\x1b]0;x\a"}
+	})
+	b.Components["lamp"] = discovery.Component{
+		Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+		Extra: map[string]any{"schema": "\x1b[2J"},
+	}
+	got := discovery.Inspect(b, discovery.InspectOptions{})
+	if len(got) < 3 {
+		t.Fatalf("want three findings, got:\n%s", dumpFindings(got))
+	}
+	for _, f := range got {
+		if strings.IndexFunc(f.Message, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+			t.Errorf("raw control byte in %q", f.Message)
+		}
+	}
+}
+
+// TestStrippableMeansCoreDropsTheKey is the class guard of HQ-P1-disc-103:
+// a kind Contain may strip must be one Home Assistant drops itself, with
+// the core line that drops it. A kind marked strippable without a row here
+// fails.
+func TestStrippableMeansCoreDropsTheKey(t *testing.T) {
+	t.Parallel()
+	drops := map[discovery.FindingKind]string{
+		discovery.KindUnknownKey:      "extra=REMOVE_EXTRA on every platform schema (e.g. components/mqtt/sensor.py)",
+		discovery.KindAvailabilityKey: "the availability entry schema inherits REMOVE_EXTRA (components/mqtt/schemas.py:103-118)",
+	}
+	var all []want
+	for _, tc := range inspectCases {
+		all = append(all, tc.want...)
+	}
+	for _, tc := range constraintCases {
+		all = append(all, tc.want...)
+	}
+	for _, w := range all {
+		if _, ok := drops[w.kind]; w.strip && !ok {
+			t.Errorf("%s is strippable but no core line drops it", w.kind)
+		}
+		if _, ok := drops[w.kind]; !w.strip && ok && w.severity == discovery.SeverityWarning {
+			t.Errorf("%s is listed as dropped by core but not strippable", w.kind)
+		}
+	}
+}
+
+// TestInspectReadsEverySchemaKeyField: a constraint go-ha-catalog adds to
+// SchemaKey fails here before Inspect silently ignores it.
+func TestInspectReadsEverySchemaKeyField(t *testing.T) {
+	t.Parallel()
+	read := map[string]string{
+		"Required":  "keys: KindRequiredKey; variant: a required discriminator",
+		"Default":   "variant: the discriminator default; number: the bounds' defaults",
+		"Allowed":   "constraints: KindKeyValue",
+		"Type":      "constraints: the coercion an Allowed comparison runs after",
+		"Exclusive": "constraints: KindKeyGroup",
+		"Inclusive": "constraints: KindKeyGroup",
+	}
+	typ := reflect.TypeFor[hacatalog.SchemaKey]()
+	fields := make([]string, 0, typ.NumField())
+	for i := range typ.NumField() {
+		fields = append(fields, typ.Field(i).Name)
+		if _, ok := read[typ.Field(i).Name]; !ok {
+			t.Errorf("hacatalog.SchemaKey.%s is not read by Inspect", typ.Field(i).Name)
+		}
+	}
+	for name := range read {
+		if !slices.Contains(fields, name) {
+			t.Errorf("hacatalog.SchemaKey has no field %s any more", name)
+		}
+	}
+}
+
+// TestInspectJudgesChildDevicesAsEncoded: a declared child with no
+// component is not in the encoded document, so its identifier cannot
+// refuse it (HQ-P1-disc-106); a duplicate unique_id split across the device
+// and a child is blamed on the child's, which core processes later
+// (HQ-P1-disc-113).
+func TestInspectJudgesChildDevicesAsEncoded(t *testing.T) {
+	t.Parallel()
+
+	b := inspectBundle()
+	b.ChildDevices = []discovery.ChildDeviceInfo{{Name: "orphan"}}
+	if c := discovery.Contain(b, discovery.ContainOptions{}); !c.Publishable() {
+		t.Errorf("an unused child without identifier made the document unpublishable: %v", c.Err())
+	}
+
+	b = inspectBundle()
+	b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:c1"}}, "door")
+	b.ChildDevices = append(b.ChildDevices, discovery.ChildDeviceInfo{Identifiers: []string{"hc:c2", "hc:c1"}})
+	if c := discovery.Contain(b, discovery.ContainOptions{}); !c.Publishable() {
+		t.Errorf("an unused child repeating a used identifier made the document unpublishable: %v", c.Err())
+	}
+
+	b = inspectBundle()
+	b.Components["a_rack"] = discovery.Component{
+		Platform: hacatalog.PlatformBinarySensor, UniqueID: "hc_dishwasher_1_door",
+		StateTopic: "hc/status/rack/door",
+	}
+	b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:rack"}}, "a_rack")
+	got := discovery.Inspect(b, discovery.InspectOptions{}).Errors()
+	if len(got) != 1 || got[0].Kind != discovery.KindUniqueIDDuplicate || got[0].Component != "a_rack" {
+		t.Errorf("want the child's a_rack blamed for the duplicate, got:\n%s", dumpFindings(got))
+	}
+}
+
+// TestInspectBodyJudgesThePerEntityForm: unique_id is optional in the
+// per-entity form, so its absence is a warning and the rest of the body is
+// still judged (HQ-P1-disc-109); a child_device makes it required.
+func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
+	t.Parallel()
+
+	body := map[string]any{"command_topic": "x/set", "icon": "power", "name": "Plug"}
+	got := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{})
+	kinds := make([]discovery.FindingKind, 0, len(got))
+	for _, f := range got {
+		kinds = append(kinds, f.Kind)
+		if f.Scope != discovery.ScopeComponent || f.Component != "switch" {
+			t.Errorf("finding %+v: want component scope on %q", f, "switch")
+		}
+	}
+	if !slices.Contains(kinds, discovery.KindUniqueIDMissing) || !slices.Contains(kinds, discovery.KindKeyValue) {
+		t.Fatalf("want a unique_id warning and the icon error, got:\n%s", dumpFindings(got))
+	}
+	for _, f := range got {
+		if f.Kind == discovery.KindUniqueIDMissing && f.Severity != discovery.SeverityWarning {
+			t.Errorf("unique_id missing is %s in the per-entity form, want a warning", f.Severity)
+		}
+	}
+	if _, has := body["platform"]; has {
+		t.Error("InspectBody modified its input")
+	}
+
+	body = map[string]any{"command_topic": "x/set", "device": map[string]any{"child_device": "c1", "identifiers": []any{"d"}}}
+	errs := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{}).Errors()
+	if len(errs) != 1 || errs[0].Kind != discovery.KindUniqueIDMissing {
+		t.Errorf("want unique_id required beside child_device, got:\n%s", dumpFindings(errs))
+	}
+}
+
+// TestRenderListsNoZeroIdentifier: an identifier without a value names
+// nothing; listed it reads "alt:" and keys every such device on one string
+// (HQ-P1-api-162, render side).
+func TestRenderListsNoZeroIdentifier(t *testing.T) {
+	t.Parallel()
+	dev := &model.Device{
+		Identity: model.Identity{IDs: []model.Identifier{{Namespace: "serial", Value: "X1"}, {Namespace: "alt"}}},
+		Name:     model.L("Plug"),
+	}
+	e := &model.Basic{
+		EntityKey: "power", EntityPlatform: hacatalog.PlatformSensor,
+		Binds: []model.Binding{{Role: model.RoleState, Slot: model.S(dev.UID(), "", model.BucketValues, "power"), Mode: model.Read}},
+	}
+	b, err := discovery.Render(discovery.StdContext{Layout: topic.Default{Root: "x"}, Namespace: "x"}, dev, []model.Entity{e}, discovery.Origin{Name: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(b.Device.Identifiers, []string{"serial:X1"}) {
+		t.Errorf("identifiers = %q", b.Device.Identifiers)
+	}
+}

@@ -5,6 +5,7 @@ package model
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -143,29 +144,46 @@ func (s Slot) Valid() bool {
 // Key is a stable, comparable rendering of the slot, for use as a map key.
 //
 // It is not a topic and must not be published: it makes no promises about MQTT
-// legality, only about being unique and stable for a given coordinate.
+// legality, only about being unique and stable for a given coordinate. Every
+// segment is quoted and the scope and path are bracketed lists, so no
+// character inside a segment can move a boundary: path `["a.b"]` and
+// `["a", "b"]` have different keys, as do scope `["a|b"]` and `["a", "b"]`.
+// The bucket is its number, so two unknown buckets differ too.
 func (s Slot) Key() string {
 	var b strings.Builder
-	for _, sc := range s.Scope {
-		b.WriteString(sc)
-		b.WriteByte('|')
-	}
-	b.WriteString(s.Address)
+	quoteList(&b, s.Scope)
 	b.WriteByte('|')
-	b.WriteString(s.Channel)
+	b.WriteString(strconv.Quote(s.Address))
 	b.WriteByte('|')
-	b.WriteString(s.Bucket.String())
+	b.WriteString(strconv.Quote(s.Channel))
 	b.WriteByte('|')
-	b.WriteString(strings.Join(s.Path, "."))
+	b.WriteString(strconv.Itoa(int(s.Bucket)))
+	b.WriteByte('|')
+	quoteList(&b, s.Path)
 	return b.String()
 }
 
-// String is the debug rendering. It is [Slot.Key] with friendlier separators
-// and carries the same warning: not a topic.
+func quoteList(b *strings.Builder, list []string) {
+	b.WriteByte('[')
+	for i, x := range list {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.Quote(x))
+	}
+	b.WriteByte(']')
+}
+
+// String is the debug rendering. It is [Slot.Key] and carries the same
+// warning: not a topic.
 func (s Slot) String() string { return s.Key() }
 
-// Equal reports whether two slots address the same datapoint.
-func (s Slot) Equal(other Slot) bool { return s.Key() == other.Key() }
+// Equal reports whether two slots address the same datapoint: every field
+// equal.
+func (s Slot) Equal(other Slot) bool {
+	return s.Address == other.Address && s.Channel == other.Channel && s.Bucket == other.Bucket &&
+		slices.Equal(s.Scope, other.Scope) && slices.Equal(s.Path, other.Path)
+}
 
 // BindMode says which directions a binding carries.
 type BindMode uint8

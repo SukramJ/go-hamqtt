@@ -6,7 +6,9 @@ package payload
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
+	"strings"
 )
 
 // The decoders below read the *inbound* direction: the body of a service
@@ -82,7 +84,14 @@ func ParamBool(params map[string]any, key string) (bool, error) {
 // A numeric string goes through [strconv.ParseFloat] rather than a
 // scanning helper because ParseFloat rejects trailing garbage. "42xyz"
 // must be an error: silently reading it as 42 would turn a typo in an
-// automation into a command the operator never wrote.
+// automation into a command the operator never wrote. For the same reason a
+// string must be decimal: ParseFloat's hexadecimal form (`0x1p4`), digit
+// underscores and the spellings of NaN and the infinities are refused.
+//
+// The result is always finite. A NaN or an infinity — from a string, or a
+// float a caller put into the map — is [ErrInvalidParam]: the params are a
+// command's body, and converting a non-finite float to an integer, which is
+// what a duration or a level does next, is implementation-defined in Go.
 func ParamFloat64(params map[string]any, key string) (float64, error) {
 	raw, ok := params[key]
 	if !ok {
@@ -90,9 +99,13 @@ func ParamFloat64(params map[string]any, key string) (float64, error) {
 	}
 	switch v := raw.(type) {
 	case float64:
-		return v, nil
+		if finite(v) {
+			return v, nil
+		}
 	case float32:
-		return float64(v), nil
+		if finite(float64(v)) {
+			return float64(v), nil
+		}
 	case int:
 		return float64(v), nil
 	case int32:
@@ -100,11 +113,23 @@ func ParamFloat64(params map[string]any, key string) (float64, error) {
 	case int64:
 		return float64(v), nil
 	case string:
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
+		if !decimal(v) {
+			break
+		}
+		if f, err := strconv.ParseFloat(v, 64); err == nil && finite(f) {
 			return f, nil
 		}
 	}
 	return 0, fmt.Errorf("%w: %q", ErrInvalidParam, key)
+}
+
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
+// decimal reports whether s is spelled with decimal digits, a sign, a point
+// and an exponent only — none of the hexadecimal, underscore, NaN or
+// infinity forms [strconv.ParseFloat] also accepts.
+func decimal(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789+-.eE") == "" && !strings.Contains(s, "_")
 }
 
 // ParamInt32 decodes a required int32 param.
@@ -142,6 +167,9 @@ func ParamInt32(params map[string]any, key string) (int32, error) {
 		}
 		return int32(v), nil
 	case float64:
+		if math.IsNaN(v) {
+			return 0, fmt.Errorf("%w: %q is not a number", ErrInvalidParam, key)
+		}
 		if v > float64(maxI32) || v < float64(minI32) {
 			return 0, fmt.Errorf("%w: %q overflows int32", ErrInvalidParam, key)
 		}
@@ -155,9 +183,12 @@ func ParamInt32(params map[string]any, key string) (int32, error) {
 }
 
 // ParamString decodes a required string param. A numeric or bool value is
-// formatted to its canonical Go string form, so a caller that wants the
-// raw token does not have to type-switch for the case where Home
-// Assistant sent a number.
+// formatted to its canonical string form, so a caller that wants the raw
+// token does not have to type-switch for the case where Home Assistant sent
+// a number. A float is written in plain decimal, never with an exponent: a
+// JSON number always decodes as float64, and an id of seven digits or more
+// sent unquoted must read `1000000`, not `1e+06`. A NaN or an infinity is
+// [ErrInvalidParam].
 func ParamString(params map[string]any, key string) (string, error) {
 	raw, ok := params[key]
 	if !ok {
@@ -166,7 +197,15 @@ func ParamString(params map[string]any, key string) (string, error) {
 	switch v := raw.(type) {
 	case string:
 		return v, nil
-	case bool, int, int32, int64, float32, float64:
+	case float64:
+		if finite(v) {
+			return strconv.FormatFloat(v, 'f', -1, 64), nil
+		}
+	case float32:
+		if finite(float64(v)) {
+			return strconv.FormatFloat(float64(v), 'f', -1, 32), nil
+		}
+	case bool, int, int32, int64:
 		return fmt.Sprintf("%v", v), nil
 	}
 	return "", fmt.Errorf("%w: %q", ErrInvalidParam, key)

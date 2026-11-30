@@ -25,15 +25,37 @@
 package topic
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"unicode"
 
 	"sukramj.dev/go-hamqtt/model"
 )
 
+// MaxTopicLen is the longest topic name MQTT can carry, in bytes: the name
+// is a length-prefixed string with a two-byte length (MQTT 3.1.1 §1.5.3,
+// 5.0 §1.5.4). [Join] and [SmartHome] render "" rather than a longer topic,
+// which a client refuses at publish.
+const MaxTopicLen = 65535
+
 // Layout renders the topics a consumer publishes. It is an interface because
 // the topic schema is the consumer's, not the model's; [Default] is a usable
 // implementation for a consumer that has no opinion yet.
+//
+// "" from any method means "no topic, do not publish": a slot that addresses
+// nothing, or a topic past [MaxTopicLen].
+//
+// A layout is not required to be injective, and the two this package ships
+// are not: distinct slots can render the same topic. [Safe] folds the
+// characters it replaces (`a/b` = `a_b`), empty segments are dropped (a
+// slot with an empty channel and one whose channel is spelled like a
+// bucket meet), scope and address are levels of the same tree (scope `[a]`
+// with address `b` = address `a` with channel `b`), and each layout has
+// reserved leaves a path segment can spell — see [Default] and
+// [SmartHome]. A consumer whose coordinates can meet this way must keep
+// them apart before rendering; nothing in this package reports a
+// collision.
 type Layout interface {
 	// State is where a datapoint's value is published.
 	State(s model.Slot) string
@@ -65,7 +87,15 @@ type Layout interface {
 //	<root>/bridge/status                                 daemon LWT
 //
 // Every segment goes through [Safe], so a device identifier containing a
-// slash or a wildcard cannot inject a topic level.
+// slash or a wildcard cannot inject a topic level. A slot without an
+// address renders "" from State, Command and Availability, as from
+// [Default.Pulse].
+//
+// Default is not injective (see [Layout]). Its reserved leaves are `set`
+// (the command of path `[a]` is the state of path `[a, set]`),
+// `availability` (a state with an unset bucket and path `[availability]`
+// is the device's availability topic) and the pulse leaves `event`,
+// `impulse` and `device_error` under an unset bucket.
 type Default struct {
 	// Root prefixes every topic. Conventionally the bridge name.
 	Root string
@@ -74,15 +104,26 @@ type Default struct {
 var _ Layout = Default{}
 
 // State implements [Layout].
-func (d Default) State(s model.Slot) string { return Join(d.slotParts(s)...) }
+func (d Default) State(s model.Slot) string {
+	if s.Address == "" {
+		return ""
+	}
+	return Join(d.slotParts(s)...)
+}
 
 // Command implements [Layout].
 func (d Default) Command(s model.Slot) string {
+	if s.Address == "" {
+		return ""
+	}
 	return Join(append(d.slotParts(s), "set")...)
 }
 
 // Availability implements [Layout].
 func (d Default) Availability(s model.Slot) string {
+	if s.Address == "" {
+		return ""
+	}
 	parts := make([]string, 0, len(s.Scope)+3)
 	parts = append(parts, d.Root)
 	parts = append(parts, s.Scope...)
@@ -122,8 +163,15 @@ func (d Default) slotParts(s model.Slot) []string {
 // is the topic's first level whenever the result is a whole topic, as every
 // layout in this package uses it. A caller that appends Join's result below
 // a level of its own gets the same rule on that suffix's first segment.
+//
+// A result longer than [MaxTopicLen] is returned as "", no topic: [Safe]
+// can triple a segment's length (an invalid byte becomes U+FFFD), and a
+// longer name is refused by the client at every publish.
 func Join(parts ...string) string {
 	out := joinLevels(parts)
+	if len(out) > MaxTopicLen {
+		return ""
+	}
 	if strings.HasPrefix(out, "$") {
 		out = "_" + out[1:]
 	}
@@ -227,8 +275,46 @@ var transliterations = strings.NewReplacer(
 // or entities whose inputs differ only in what Slug drops, and nothing
 // downstream reports that across devices. A caller whose identifiers can
 // differ only in such characters, or carry no Latin letter or digit at all,
-// must make them distinct before calling it.
+// must make them distinct before calling it — [SlugID] does that for the
+// placeholder case.
+//
+// Slug's output is frozen byte for byte (owner decision 69): it is a node
+// id and part of a unique id in every consumer on the discovery defaults,
+// and Home Assistant has no migration for either. TestSlugIsUnchanged pins
+// it.
 func Slug(s string) string {
+	out, _ := slug(s)
+	return out
+}
+
+// SlugID is [Slug] for an identity: it returns exactly what Slug returns,
+// except for a non-empty input Slug keeps nothing of — no Latin letter,
+// digit or hyphen after transliteration, such as `温度` or `!!` — where Slug
+// answers its placeholder `x` for all of them alike. There SlugID answers
+// `x_` and the first 8 hex digits of the SHA-256 of the input bytes, so two
+// such names keep distinct ids and the same name always gets the same one.
+//
+// The empty input stays `x`. An input that slugs to `x` because it keeps an
+// `x` (`x`, `X`, `x!!`) stays `x` too: only the placeholder is replaced.
+// Adopting SlugID moves no id except those that collided on the
+// placeholder; a caller that compared Slug's output with "x" to detect "no
+// usable name" must compare against the empty input instead.
+//
+// The hash is over the raw bytes, and Go's standard library has no Unicode
+// normalisation: the NFC and NFD spellings of one name (a precomposed `é`
+// and `e` plus a combining accent) hash to different ids.
+func SlugID(s string) string {
+	out, placeholder := slug(s)
+	if !placeholder || s == "" {
+		return out
+	}
+	sum := sha256.Sum256([]byte(s))
+	return "x_" + hex.EncodeToString(sum[:4])
+}
+
+// slug is [Slug], also reporting whether the result is the placeholder for
+// an input it kept nothing of.
+func slug(s string) (string, bool) {
 	s = transliterations.Replace(strings.ToLower(s))
 
 	var b strings.Builder
@@ -256,7 +342,7 @@ func Slug(s string) string {
 	}
 	out := strings.TrimRight(b.String(), "_")
 	if out == "" {
-		return "x"
+		return "x", true
 	}
-	return out
+	return out, false
 }
