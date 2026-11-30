@@ -1043,7 +1043,8 @@ func (r *Runtime) dropClaimsLocked(topic string, keys map[string]bool) {
 		if r.uniques[key] != topic {
 			continue
 		}
-		if r.uniqueRefs[key]--; r.uniqueRefs[key] <= 0 {
+		r.uniqueRefs[key]--
+		if r.uniqueRefs[key] <= 0 {
 			delete(r.uniques, key)
 			delete(r.uniqueRefs, key)
 		}
@@ -1091,7 +1092,8 @@ func (r *Runtime) awaitRetractionLocked(ctx context.Context, topic string) error
 
 // unannounceLocked takes back one in-flight count of topic.
 func (r *Runtime) unannounceLocked(topic string) {
-	if r.announced[topic]--; r.announced[topic] <= 0 {
+	r.announced[topic]--
+	if r.announced[topic] <= 0 {
 		delete(r.announced, topic)
 	}
 }
