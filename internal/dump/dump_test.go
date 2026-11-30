@@ -202,3 +202,20 @@ func TestReadEscapesTheTopicInItsError(t *testing.T) {
 		t.Errorf("err = %q, want the topic escaped", err)
 	}
 }
+
+// TestClipCutsAtARuneBoundary: a clipped label is still valid UTF-8, so
+// Printable shows the label's text rather than an escaped half rune, and a
+// short label is left exactly as it was.
+func TestClipCutsAtARuneBoundary(t *testing.T) {
+	t.Parallel()
+
+	if got := dump.Clip("abc", 3); got != "abc" {
+		t.Errorf("Clip(abc, 3) = %q", got)
+	}
+	if got := dump.Clip("abcd", 3); got != "abc…" {
+		t.Errorf("Clip(abcd, 3) = %q", got)
+	}
+	if got := dump.Clip("aéé", 2); got != "a…" {
+		t.Errorf("Clip(aéé, 2) = %q, want the cut before the split rune", got)
+	}
+}

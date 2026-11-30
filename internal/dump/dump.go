@@ -103,6 +103,22 @@ func Printable(s string) string {
 	return b.String()
 }
 
+// Clip shortens s to at most n bytes, cut at a rune boundary and marked with
+// a trailing "…". A report repeats an entity's label on every line about
+// it, and a label is taken from the capture: unclipped, one long node id
+// repeated over many findings makes the report grow with the product of
+// the two rather than with the capture.
+func Clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
 // printableRune reports whether the rune r at byte offset i of s may be
 // written as is. A literal U+FFFD in the input is printable; the same rune
 // produced by an invalid byte is not.
