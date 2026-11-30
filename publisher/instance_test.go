@@ -421,20 +421,25 @@ func TestStatsSheKeepsTheDocumentWithoutProc(t *testing.T) {
 // (she-services-api.js). It must restart a supervised instance — on a router
 // that normalises `set` payloads too, which drops empty ones everywhere else
 // — while a retained empty message still does nothing.
+//
+// The negative half is read from Supervised, which the restart path calls
+// inline on the handler before it hands Shutdown to a goroutine of its own:
+// send returns after the handler ran, so a count of zero there is a verdict,
+// where a fixed wait for Shutdown would pass on a restart that is merely late
+// (as FuzzMaintenance does).
 func TestSheRestartWithEmptyPayloadFires(t *testing.T) {
 	t.Parallel()
 
-	var calls atomic.Int32
+	var supervised atomic.Int32
 	done := make(chan struct{}, 1)
 	rig := newMaintenanceRig(t, InstanceConfig{
-		Shutdown:   func() { calls.Add(1); done <- struct{}{} },
-		Supervised: func() bool { return true },
+		Shutdown:   func() { done <- struct{}{} },
+		Supervised: func() bool { supervised.Add(1); return true },
 	}, CommandConfig{NormalizeSet: true, DeliverRetained: true})
 
 	rig.send("zendure/maintenance/set/restart", "", true)
-	time.Sleep(50 * time.Millisecond)
-	if calls.Load() != 0 {
-		t.Fatal("a retained empty restart fired")
+	if n := supervised.Load(); n != 0 {
+		t.Fatalf("a retained empty restart reached the restart path (%d calls)", n)
 	}
 	rig.send("zendure/maintenance/set/restart", "", false)
 	select {
