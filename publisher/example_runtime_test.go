@@ -97,11 +97,13 @@ func Example_runtime() {
 	state := publisher.StateFor(run, publisher.StateConfig{
 		Encoding: dctx.Encoding(), // so the templates read the shape published
 	})
-	avail := publisher.NewAvailability(gomqtt.Transport(client), publisher.AvailabilityConfig{
-		// The same layout again: the availability topic is the one string
-		// that has to be identical on both sides of a discovery config.
-		Layout: layout,
-	})
+	// Device availability is a second retained state plane: `online` and
+	// `offline` on the topic the layout renders for the device slot — the
+	// same layout again, because the availability topic is the one string
+	// that has to be identical on both sides of a discovery config. Its own
+	// publisher, so a state replay and an availability flip never share a
+	// gate.
+	avail := publisher.NewStatePublisher(gomqtt.Transport(client), publisher.StateConfig{})
 	router := publisher.NewCommandRouter(gomqtt.Transport(client), publisher.CommandConfig{
 		// Process-lifetime, NOT Start's ctx. In the measured consumer Start
 		// is reachable from a config reload, whose context ends when the
@@ -173,7 +175,8 @@ func Example_runtime() {
 	// identity, because the slot inherits the scope and channel of what the
 	// entity binds; rebuilding it by hand yields the device root and writes a
 	// topic no config names.
-	if _, err := avail.Device(ctx, publisher.DeviceSlot(dev, power), true); err != nil {
+	deviceAvailability := layout.Availability(publisher.DeviceSlot(dev, power))
+	if _, err := avail.Publish(ctx, deviceAvailability, []byte("online")); err != nil {
 		return
 	}
 	if _, err := run.PublishBundle(ctx, bundle); err != nil {
@@ -240,7 +243,7 @@ func Example_runtime() {
 		_ = run.AnnounceOnline(ctx)
 		_, _ = run.Republish(ctx)
 		avail.Reset()
-		_, _ = avail.Device(ctx, publisher.DeviceSlot(dev, power), true)
+		_, _ = avail.Publish(ctx, deviceAvailability, []byte("online"))
 		_, _ = state.Republish(ctx)
 		_ = router.Resubscribe(ctx)
 	})
@@ -254,7 +257,7 @@ func Example_runtime() {
 	// trees, because a retained `online` or a retained value behind a
 	// retracted config is a ghost Home Assistant reads on every restart.
 	_ = run.Retract(ctx, bundle.Topic(run.Prefix()))
-	_ = avail.RetractDevice(ctx, publisher.DeviceSlot(dev, power))
+	_ = avail.Evict(ctx, deviceAvailability)
 	_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: dev.UID()}))
 
 	// Stop drains: no handler starts after it is entered, but one already

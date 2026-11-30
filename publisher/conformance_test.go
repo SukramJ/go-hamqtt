@@ -43,7 +43,7 @@ import (
 // Ordered, and shared across the planes rather than one recorder per plane,
 // because two of the orderings this layer encodes span planes: the
 // retract-then-publish rule of [Runtime.PublishBundle], and the
-// config-before-availability rule of [AvailabilityPublisher.Retract]. A
+// config-before-availability rule of a consumer's availability retraction. A
 // per-plane log cannot express either.
 type planeOp struct {
 	kind    string // "publish", "subscribe", "unsubscribe"
@@ -235,7 +235,7 @@ type fleet struct {
 	dctx   discovery.StdContext
 
 	run   *Runtime
-	avail *AvailabilityPublisher
+	avail *fleetAvail
 	state *StatePublisher
 
 	dev      *model.Device
@@ -357,7 +357,7 @@ func newFleet(t *testing.T) *fleet {
 		layout: layout,
 		dctx:   dctx,
 		run:    run,
-		avail:  NewAvailability(broker, AvailabilityConfig{Layout: layout}),
+		avail:  newFleetAvail(broker, layout),
 		state: StateFor(run, StateConfig{
 			Encoding:       dctx.Encoding(),
 			CommandFilters: []string{commandFilter()},
@@ -366,6 +366,74 @@ func newFleet(t *testing.T) *fleet {
 		entities: entities,
 		bundle:   bundle,
 	}
+}
+
+// fleetAvail is the device availability plane as a consumer builds it since
+// the availability publisher was removed: a retained [StatePublisher] at
+// QoS 1 writing `online`/`offline` on `layout.Availability(DeviceSlot(…))`.
+// The map records what the broker accepted, so the invariants below can ask
+// what the plane believes it published.
+type fleetAvail struct {
+	layout topic.Layout
+	state  *StatePublisher
+
+	mu     sync.Mutex
+	online map[string]bool
+}
+
+func newFleetAvail(tr Transport, layout topic.Layout) *fleetAvail {
+	return &fleetAvail{
+		layout: layout,
+		state:  NewStatePublisher(tr, StateConfig{QoS: QoSAtLeastOnce}),
+		online: map[string]bool{},
+	}
+}
+
+func (a *fleetAvail) DeviceTopic(s model.Slot) (string, error) {
+	return a.layout.Availability(s), nil
+}
+
+func (a *fleetAvail) Device(ctx context.Context, s model.Slot, online bool) (bool, error) {
+	return a.Retained(ctx, a.layout.Availability(s), online)
+}
+
+func (a *fleetAvail) Retained(ctx context.Context, t string, online bool) (bool, error) {
+	word := "offline"
+	if online {
+		word = "online"
+	}
+	sent, err := a.state.Publish(ctx, t, []byte(word))
+	if err == nil {
+		a.mu.Lock()
+		a.online[t] = online
+		a.mu.Unlock()
+	}
+	return sent, err
+}
+
+func (a *fleetAvail) Online(t string) (online, known bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	online, known = a.online[t]
+	return online, known
+}
+
+func (a *fleetAvail) Topics() []string { return a.state.Published() }
+
+func (a *fleetAvail) Reset() { a.state.Reset() }
+
+func (a *fleetAvail) RetractDevice(ctx context.Context, s model.Slot) error {
+	return a.Retract(ctx, a.layout.Availability(s))
+}
+
+func (a *fleetAvail) Retract(ctx context.Context, topics ...string) error {
+	err := a.state.Evict(ctx, topics...)
+	a.mu.Lock()
+	for _, t := range topics {
+		delete(a.online, t)
+	}
+	a.mu.Unlock()
+	return err
 }
 
 // boot runs the sequence a consumer's start-up performs, in the order the

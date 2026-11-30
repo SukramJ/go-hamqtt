@@ -36,7 +36,6 @@ payload/    struct-tag partitioning; no domain knowledge at all
 topic/      the ONLY place that turns a Slot into a string
 discovery/  the device bundle, the render pipeline, the validator,
             Inspect (scoped findings) and Contain (what HA would accept)
-catalog/    rules as an Enricher, a static table as an EntitySource
 publisher/  the publish loop: hash-dedup, retract-then-publish, the orphan
             sweep over both topic forms, birth/LWT availability
 cmd/        the tools: hacheck validates payloads one at a time,
@@ -45,8 +44,7 @@ internal/   dump/ reads an NDJSON capture; shared by the tools only
 ```
 
 Dependencies point strictly downward:
-`discovery → {topic, model} → go-ha-catalog`, `catalog → model`, and
-`publisher → discovery`.
+`discovery → {topic, model} → go-ha-catalog` and `publisher → discovery`.
 
 **Nothing in `model` imports `topic`.** That is not a style preference — it is
 what mechanically prevents the model from formatting a topic, which is what

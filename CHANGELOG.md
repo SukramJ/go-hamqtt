@@ -143,6 +143,25 @@ fine, because a change here moves them.
   snapshot (HA 2026.11.3); only the header line changes, the field set is
   unchanged.
 
+### Removed
+
+- **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,
+  `AvailabilityConfig`, `ErrNoAvailabilityLayout` and
+  `ErrStatusItemAvailability`. No consumer constructed the type, and it
+  carried confirmed defects of its own. Migration: publish device
+  availability with a second `StatePublisher` (retained, QoS 1 by default,
+  gated on transitions) — `Publish(ctx, layout.Availability(DeviceSlot(dev,
+  e)), []byte("online"))`, `Reset` on reconnect, `Evict` to retract; the
+  parent level uses `ParentSlot`, the self level `SelfAvailabilityPayload`
+  on the state topic of the availability binding, and under
+  `discovery.StatusObjectEncoding` the device's `online` item is written
+  with `PublishStatus`. `DeviceSlot`, `ParentSlot` and
+  `SelfAvailabilityPayload` stay.
+- **Breaking:** the `catalog` package (`sukramj.dev/go-hamqtt/catalog`:
+  priority rules as a `model.Enricher`, a static table as a
+  `model.EntitySource`). No consumer imported it. Migration: implement the
+  two `model` interfaces in the consumer; they are unchanged.
+
 ## [0.41.0] - 2026-11-26
 
 ### Changed

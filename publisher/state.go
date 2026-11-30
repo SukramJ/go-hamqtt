@@ -210,13 +210,8 @@ type StateConfig struct {
 // the one thing that says what the topic should carry, and the topic's
 // presence in the map is what puts it on a republish worklist, in a topic
 // listing and inside a sweep's ownership set. Clearing the whole map to open
-// the gate is what made [AvailabilityPublisher.Reset] followed by
-// [AvailabilityPublisher.Republish] — the two calls a reader pairs on a
-// reconnect — send nothing at all.
-//
-// Shared by both dedup gates in this file's package half ([StatePublisher]
-// and [AvailabilityPublisher]) so the two cannot drift into different
-// answers, which is the failure mode this package keeps finding.
+// the gate is what once made a Reset followed by a Republish — the two calls
+// a reader pairs on a reconnect — send nothing at all.
 type cachedWrite struct {
 	// payload is the exact bytes the broker accepted, for the byte
 	// comparison and for a republish.
@@ -460,8 +455,8 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// the value changes again.
 	//
 	// The failure path above removes nothing either, and that is a rule all
-	// three dedup gates in this package follow: this one,
-	// [AvailabilityPublisher.Publish] and [Runtime.Publish] each keep the
+	// both dedup gates in this package follow: this one and
+	// [Runtime.Publish] each keep the
 	// last payload the broker accepted and only decline to record the one it
 	// refused. Declining is already what lets the retry through, because the
 	// refused payload still differs from the cached one; deleting the entry
@@ -528,9 +523,7 @@ func StateTopicFor(ctx discovery.Context, dev *model.Device, e model.Entity) (st
 //
 // [StatePublisher.Publish] takes a caller-supplied topic, which is what the
 // state plane needs — a consumer's own batching, a topic it renders itself —
-// but it left the module with no slot- or entity-shaped state call at all, in
-// pointed asymmetry with [AvailabilityPublisher], which ships
-// [DeviceSlot]/[AvailabilityPublisher.DeviceTopic]/[AvailabilityPublisher.Device].
+// but it left the module with no slot- or entity-shaped state call at all.
 // The gap was filled by consumers with `layout.State(slot)`, which is right
 // on 22 platforms and silently wrong on ten. See [ComponentStateTopic].
 func (p *StatePublisher) PublishComponent(
@@ -898,12 +891,9 @@ func (p *StatePublisher) Forget(topics ...string) {
 // what they carry, so the next publish of each goes out once even if its
 // value has not changed.
 //
-// This is the reconnect call, and it is deliberately the same shape and the
-// same name as [AvailabilityPublisher.Reset]: one reconnect handler, one
-// idiom for both planes. A consumer previously had to remember that the
-// availability plane offered a Reset and the state plane only
-// [StatePublisher.Forget] plus [StatePublisher.Republish], for the identical
-// problem — a broker that came back without its retained store.
+// This is the reconnect call for a broker that came back without its
+// retained store; a consumer that publishes device availability through a
+// second [StatePublisher] resets both with the same idiom.
 //
 // Pair it with the consumer's own snapshot pass, which re-publishes each
 // datapoint's current value: the reset is what stops the gate suppressing

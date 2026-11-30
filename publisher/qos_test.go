@@ -14,12 +14,12 @@ import (
 
 // TestQoSAtMostOnceReachesTheWireAsZeroEverywhere is the measured need of
 // [QoS] itself: go-zendure2mqtt publishes every message at QoS 0 and, before
-// this type, could not say so — all four runtime types read the zero value as
+// this type, could not say so — all three runtime types read the zero value as
 // unset and coerced it to 1, so adoption changed the delivery guarantees of
 // an installed base on the wire with a broker capture as the only evidence.
 //
-// One test across all four types on purpose. The failure this guards against
-// is not "one constructor is wrong", it is "the four disagree", which is only
+// One test across all three types on purpose. The failure this guards against
+// is not "one constructor is wrong", it is "the three disagree", which is only
 // visible when they are asserted side by side.
 func TestQoSAtMostOnceReachesTheWireAsZeroEverywhere(t *testing.T) {
 	t.Parallel()
@@ -46,20 +46,6 @@ func TestQoSAtMostOnceReachesTheWireAsZeroEverywhere(t *testing.T) {
 		}
 		if got := lastPublishQoS(t, f); got != 0 {
 			t.Fatalf("state published at QoS %d, want 0 — QoSAtMostOnce was not honoured", got)
-		}
-	})
-
-	t.Run("availability", func(t *testing.T) {
-		t.Parallel()
-		b := &availBroker{}
-		a := NewAvailability(b, AvailabilityConfig{QoS: QoSAtMostOnce, Logger: discardLogger()})
-		if _, err := a.Publish(ctx, "b/dev/availability", true); err != nil {
-			t.Fatalf("publish: %v", err)
-		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		if len(b.writes) != 1 || b.writes[0].qos != 0 {
-			t.Fatalf("availability writes = %+v, want one at QoS 0 — QoSAtMostOnce was not honoured", b.writes)
 		}
 	})
 
@@ -118,18 +104,6 @@ func TestQoSUnsetStillMeansAtLeastOnce(t *testing.T) {
 		t.Fatalf("state default QoS %d, want 1", got)
 	}
 
-	b := &availBroker{}
-	a := NewAvailability(b, AvailabilityConfig{})
-	if _, err := a.Publish(ctx, "b/dev/availability", true); err != nil {
-		t.Fatalf("publish: %v", err)
-	}
-	b.mu.Lock()
-	gotAvail := b.writes[0].qos
-	b.mu.Unlock()
-	if gotAvail != 1 {
-		t.Fatalf("availability default QoS %d, want 1", gotAvail)
-	}
-
 	fc := newFake()
 	rc := NewCommandRouter(fc, CommandConfig{})
 	if err := rc.Handle("b/+/set", func(context.Context, Command) {}); err != nil {
@@ -183,7 +157,6 @@ func TestInvalidQoSPanicsAtConstruction(t *testing.T) {
 		"runtime":      func() { New(newFake(), Config{QoS: 7}) },
 		"state":        func() { NewStatePublisher(newFake(), StateConfig{QoS: 7}) },
 		"pulse":        func() { NewStatePublisher(newFake(), StateConfig{PulseQoS: 9}) },
-		"availability": func() { NewAvailability(&availBroker{}, AvailabilityConfig{QoS: 7}) },
 		"command":      func() { NewCommandRouter(newFake(), CommandConfig{QoS: 7}) },
 	}
 	for name, fn := range cases {
@@ -198,27 +171,6 @@ func TestInvalidQoSPanicsAtConstruction(t *testing.T) {
 			fn()
 			t.Fatal("an unrecognised QoS must not be silently coerced")
 		})
-	}
-}
-
-// TestAvailabilityQoSZeroIsHonouredAndLogged pins the availability decision:
-// a default rather than a floor, and loud rather than silent. The warning is
-// the whole difference between this and a refusal — see
-// [AvailabilityConfig.QoS].
-func TestAvailabilityQoSZeroIsHonouredAndLogged(t *testing.T) {
-	t.Parallel()
-
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	NewAvailability(&availBroker{}, AvailabilityConfig{QoS: QoSAtMostOnce, Logger: logger})
-	if !strings.Contains(buf.String(), "publisher.availability.at_most_once") {
-		t.Fatalf("log = %q, want a warning naming the consequence of QoS 0 availability", buf.String())
-	}
-
-	buf.Reset()
-	NewAvailability(&availBroker{}, AvailabilityConfig{Logger: logger})
-	if buf.Len() != 0 {
-		t.Fatalf("log = %q, want silence for the default level", buf.String())
 	}
 }
 
