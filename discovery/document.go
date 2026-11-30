@@ -142,7 +142,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 // a retained `<prefix>/device/<node_id>/config` from any publisher — which
 // never passes through a [Bundle]. body is the decoded JSON; abbreviated
 // keys are expanded here, so do not run [ExpandBody] first. The node id is
-// the topic's and is not checked here ([ParseConfigTopic] does).
+// the topic's and is not checked here (publisher.ParseConfigTopic does).
 //
 // It applies the rules Home Assistant applies to the raw document before it
 // builds a component (components/mqtt/discovery.py:329-375,
