@@ -24,6 +24,7 @@ components/mqtt/discovery.py:635-652	components/mqtt/discovery.py:635-652	5c1701
 components/mqtt/discovery.py:683	components/mqtt/discovery.py:683-683	88b47672452de2d9
 components/mqtt/discovery.py:735	components/mqtt/discovery.py:735-735	6c41a0982cbfbe98
 components/mqtt/discovery.py:75-78	components/mqtt/discovery.py:75-78	34737ae5164695f5
+components/mqtt/discovery.py:833-857	components/mqtt/discovery.py:833-857	b95683f8de271c5f
 components/mqtt/discovery.py:854	components/mqtt/discovery.py:854-854	38fc7a1b20a5121f
 components/mqtt/discovery.py:94-96	components/mqtt/discovery.py:94-96	b8da516bff0f858a
 components/mqtt/entity.py:1355-1390	components/mqtt/entity.py:1355-1390	a67520cc68b63727

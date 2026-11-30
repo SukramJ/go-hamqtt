@@ -1275,7 +1275,8 @@ func (r *Runtime) PublishComponent(
 	// id, Home Assistant ignores a config whose ids fall outside its
 	// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-615 at
 	// 2026.11.3) and never receives one under a platform it does not
-	// subscribe (SUPPORTED_COMPONENTS only, :833-857), and a
+	// subscribe (SUPPORTED_COMPONENTS only,
+	// components/mqtt/discovery.py:833-857), and a
 	// `/` in the node id would make the supersede step below retract
 	// another document's topic. Refused before anything is sent
 	// (HQ-P4-disc-143).
