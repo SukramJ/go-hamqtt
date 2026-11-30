@@ -263,3 +263,36 @@ func TestInspectReadsEverySchemaKeyField(t *testing.T) {
 		}
 	}
 }
+
+// TestInspectJudgesChildDevicesAsEncoded: a declared child with no
+// component is not in the encoded document, so its identifier cannot
+// refuse it (HQ-P1-disc-106); a duplicate unique_id split across the device
+// and a child is blamed on the child's, which core processes later
+// (HQ-P1-disc-113).
+func TestInspectJudgesChildDevicesAsEncoded(t *testing.T) {
+	t.Parallel()
+
+	b := inspectBundle()
+	b.ChildDevices = []discovery.ChildDeviceInfo{{Name: "orphan"}}
+	if c := discovery.Contain(b, discovery.ContainOptions{}); !c.Publishable() {
+		t.Errorf("an unused child without identifier made the document unpublishable: %v", c.Err())
+	}
+
+	b = inspectBundle()
+	b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:c1"}}, "door")
+	b.ChildDevices = append(b.ChildDevices, discovery.ChildDeviceInfo{Identifiers: []string{"hc:c2", "hc:c1"}})
+	if c := discovery.Contain(b, discovery.ContainOptions{}); !c.Publishable() {
+		t.Errorf("an unused child repeating a used identifier made the document unpublishable: %v", c.Err())
+	}
+
+	b = inspectBundle()
+	b.Components["a_rack"] = discovery.Component{
+		Platform: hacatalog.PlatformBinarySensor, UniqueID: "hc_dishwasher_1_door",
+		StateTopic: "hc/status/rack/door",
+	}
+	b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"hc:rack"}}, "a_rack")
+	got := discovery.Inspect(b, discovery.InspectOptions{}).Errors()
+	if len(got) != 1 || got[0].Kind != discovery.KindUniqueIDDuplicate || got[0].Component != "a_rack" {
+		t.Errorf("want the child's a_rack blamed for the duplicate, got:\n%s", dumpFindings(got))
+	}
+}

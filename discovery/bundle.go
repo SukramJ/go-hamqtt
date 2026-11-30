@@ -484,13 +484,10 @@ func (b Bundle) MarshalJSON() ([]byte, error) {
 		return json.Marshal(wire)
 	}
 
-	index := make(map[string]int, len(b.ChildDevices))
+	index := b.childIndex()
 	children := make([]childDeviceWire, len(b.ChildDevices))
 	for i, child := range b.ChildDevices {
 		children[i] = childDeviceWire{Identifiers: child.Identifiers, Name: child.Name}
-		if len(child.Identifiers) > 0 {
-			index[child.Identifiers[0]] = i
-		}
 	}
 	wire.Components = make(map[string]Component, len(b.Components))
 	for key := range b.Components {
@@ -514,6 +511,40 @@ func (b Bundle) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(wire)
+}
+
+// childIndex maps a child device's first identifier to its position — the
+// key [Bundle.ChildOf] names a child by. A later child with the same first
+// identifier wins, exactly as the encoder places components.
+func (b *Bundle) childIndex() map[string]int {
+	index := make(map[string]int, len(b.ChildDevices))
+	for i, child := range b.ChildDevices {
+		if len(child.Identifiers) > 0 {
+			index[child.Identifiers[0]] = i
+		}
+	}
+	return index
+}
+
+// encodedChildren reports, per declared child device, whether
+// [Bundle.MarshalJSON] puts it on the wire: only a child that carries a
+// component does. It also returns, per child, the sorted keys of its
+// components, and the sorted keys of the device's own components — the
+// order the encoded document carries them in, device first.
+func (b *Bundle) encodedChildren() (own []string, perChild [][]string) {
+	index := b.childIndex()
+	perChild = make([][]string, len(b.ChildDevices))
+	for _, key := range b.Keys() {
+		id, assigned := b.ChildOf[key]
+		if !assigned {
+			own = append(own, key)
+			continue
+		}
+		if i, declared := index[id]; declared {
+			perChild[i] = append(perChild[i], key)
+		}
+	}
+	return own, perChild
 }
 
 // Topic returns where the bundle is published. An empty prefix uses

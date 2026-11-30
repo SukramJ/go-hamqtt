@@ -106,11 +106,11 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "child device without identifier (mqtt/schemas.py:141-148 at 2026.11.1) refuses the document",
+		name: "child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106)",
 		edit: func(b *discovery.Bundle) {
 			b.ChildDevices = []discovery.ChildDeviceInfo{{Name: "Rack"}}
 		},
-		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
+		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
 		name: "child device identifier declared twice (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document",

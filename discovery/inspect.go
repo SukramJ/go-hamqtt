@@ -130,6 +130,8 @@ const (
 	//     (components/mqtt/schemas.py:150-187); only the per-entity form's
 	//     device block does;
 	//   - a child device has no identifier (schemas.py:141-148);
+	//     a declared child with no component is not encoded at all, and is
+	//     a warning instead;
 	//   - two child devices share an identifier, or one shares it with the
 	//     device (validate_device_discovery_components, schemas.py:295-329);
 	//   - a component is assigned to a child device the bundle does not
@@ -182,8 +184,8 @@ const (
 	// platform with one `unique_id`: the registry keys on
 	// (domain, platform, unique_id), and the second entity is "ignored"
 	// with an error (helpers/entity_platform.py:995-1015). Reported on the
-	// later key in sorted order, which is the order the document's JSON
-	// carries them in.
+	// later component in the order Home Assistant processes them — the
+	// device's own components in key order, then each child device's.
 	KindUniqueIDDuplicate FindingKind = "unique_id_duplicate"
 	// KindUnknownKey: component, warning, strippable. The platform schemas
 	// are `extra=REMOVE_EXTRA` (e.g. components/mqtt/sensor.py:165-168):
@@ -454,9 +456,28 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 			"bundle has no components; Home Assistant accepts it and creates nothing")
 	}
 
+	// In the order the encoded document carries the components and Home
+	// Assistant processes them: the device's own, then each child's
+	// (components/mqtt/discovery.py:635-652 at 2026.11.3), so a duplicate
+	// unique_id is blamed on the component core would refuse.
 	in.seen = map[identityKey]string{}
-	for _, key := range b.Keys() {
+	own, perChild := b.encodedChildren()
+	for _, key := range own {
 		in.component(key, b.Components[key])
+	}
+	for _, keys := range perChild {
+		for _, key := range keys {
+			in.component(key, b.Components[key])
+		}
+	}
+	for _, key := range b.Keys() {
+		// A component assigned to an undeclared child is judged too; the
+		// document error above already refuses it.
+		if id, assigned := b.ChildOf[key]; assigned {
+			if _, declared := b.childIndex()[id]; !declared {
+				in.component(key, b.Components[key])
+			}
+		}
 	}
 	return in.sorted()
 }
@@ -594,32 +615,40 @@ func (in *inspector) sorted() Findings {
 
 // childDevices checks [Bundle.ChildDevices] and [Bundle.ChildOf]; see
 // [KindChildDevice] for the rules and where Home Assistant states them.
+//
+// It judges the children the encoder emits, not the ones declared: a
+// declared child that carries no component is left out of `child_devices`
+// by [Bundle.MarshalJSON], so Home Assistant never sees it, and its missing
+// or repeated identifier refuses nothing. Such a child is a warning.
 func (in *inspector) childDevices(b *Bundle) {
 	own := map[string]bool{}
 	for _, id := range b.Device.Identifiers {
 		own[id] = true
 	}
+	_, perChild := b.encodedChildren()
 	declared := map[string]bool{}
 	seen := map[string]bool{}
 	reported := map[string]bool{}
 	for i, child := range b.ChildDevices {
-		if len(child.Identifiers) == 0 {
-			in.doc(KindChildDevice, "", SeverityError, []string{"child_devices"},
-				fmt.Sprintf("child device %d has no identifier", i))
+		if len(child.Identifiers) > 0 {
+			declared[child.Identifiers[0]] = true
+		}
+		if len(perChild[i]) == 0 {
+			in.doc(KindChildDevice, "", SeverityWarning, []string{"child_devices"},
+				fmt.Sprintf("child device %d carries no component, so the document does not encode it", i))
 			continue
 		}
-		declared[child.Identifiers[0]] = true
 		for _, id := range child.Identifiers {
 			switch {
 			case reported[id]:
 			case own[id]:
 				reported[id] = true
 				in.doc(KindChildDevice, "", SeverityError, []string{"child_devices"},
-					fmt.Sprintf("child device identifier %q is also an identifier of the device", id))
+					fmt.Sprintf("child device identifier %s is also an identifier of the device", quoteValue(id)))
 			case seen[id]:
 				reported[id] = true
 				in.doc(KindChildDevice, "", SeverityError, []string{"child_devices"},
-					fmt.Sprintf("child device identifier %q is declared more than once", id))
+					fmt.Sprintf("child device identifier %s is declared more than once", quoteValue(id)))
 			}
 			seen[id] = true
 		}
@@ -631,7 +660,7 @@ func (in *inspector) childDevices(b *Bundle) {
 		}
 		if !declared[id] {
 			in.doc(KindChildDevice, key, SeverityError, nil, fmt.Sprintf(
-				"%s: assigned to child device %q, which the bundle does not declare, so the document cannot be encoded", key, id))
+				"%s: assigned to child device %s, which the bundle does not declare, so the document cannot be encoded", key, quoteValue(id)))
 			continue
 		}
 		if platform := string(b.Components[key].Platform); nonEntityPlatforms[platform] {

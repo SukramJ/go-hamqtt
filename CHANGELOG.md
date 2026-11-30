@@ -182,6 +182,12 @@ fine, because a change here moves them.
   state class that is not a sensor state class is an error (it was a
   warning), and a non-finite number bound is `KindNumberBounds`. Messages
   quote the body values they print.
+- **Behaviour:** `Inspect` judges child devices as `Bundle.MarshalJSON`
+  encodes them: a declared child that carries no component is not in the
+  document, so its missing or repeated identifier is a warning instead of
+  a document error; and a `unique_id` duplicated between the device and a
+  child device is blamed on the component Home Assistant processes later
+  (the device's own components come first, then each child's).
 - **Behaviour:** a state class impossible for its device class is no
   longer strippable: `Contain` with `StripWarnings` keeps it, because Home
   Assistant keeps it and compiles long-term statistics for it.
