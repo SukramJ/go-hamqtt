@@ -101,6 +101,21 @@ fine, because a change here moves them.
   `publisher.command.unroutable`, `publisher.command.rejected` and
   `publisher.maintenance.unknown` log their first ten occurrences, then one
   in a thousand, each with a running count.
+- **Behaviour:** `topic.Safe` (and so `topic.Join` and every layout)
+  also replaces control characters (C0, DEL, C1), the Unicode
+  non-characters (U+FDD0–U+FDEF, U+xxFFFE/U+xxFFFF) and U+2028/U+2029 with
+  `_`, and `topic.Join` replaces a `$` that would open the topic. mosquitto
+  refuses such topics, or they fall into the broker's `$` namespace, so
+  only topics that could not be used before change. A topic retained under
+  the old spelling on a broker that accepted it needs the usual sweep. The
+  `SmartHome` item path keeps a leading `$`, since it is not the first
+  level. `Slug` and `Safe` now document that they are not injective.
+- **Behaviour:** `hacheck` and `hadoctor` report a config payload that is
+  not a JSON object as a blocking finding for its topic (`hadoctor` kind
+  `malformed-config`, exit 1) instead of ending the run with exit 2; a line
+  that is not a record is still an error. Non-printable characters from a
+  capture — topics, labels, finding texts and the reader's error — are
+  printed escaped (`\x1b`) instead of raw.
 - `Runtime.Sweep`'s window keeps back a quarter of the caller's remaining
   budget for the teardown and the retractions, now at most 2 s (was 1 s).
 - Docs: `SweepRequest.Inspect`, `Command` and `CommandConfig.OnUnroutable`
