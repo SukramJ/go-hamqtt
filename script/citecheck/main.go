@@ -24,6 +24,11 @@
 // A difference is not automatically a wrong citation: it is a line to read
 // again. After the re-read, fix the citation or accept the new lines with
 // -update, in the same change as the pin notes.
+//
+// Scope: it reads `<file>.py:<line>` citations only, and indexes only the
+// `.py` files of the export. A citation of another core file — such as
+// `package_constraints.txt` — is invisible to it and is checked by hand in
+// the same re-read.
 package main
 
 import (
@@ -193,11 +198,17 @@ func collect(index map[string][]string, ha string) ([]row, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return collectFrom(strings.Fields(string(out)), index, ha)
+}
+
+// collectFrom is collect over a given list of source paths, relative to the
+// working directory.
+func collectFrom(srcs []string, index map[string][]string, ha string) ([]row, []string, error) {
 	cache := map[string][]string{}
 	seen := map[string]bool{}
 	var rows []row
 	var problems []string
-	for _, src := range strings.Fields(string(out)) {
+	for _, src := range srcs {
 		if strings.HasPrefix(src, "notes/") || strings.Contains(src, "/testdata/") {
 			continue
 		}
