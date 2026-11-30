@@ -198,7 +198,9 @@ fine, because a change here moves them.
   consumer that needs every accepted command run sets a larger or a
   negative `StopDrain`.
 - **Behaviour:** `Config.BirthPayload` is trimmed as the received payload
-  is; a blank one means the default `online`.
+  is; a blank one means the default `online`. Migration: none — the field
+  is new since v0.41.0, which compared the received payload, trimmed, with
+  `online` alone.
 - **Behaviour:** `StatePublisher` carries a reset epoch: a write in flight
   across `Reset` settles ungated, so the same value goes out once more on
   the new connection (envelope and status object). Over a `Generational`
@@ -261,7 +263,10 @@ fine, because a change here moves them.
   device document survive a failed publish or a retraction of the same
   topic that finishes beside it. When a newer write overtakes a retraction
   or a write fails, the dedup gate of the topic opens, so the next
-  identical publish goes out.
+  identical publish goes out. Migration: none for a caller, except that
+  such a `Publish` or `PublishBundle` can now return its context's error
+  while it waits; a test transport must not hold a sweep retraction until
+  a `Publish` of the same topic returns.
 - A `Sweep` or a supersede snapshot that gives up waiting for the snapshot
   slot leaves no goroutine behind.
 - The router's and the maintenance handler's per-message diagnostics are
@@ -280,11 +285,15 @@ fine, because a change here moves them.
   includes `Config.OnResync`) is recovered and logged
   (`publisher.command.handler_panic`, `publisher.birth.panic`) with its
   type and, for the first ten, its stack — never its value — and the worker
-  goes on with the next job. A consumer that wants a handler panic to end
-  the process recovers and exits in its own handler. go-mqtt v1.9.0 does the
-  same for the handlers it runs on its read loop.
+  goes on with the next job. go-mqtt v1.9.0 does the same for the handlers
+  it runs on its read loop. Migration: a consumer that wants a handler
+  panic to end the process recovers and exits in its own handler; a test
+  that expected a panic to escape asserts the log line instead.
 - **Behaviour:** `InstanceConfig.Shutdown` runs at most once per
   `Instance`; a further `restart` is logged at debug and ignored.
+  Migration: a `Shutdown` that returns without ending the process needs
+  a new `Instance` before a later `restart` can call it again; a test that
+  sends `restart` twice expects one call.
 - **Behaviour:** `Runtime.Close` cancels a birth replay in flight and drops
   one still waiting out the cooldown, instead of waiting for them. A test
   that published a birth and called `Close` straight after must now wait
@@ -292,7 +301,9 @@ fine, because a change here moves them.
 - **Behaviour:** `ParseSet` trims the unwrapped string of `{"val": "…"}` as
   it trims a plain payload, and reports `ErrEmptySet` for an empty or blank
   one: `{"val":" on "}` and ` on ` now arrive as the same `Text`, and
-  `{"val":""}` is dropped as an empty `set` is.
+  `{"val":""}` is dropped as an empty `set` is. Migration: a handler that
+  needs leading or trailing spaces of a text value, or treated
+  `{"val":""}` as a command, reads the raw payload instead of `ParseSet`.
 - **Behaviour:** `Runtime.Sweep` collects only retained deliveries. A
   config published live inside the window is no longer counted, inspected
   or retracted; the subscribe-time replay, the pass's subject, is
@@ -326,7 +337,10 @@ fine, because a change here moves them.
   `malformed-config`, exit 1) instead of ending the run with exit 2; a line
   that is not a record is still an error. Non-printable characters from a
   capture — topics, labels, finding texts and the reader's error — are
-  printed escaped (`\x1b`) instead of raw.
+  printed escaped (`\x1b`) instead of raw. Migration: a script that read
+  exit 2 as "a config is malformed" reads exit 1 and the finding; exit 2
+  stays for a capture the tool could not read (a line that is not a
+  record).
 - `Runtime.Sweep`'s window keeps back a quarter of the caller's remaining
   budget for the teardown and the retractions, now at most 2 s (was 1 s).
 - Docs: `SweepRequest.Inspect`, `Command` and `CommandConfig.OnUnroutable`
@@ -366,9 +380,14 @@ fine, because a change here moves them.
 - **Behaviour:** `payload.ParamFloat64` returns only finite values and
   reads strings in decimal only: `NaN`, `Inf`, `-infinity`, hexadecimal
   floats (`0x1p4`) and digit underscores are `ErrInvalidParam`, as is a
-  non-finite float in the map; `ParamInt32` refuses a NaN.
+  non-finite float in the map; `ParamInt32` refuses a NaN. Migration: a
+  consumer whose parameters can arrive in one of those spellings parses
+  them itself; one that passed a NaN or an infinity through handles the
+  error.
 - **Behaviour:** `payload.ParamString` writes a float in plain decimal
-  (`1000000`, not `1e+06`) and refuses a NaN or an infinity.
+  (`1000000`, not `1e+06`) and refuses a NaN or an infinity. Migration: a
+  test that expected the exponent form expects the decimal one; a caller
+  that can hold a non-finite float handles the error.
 
 - **Behaviour:** `Inspect` judges a few keys as Home Assistant core
   2026.11.3 does: `device_class` (every platform but `humidifier`) and a
@@ -378,7 +397,10 @@ fine, because a change here moves them.
   entity without `schema` and a `schema` naming no variant are errors, a
   state class that is not a sensor state class is an error (it was a
   warning), and a non-finite number bound is `KindNumberBounds`. Messages
-  quote the body values they print.
+  quote the body values they print. Migration: nothing to change unless a
+  component is now withheld, which the warning
+  `publisher.bundle.component_withheld` names; a test that matched a
+  message text matches the quoted value.
 - **Behaviour:** `Inspect` judges child devices as `Bundle.MarshalJSON`
   encodes them: a declared child that carries no component is not in the
   document, so its missing or repeated identifier is a warning instead of
@@ -387,7 +409,9 @@ fine, because a change here moves them.
   (the device's own components come first, then each child's).
 - **Behaviour:** a state class impossible for its device class is no
   longer strippable: `Contain` with `StripWarnings` keeps it, because Home
-  Assistant keeps it and compiles long-term statistics for it.
+  Assistant keeps it and compiles long-term statistics for it. Migration:
+  a consumer that relied on `StripWarnings` to drop such a state class
+  leaves it out of the description itself.
 
 - Build: `make generate-check` (and CI's generated-file step) fails when
   `discovery/gen_fields.go` is not tracked, and the Makefile runs the
@@ -408,10 +432,13 @@ fine, because a change here moves them.
 - **Behaviour:** `Runtime.Close` is final: it takes the birth subscription
   down (best effort, on a bounded context of its own), and `WatchBirth`
   afterwards returns `ErrRuntimeClosed` instead of subscribing a watch
-  that drops every birth.
+  that drops every birth. Migration: a consumer that called `WatchBirth`
+  again on a closed runtime (on a reconnect) builds a new `Runtime` per
+  connection, the shape `Runtime`'s documentation recommends.
 - **Behaviour:** `SetValue.Number` reads decimal numbers only, as spec
   §5.3 says: Go's hex floats (`0x1p4`) and digit underscores (`1_000`) are
-  `ErrSetConversion`.
+  `ErrSetConversion`. Migration: a handler that must accept those
+  spellings parses `SetValue.Text` itself.
 
 - **Behaviour:** a shared-subscription command route (`$share/<group>/…`)
   is subscribed without No Local — by the router and by `gomqtt`'s
@@ -422,7 +449,11 @@ fine, because a change here moves them.
 - **Behaviour:** `Runtime.PublishBundle` refuses a node id Home Assistant
   ignores (empty, or outside `[a-zA-Z0-9_-]`) with an error wrapping
   `discovery.ErrUnpublishable`, also without `Config.Contain`; it used to
-  publish `<prefix>/device//config` and report success.
+  publish `<prefix>/device//config` and report success. Migration: none
+  for a bundle from `Render` under the default `NodeID` (`topic.Slug` of
+  the device id); a consumer whose `Context.NodeID` or own code sets
+  `Bundle.NodeID` keeps it within `[a-zA-Z0-9_-]` and non-empty
+  (`discovery.IsCoreID`).
 - **Behaviour:** the runtime's memos follow the broker more closely: a
   supersede retraction or a config publish in flight while the connection
   is reset is not recorded as done for the new connection (it is sent
@@ -441,13 +472,21 @@ fine, because a change here moves them.
   `NaN`/`+Inf`, which Home Assistant's numeric sensor rejects per message),
   and `ErrNonFiniteValue` from `PublishStatus`/`PulseStatus`.
   `RenderRawValue` and `Envelope.JSON` apply the same rule, to any float
-  kind (a named `float64` type, a pointer to one) as well.
+  kind (a named `float64` type, a pointer to one) as well. Migration: a
+  caller of `PublishStatus` or `PulseStatus` that can hold a non-finite
+  value handles `ErrNonFiniteValue` (the item is not published); a test
+  that expected `NaN` or `+Inf` on a raw topic expects `None`, and one
+  that expected an envelope marshal error expects `null`.
 - **Behaviour:** a typed nil status value (a nil pointer in the interface)
   is `ErrNilStatusValue`, as a nil one is; it published `{"val":null}`.
+  Migration: a caller that published a typed nil to clear an item handles
+  `ErrNilStatusValue`, as for a nil value.
 
 - **Behaviour:** `discovery.Render` leaves an identifier without a value
   out of the device block (and a child device's); it was listed as
-  `<namespace>:`.
+  `<namespace>:`. Migration: give every identifier that should be
+  published a value; a test that expected `<namespace>:` expects it
+  absent.
 
 - **Behaviour:** a replay (`Republish` of `Runtime` and `StatePublisher`)
   no longer leaves the dedup gate closed over bytes the broker may not
@@ -465,19 +504,26 @@ fine, because a change here moves them.
   failed because its context ended can be retried instead of closing the
   router. A SUBSCRIBE of the router or of a snapshot window that fails (a
   timeout may have left it applied at the broker) is followed by an
-  UNSUBSCRIBE of that filter.
+  UNSUBSCRIBE of that filter. Migration: a test transport that counts
+  UNSUBSCRIBEs, or refuses one for a filter it never subscribed, expects
+  one after each failed SUBSCRIBE.
 - **Behaviour:** a command delivered while `CommandRouter.Start` is still
   subscribing runs only once `Start` has succeeded; a `Start` that fails
   drops such commands, counts them in `Dropped` and logs
   `publisher.command.start_discarded`, instead of running them before it
   returns its error. Docs: a handler must not call `Stop` or `WaitIdle`.
+  Migration: none; a caller that retries a failed `Start` gets no replay
+  of the dropped commands, which `Dropped` counts.
 - **Behaviour:** `Runtime.Sweep` and the `SupersedeObserved` snapshot
   subscribe `<prefix>/+/+/config` and `<prefix>/+/+/+/config` instead of
   `<prefix>/#` (two SUBSCRIBE/UNSUBSCRIBE pairs per window). They cover
   every config topic form, and a retained birth on `<prefix>/status` no
   longer reaches `WatchBirth` on every sweep and starts a replay. A config
   delivered twice in one window is counted, inspected and retracted once,
-  and the snapshot counts only retained configs.
+  and the snapshot counts only retained configs. Migration: a test
+  transport that delivers retained configs only to a `#` filter, or that
+  counts the subscriptions under the prefix, matches the two filters and
+  expects two SUBSCRIBE/UNSUBSCRIBE pairs per window.
 - **Behaviour:** a `SupersedeObserved` snapshot that fails falls back to
   the blind retraction round for the rest of the connection and warns
   once, instead of being retried and warned about on every
