@@ -219,7 +219,11 @@ func (r *CommandRouter) parseSet(cmd Command) (SetValue, bool) {
 	case err == nil:
 		return v, true
 	case errors.Is(err, ErrEmptySet):
-		r.log.Debug("publisher.command.empty_set", peerAttr("topic", cmd.Topic))
+		// Under the rejection limiter: the topic is the publisher's, as is
+		// the rate (HQ-P2-bound-01).
+		if n, ok := r.rejected.tick(); ok {
+			r.log.Debug("publisher.command.empty_set", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
+		}
 	default:
 		// Limited and cut: the payload is the publisher's, as is the rate.
 		if n, ok := r.rejected.tick(); ok {

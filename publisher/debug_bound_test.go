@@ -21,6 +21,7 @@ func TestPeerDrivenDebugLinesAreLimited(t *testing.T) {
 		router   CommandConfig
 		topic    string
 		retained bool
+		payload  string
 		msg      string
 	}{
 		{
@@ -38,12 +39,20 @@ func TestPeerDrivenDebugLinesAreLimited(t *testing.T) {
 			topic: "zendure/maintenance/set/restart",
 			msg:   "publisher.maintenance.restart_pending",
 		},
+		{
+			name: "empty set", topic: "zendure/maintenance/set/loglevel", payload: " ",
+			msg: "publisher.command.empty_set",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rig := newMaintenanceRig(t, tc.cfg, tc.router)
+			payload := tc.payload
+			if payload == "" {
+				payload = "1"
+			}
 			for range floodN {
-				rig.broker.fanout(tc.topic, []byte("1"), tc.retained)
+				rig.broker.fanout(tc.topic, []byte(payload), tc.retained)
 			}
 			rig.router.WaitIdle()
 			got := countMsg(rig.log.String(), tc.msg)
@@ -57,9 +66,7 @@ func TestPeerDrivenDebugLinesAreLimited(t *testing.T) {
 // debugUnlimited names the peer-driven debug lines in files outside this
 // change's reach that are not limited yet; each entry is a known residual,
 // and the guard fails for any other.
-var debugUnlimited = map[string]bool{
-	"publisher.command.empty_set": true, // set.go
-}
+var debugUnlimited = map[string]bool{}
 
 // Standing guard: in the inbound files, a Debug or Warn record that carries
 // a peer's string (built with peerAttr) sits inside an `if` whose condition
