@@ -22,6 +22,7 @@ import (
 // One report per publish is what a consumer can act on; failing at the first
 // bad key means fixing a catalog one entry per test run.
 type ValidationError struct {
+	// NodeID is the node id of the bundle the problems were found in.
 	NodeID string
 	// Issues are the problems this validator blocks on: a key Home
 	// Assistant drops, a required key that is missing, a device class the

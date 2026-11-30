@@ -49,6 +49,7 @@ const DefaultPrefix = "homeassistant"
 // requires it on a device bundle, and it is what lets an operator — and the
 // orphan sweep — tell one bridge's retained topics from another's.
 type Origin struct {
+	// Name is the publishing software's name, the block's `name`.
 	Name string `json:"name"`
 	// SW and URL carry Home Assistant's canonical spellings, `sw_version` and
 	// `support_url`. Its abbreviation table maps `sw` and `url` onto them and
@@ -121,8 +122,14 @@ type ChildDeviceInfo struct {
 // `vol.Required(CONF_TOPIC): valid_subscribe_topic`, so an entry without one
 // is refused either way and the empty string is the more legible diagnostic.
 type AvailabilityEntry struct {
-	Topic               string `json:"topic"`
-	ValueTemplate       string `json:"value_template,omitempty"`
+	// Topic is the topic the entry reads; never omitted, see above.
+	Topic string `json:"topic"`
+	// ValueTemplate maps what Topic carries onto PayloadAvailable or
+	// PayloadNotAvailable; empty leaves the key out.
+	ValueTemplate string `json:"value_template,omitempty"`
+	// PayloadAvailable and PayloadNotAvailable are the payloads (after
+	// ValueTemplate) that mean available and not available; empty leaves
+	// the key out.
 	PayloadAvailable    string `json:"payload_available,omitempty"`
 	PayloadNotAvailable string `json:"payload_not_available,omitempty"`
 }
@@ -345,8 +352,13 @@ type Bundle struct {
 	// the payload.
 	NodeID string `json:"-"`
 
-	Device     DeviceInfo           `json:"device"`
-	Origin     Origin               `json:"origin"`
+	// Device is the document's `device` block.
+	Device DeviceInfo `json:"device"`
+	// Origin is the document's `origin` block: the software that
+	// published it.
+	Origin Origin `json:"origin"`
+	// Components are the document's entities, keyed by component id, the
+	// device's own and its child devices' alike (see ChildDevices below).
 	Components map[string]Component `json:"components"`
 
 	// Tombstones remembers what a removed component was, keyed the same way
