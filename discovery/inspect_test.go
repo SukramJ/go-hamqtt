@@ -187,7 +187,7 @@ var inspectCases = []struct {
 		want: []want{{"door", discovery.KindDeviceClass, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "state class impossible for device class only logs (sensor/__init__.py:620-645): strippable warning",
+		name: "state class impossible for device class only logs (sensor/entity.py:547-572): warning, kept",
 		edit: func(b *discovery.Bundle) {
 			b.Components["finish"] = discovery.Component{
 				Platform: hacatalog.PlatformSensor, UniqueID: "hc_dishwasher_1_finish",
@@ -195,7 +195,7 @@ var inspectCases = []struct {
 				StateClass: hacatalog.StateClassMeasurement,
 			}
 		},
-		want: []want{{"finish", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityWarning, true}},
+		want: []want{{"finish", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityWarning, false}},
 	},
 	{
 		name: "options without enum device class (mqtt/sensor.py:120-125): component error",
@@ -425,7 +425,7 @@ func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	if errs := got.Errors(); len(errs) != 0 {
 		t.Fatalf("Inspect reports errors:\n%s", dumpFindings(errs))
 	}
-	findingsMatch(t, got, []want{{"finish", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityWarning, true}})
+	findingsMatch(t, got, []want{{"finish", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityWarning, false}})
 }
 
 // TestInspectIgnoreIsValidatesIgnore: the deliberate-key set silences the

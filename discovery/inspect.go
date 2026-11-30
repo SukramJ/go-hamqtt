@@ -200,11 +200,15 @@ const (
 	// components/mqtt/sensor.py:79), so an undeclared class refuses the
 	// entity.
 	KindDeviceClass FindingKind = "device_class"
-	// KindStateClass: component, warning, strippable. A sensor state class
-	// impossible for its device class is a WARNING logged once by the
-	// sensor entity (sensor/__init__.py:620-645, "This should raise in Home
-	// Assistant Core 2023.6" — it still does not). [Validate] calls this an
-	// issue; Home Assistant creates the entity.
+	// KindStateClass: component. A state class that is not one of the
+	// sensor state classes is an error: the schema coerces it into the enum
+	// after lowercasing it (sensor/const.py:600-602 at 2026.11.3) and
+	// refuses the entity. A state class impossible for the sensor's device
+	// class is a warning, NOT strippable: the sensor entity logs it once and
+	// keeps the state class (sensor/entity.py:547-572), and the recorder
+	// compiles long-term statistics for it (sensor/recorder.py:135-157), so
+	// removing it would end the entity's statistics. [Validate] calls the
+	// impossible pair an issue; Home Assistant creates the entity.
 	KindStateClass FindingKind = "state_class"
 	// KindOptions: component, error. A sensor's `options` must be
 	// non-empty, must come with `device_class: enum`, and exclude
@@ -258,6 +262,23 @@ const (
 	// REMOVE_EXTRA schema; it would refuse the DOCUMENT only in a
 	// document-level `availability` list, which [Bundle] cannot express.
 	KindAvailabilityKey FindingKind = "availability_key"
+	// KindKeyGroup: component, error. The platform schema puts keys in a
+	// `probatio.Exclusive` group (at most one of them: `availability` and
+	// `availability_topic`, schemas.py:91-111 at 2026.11.3; `image_topic`
+	// and `url_topic`) or an `Inclusive` group (all or none: a climate's or
+	// fan's `preset_modes` and `preset_mode_command_topic`), and the body
+	// breaks it; the platform refuses the entity. The groups are
+	// go-ha-catalog's.
+	KindKeyGroup FindingKind = "key_group"
+	// KindKeyValue: component, error. A value the platform's validator
+	// refuses: one outside the key's `probatio.In` list as go-ha-catalog
+	// records it (`availability_mode`, climate's `precision`, a JSON light's
+	// `supported_color_modes`, …), an `icon` without the `prefix:name`
+	// colon `cv.icon` requires (helpers/config_validation.py:451-458), an
+	// `entity_picture` that is not a URL `cv.url` accepts (:826-847), or a
+	// light or infrared `schema` that names no variant. The platform
+	// refuses the entity.
+	KindKeyValue FindingKind = "key_value"
 )
 
 // Finding is one thing [Inspect] has to say about a bundle.
@@ -464,6 +485,19 @@ var (
 		string(hacatalog.PlatformSensor):       true,
 		string(hacatalog.PlatformBinarySensor): true,
 	}
+	// discriminatorLower are the dispatching platforms whose discriminator
+	// core lowercases before it picks the variant: a light's `schema`
+	// (components/mqtt/light/schema.py:7-13 at 2026.11.3). An infrared
+	// entity's `schema` is matched as written (infrared.py:67-93).
+	discriminatorLower = map[string]bool{string(hacatalog.PlatformLight): true}
+	// deviceClassExact are the platforms whose `device_class` validator does
+	// NOT lowercase the value: humidifier's is a plain `probatio.In`
+	// (components/mqtt/humidifier.py:132-136 at 2026.11.3). Every other
+	// MQTT platform with a device class coerces it through `probatio.Lower`
+	// into its enum (sensor/const.py:568-570, binary_sensor/const.py:
+	// 102-104, components/mqtt/number.py:88-90, and the cover, switch,
+	// button, update, valve and event schemas).
+	deviceClassExact = map[string]bool{string(hacatalog.PlatformHumidifier): true}
 	// availabilityEntryKeys are the four keys of an `availability` list
 	// entry (components/mqtt/schemas.py:100-114).
 	availabilityEntryKeys = map[string]bool{
@@ -649,7 +683,9 @@ func (in *inspector) body(key string, body map[string]any) {
 		return
 	}
 
-	uniqueID := str(body, "unique_id")
+	// cv.string coerces a number to its text (schemas.py:243, :259 at
+	// 2026.11.3), so a numeric unique_id from Extra is a unique_id.
+	uniqueID, _ := coreString(body["unique_id"])
 	switch {
 	case uniqueID == "" && !nonEntityPlatforms[platform]:
 		in.doc(KindUniqueIDMissing, key, SeverityError, []string{"unique_id"}, key+": unique_id is required")
@@ -672,6 +708,9 @@ func (in *inspector) body(key string, body map[string]any) {
 	}
 
 	if dc := str(body, "device_class"); dc != "" {
+		if !deviceClassExact[platform] {
+			dc = strings.ToLower(dc)
+		}
 		if classes, known := in.t.deviceClasses[platform]; known && !slices.Contains(classes, dc) {
 			in.comp(KindDeviceClass, key, SeverityError, []string{"device_class"},
 				fmt.Sprintf("%s: device_class %q is not valid for platform %q", key, dc, platform))
@@ -689,19 +728,8 @@ func (in *inspector) body(key string, body map[string]any) {
 
 func (in *inspector) keys(key, platform string, body map[string]any, schema hacatalog.PlatformSchema) {
 	allowed := schema.Keys
-	checkRequired := true
-	if len(allowed) == 0 {
-		if variant, ok := schema.Variants[str(body, schema.Discriminator)]; ok {
-			allowed = variant.Keys
-		} else {
-			allowed = map[string]hacatalog.SchemaKey{}
-			for _, v := range schema.Variants {
-				for k, e := range v.Keys {
-					allowed[k] = e
-				}
-			}
-			checkRequired = false
-		}
+	if len(allowed) == 0 && schema.Discriminator != "" {
+		allowed = in.variant(key, platform, body, schema)
 	}
 	if len(allowed) == 0 {
 		return
@@ -715,9 +743,6 @@ func (in *inspector) keys(key, platform string, body map[string]any, schema haca
 				"%s: %q is not a valid key for platform %q (Home Assistant would drop it silently)", key, name, platform))
 		}
 	}
-	if !checkRequired {
-		return
-	}
 	for name, entry := range allowed {
 		if !entry.Required {
 			continue
@@ -727,6 +752,208 @@ func (in *inspector) keys(key, platform string, body map[string]any, schema haca
 				fmt.Sprintf("%s: %q is required by platform %q", key, name, platform))
 		}
 	}
+	in.constraints(key, platform, body, allowed)
+}
+
+// variant picks the key set of a dispatching platform (`light`, `infrared`)
+// the way core's TaggedUnion does: the discriminator as written — lowercased
+// where core lowercases it — or its schema default when absent. A missing
+// required discriminator, or one that names no variant, refuses the entity;
+// it reports that and returns nil.
+func (in *inspector) variant(key, platform string, body map[string]any, schema hacatalog.PlatformSchema) map[string]hacatalog.SchemaKey {
+	d := schema.Discriminator
+	names := make([]string, 0, len(schema.Variants))
+	var fallback string
+	required := false
+	for name, v := range schema.Variants {
+		names = append(names, name)
+		e := v.Keys[d]
+		if def, ok := e.Default.(string); ok {
+			fallback = def
+		}
+		required = required || e.Required
+	}
+	sort.Strings(names)
+
+	raw, present := body[d]
+	if !present || raw == nil {
+		if required || fallback == "" {
+			in.comp(KindRequiredKey, key, SeverityError, []string{d}, fmt.Sprintf(
+				"%s: %q is required by platform %q (it selects the schema: %s)", key, d, platform, strings.Join(names, ", ")))
+			return nil
+		}
+		return schema.Variants[fallback].Keys
+	}
+	tag, isString := raw.(string)
+	if isString && discriminatorLower[platform] {
+		tag = strings.ToLower(tag)
+	}
+	v, found := schema.Variants[tag]
+	if !isString || !found {
+		in.comp(KindKeyValue, key, SeverityError, []string{d}, fmt.Sprintf(
+			"%s: %s %s is not one of %s; Home Assistant refuses the entity", key, d, quoteValue(raw), strings.Join(names, ", ")))
+		return nil
+	}
+	return v.Keys
+}
+
+// constraints applies what go-ha-catalog records beyond presence — the
+// Exclusive and Inclusive groups and the Allowed lists — and the two common
+// value validators the catalog does not carry, `cv.icon` and `cv.url`.
+func (in *inspector) constraints(key, platform string, body map[string]any, allowed map[string]hacatalog.SchemaKey) {
+	exclusive := map[string][]string{}
+	inclusive := map[string][]string{}
+	present := map[string]bool{}
+	names := make([]string, 0, len(allowed))
+	for name := range allowed {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		entry := allowed[name]
+		_, have := body[name]
+		present[name] = have
+		if entry.Exclusive != "" && have {
+			exclusive[entry.Exclusive] = append(exclusive[entry.Exclusive], name)
+		}
+		if entry.Inclusive != "" {
+			inclusive[entry.Inclusive] = append(inclusive[entry.Inclusive], name)
+		}
+		if !have || in.ignore[name] || len(entry.Allowed) == 0 || name == "device_class" {
+			// device_class has its own rule (KindDeviceClass) over the
+			// catalog's per-platform class list.
+			continue
+		}
+		if bad := outsideAllowed(entry, body[name]); len(bad) > 0 {
+			in.comp(KindKeyValue, key, SeverityError, []string{name}, fmt.Sprintf(
+				"%s: %s %s is not one of %s; Home Assistant refuses the entity",
+				key, name, strings.Join(bad, ", "), strings.Join(entry.Allowed, ", ")))
+		}
+	}
+	for _, group := range sortedKeys(exclusive) {
+		if members := exclusive[group]; len(members) > 1 {
+			in.comp(KindKeyGroup, key, SeverityError, members, fmt.Sprintf(
+				"%s: %s are exclusive (at most one of them); Home Assistant refuses the entity",
+				key, strings.Join(members, " and ")))
+		}
+	}
+	for _, group := range sortedKeys(inclusive) {
+		var have, missing []string
+		for _, name := range inclusive[group] {
+			if present[name] {
+				have = append(have, name)
+			} else {
+				missing = append(missing, name)
+			}
+		}
+		if len(have) > 0 && len(missing) > 0 {
+			in.comp(KindKeyGroup, key, SeverityError, missing, fmt.Sprintf(
+				"%s: %s needs %s as well (all or none); Home Assistant refuses the entity",
+				key, strings.Join(have, ", "), strings.Join(missing, ", ")))
+		}
+	}
+	if _, known := allowed["icon"]; known && !in.ignore["icon"] {
+		if raw, have := body["icon"]; have && raw != nil {
+			if s, _ := coreString(raw); !strings.Contains(s, ":") {
+				in.comp(KindKeyValue, key, SeverityError, []string{"icon"}, fmt.Sprintf(
+					"%s: icon %s is not of the form \"prefix:name\"; Home Assistant refuses the entity", key, quoteValue(raw)))
+			}
+		}
+	}
+	if _, known := allowed["entity_picture"]; known && !in.ignore["entity_picture"] {
+		if raw, have := body["entity_picture"]; have && raw != nil {
+			if s, ok := coreString(raw); !ok || !coreURL(s, false) {
+				in.comp(KindKeyValue, key, SeverityError, []string{"entity_picture"}, fmt.Sprintf(
+					"%s: entity_picture %s is not a URL Home Assistant accepts (scheme http or https); it refuses the entity",
+					key, quoteValue(raw)))
+			}
+		}
+	}
+}
+
+// outsideAllowed lists, quoted, the values of v that are not in the key's
+// Allowed list. A list is judged element by element — `supported_features`
+// and `supported_color_modes` are lists of allowed values, and core wraps a
+// single value into a list first (`EnsureList`) where it does that at all.
+// Numeric keys compare after core's coercion (`probatio.Coerce(int)` or
+// `Coerce(float)`), every other key compares the string as written: none of
+// the catalog's In-lists sits behind a `Lower`. A null is left to the
+// schema's own `None` handling.
+func outsideAllowed(entry hacatalog.SchemaKey, v any) []string {
+	values := []any{v}
+	if list, ok := v.([]any); ok {
+		values = list
+	}
+	var bad []string
+	for _, x := range values {
+		if x == nil || inAllowed(entry, x) {
+			continue
+		}
+		bad = append(bad, quoteValue(x))
+	}
+	return bad
+}
+
+func inAllowed(entry hacatalog.SchemaKey, x any) bool {
+	switch entry.Type {
+	case "int", "float":
+		f, ok := asFloat(x)
+		if !ok || math.IsNaN(f) {
+			return false
+		}
+		if entry.Type == "int" {
+			if s, isString := x.(string); isString {
+				// int("1.5") is a ValueError; int(1.5) truncates.
+				n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+				if err != nil {
+					return false
+				}
+				f = float64(n)
+			}
+			f = math.Trunc(f)
+		}
+		for _, a := range entry.Allowed {
+			if want, err := strconv.ParseFloat(a, 64); err == nil && want == f {
+				return true
+			}
+		}
+		return false
+	default:
+		s, ok := x.(string)
+		return ok && slices.Contains(entry.Allowed, s)
+	}
+}
+
+// coreString is what `cv.string` makes of a decoded JSON value: a string as
+// is, a number or a bool as Python's str() writes it. A list, an object or
+// null is refused (ok false).
+func coreString(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case float64:
+		if x == math.Trunc(x) && math.Abs(x) < 1e15 {
+			return strconv.FormatInt(int64(x), 10), true
+		}
+		return strconv.FormatFloat(x, 'g', -1, 64), true
+	case bool:
+		if x {
+			return "True", true
+		}
+		return "False", true
+	default:
+		return "", false
+	}
+}
+
+// quoteValue renders a body value for a message: a string quoted with its
+// control bytes escaped, anything else as Go prints it. The value can come
+// from Extra, which may carry peer data.
+func quoteValue(v any) string {
+	if s, ok := v.(string); ok {
+		return strconv.Quote(s)
+	}
+	return strconv.Quote(fmt.Sprint(v))
 }
 
 // availability checks the entries of the component's `availability` list.
@@ -779,7 +1006,7 @@ func (in *inspector) entityCategory(key, platform string, body map[string]any) {
 	category, isString := raw.(string)
 	if !isString || !hacatalog.EntityCategory(category).Valid() {
 		in.comp(KindEntityCategory, key, SeverityError, []string{"entity_category"},
-			fmt.Sprintf("%s: entity_category %v is neither \"config\" nor \"diagnostic\"", key, raw))
+			fmt.Sprintf("%s: entity_category %s is neither \"config\" nor \"diagnostic\"", key, quoteValue(raw)))
 		return
 	}
 	if category == string(hacatalog.EntityCategoryConfig) && configCategoryRefused[platform] {
@@ -792,8 +1019,10 @@ func (in *inspector) entityCategory(key, platform string, body map[string]any) {
 // validate_sensor_state_and_device_class_config (lines 92-157) and the
 // sensor entity's own add-time and state-time rules, in that order.
 func (in *inspector) sensor(key string, body map[string]any) {
-	stateClass := str(body, "state_class")
-	deviceClass := str(body, "device_class")
+	// Both are coerced through probatio.Lower first (sensor/const.py:568-570,
+	// :600-602 at 2026.11.3).
+	stateClass := strings.ToLower(str(body, "state_class"))
+	deviceClass := strings.ToLower(str(body, "device_class"))
 	// A blank unit is popped before anything reads it (sensor.py:103-107).
 	unit := str(body, "unit_of_measurement")
 	if strings.TrimSpace(unit) == "" {
@@ -846,11 +1075,16 @@ func (in *inspector) sensor(key string, body map[string]any) {
 				key, normalized, deviceClass, joinOrNone(nonEmpty(allowed))))
 	}
 
-	if stateClass != "" && deviceClass != "" {
+	switch {
+	case stateClass != "" && len(in.t.sensor.StateClasses) > 0 && !slices.Contains(in.t.sensor.StateClasses, stateClass):
+		in.comp(KindStateClass, key, SeverityError, []string{"state_class"}, fmt.Sprintf(
+			"%s: state_class %q is not a sensor state class (%s); Home Assistant refuses the entity",
+			key, stateClass, joinOrNone(in.t.sensor.StateClasses)))
+	case stateClass != "" && deviceClass != "":
 		if allowed, known := in.t.relations.SensorDeviceClassStateClasses[deviceClass]; known &&
 			!slices.Contains(allowed, stateClass) {
-			in.strippable(KindStateClass, key, []string{"state_class"}, fmt.Sprintf(
-				"%s: state_class %q is not allowed for device_class %q (allowed: %s); Home Assistant logs a warning and keeps the entity",
+			in.comp(KindStateClass, key, SeverityWarning, []string{"state_class"}, fmt.Sprintf(
+				"%s: state_class %q is not allowed for device_class %q (allowed: %s); Home Assistant logs a warning, keeps the state class and compiles statistics for it",
 				key, stateClass, deviceClass, joinOrNone(allowed)))
 		}
 	}
@@ -884,9 +1118,14 @@ func (in *inspector) number(key string, body map[string]any) {
 			return fallback, true
 		}
 		v, ok := asFloat(raw)
+		if ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
+			// Range(min=1e-3) and the min/max comparison cannot judge a
+			// NaN, and Home Assistant cannot use one either.
+			ok = false
+		}
 		if !ok {
 			in.comp(KindNumberBounds, key, SeverityError, []string{name},
-				fmt.Sprintf("%s: %s %v is not a number", key, name, raw))
+				fmt.Sprintf("%s: %s %s is not a number", key, name, quoteValue(raw)))
 		}
 		return v, ok
 	}

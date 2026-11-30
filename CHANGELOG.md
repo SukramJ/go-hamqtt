@@ -63,6 +63,16 @@ fine, because a change here moves them.
   tag on an unexported field — for a consumer's own test over the structs
   it harvests.
 
+- `discovery.KindKeyGroup` and `discovery.KindKeyValue`: `Inspect` (and so
+  `Contain`) now applies the constraints go-ha-catalog records per key —
+  `Exclusive` groups (`availability` with `availability_topic`,
+  `image_topic` with `url_topic`), `Inclusive` groups (`preset_modes` with
+  `preset_mode_command_topic`, a humidifier's `modes` with
+  `mode_command_topic`) and `Allowed` lists (`availability_mode`,
+  `precision`, a JSON light's `qos` and `supported_color_modes`, …) — and
+  the `icon` (`prefix:name`) and `entity_picture` (URL) validators. Each
+  is a component error: Home Assistant refuses the entity.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -162,6 +172,19 @@ fine, because a change here moves them.
   non-finite float in the map; `ParamInt32` refuses a NaN.
 - **Behaviour:** `payload.ParamString` writes a float in plain decimal
   (`1000000`, not `1e+06`) and refuses a NaN or an infinity.
+
+- **Behaviour:** `Inspect` judges a few keys as Home Assistant core
+  2026.11.3 does: `device_class` (every platform but `humidifier`) and a
+  sensor's `state_class` are lowercased first, a numeric `unique_id` counts
+  as one, a light without `schema` is the `basic` light (its required
+  `command_topic` and key set apply; `schema` is lowercased), an `infrared`
+  entity without `schema` and a `schema` naming no variant are errors, a
+  state class that is not a sensor state class is an error (it was a
+  warning), and a non-finite number bound is `KindNumberBounds`. Messages
+  quote the body values they print.
+- **Behaviour:** a state class impossible for its device class is no
+  longer strippable: `Contain` with `StripWarnings` keeps it, because Home
+  Assistant keeps it and compiles long-term statistics for it.
 
 ### Removed
 

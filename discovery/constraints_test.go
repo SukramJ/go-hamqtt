@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 go-hamqtt authors.
+
+package discovery_test
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	hacatalog "sukramj.dev/go-ha-catalog"
+
+	"sukramj.dev/go-hamqtt/discovery"
+)
+
+// constraintCases are the probes of HQ-P1-disc-102, -104, -105, -108 and
+// -114: each a body Home Assistant core 2026.11.3 judges differently from
+// what Inspect used to say.
+var constraintCases = []struct {
+	name string
+	edit func(b *discovery.Bundle)
+	want []want
+}{
+	{
+		name: "availability and availability_topic are exclusive (schemas.py:91-111)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) {
+				c.Availability = []discovery.AvailabilityEntry{{Topic: "hc/dishwasher-1/online"}}
+				c.AvailabilityTopic = "hc/bridge"
+			})
+		},
+		want: []want{{"door", discovery.KindKeyGroup, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "preset_modes without preset_mode_command_topic (climate.py, Inclusive)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["ac"] = discovery.Component{
+				Platform: hacatalog.PlatformClimate, UniqueID: "hc_ac",
+				Extra: map[string]any{"preset_modes": []any{"eco"}},
+			}
+		},
+		want: []want{{"ac", discovery.KindKeyGroup, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "availability_mode outside its In list (schemas.py:108)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.AvailabilityMode = "ALL" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "JSON light qos 5 (light/schema_json.py:116-118)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "json", "qos": 5},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "JSON light supported_color_modes element outside the list",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "json", "supported_color_modes": []any{"rgb", "sparkle"}},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "icon without prefix (config_validation.py:451-458)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.Icon = "thermometer" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "entity_picture that is not a URL (config_validation.py:826-847)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.EntityPicture = "/local/x.png" })
+		},
+		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "device_class in capitals is lowercased by core (sensor/const.py:568-570)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "power", func(c *discovery.Component) {
+				c.DeviceClass = "Power"
+				c.StateClass = "MEASUREMENT"
+			})
+		},
+	},
+	{
+		name: "a binary_sensor device_class in capitals is lowercased too",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DeviceClass = "DOOR" })
+		},
+	},
+	{
+		name: "a numeric unique_id is coerced by cv.string (schemas.py:259)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) {
+				c.UniqueID = ""
+				c.Extra = map[string]any{"unique_id": 42}
+			})
+		},
+	},
+	{
+		name: "an invalid state class refuses the entity (sensor/const.py:600-602)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "power", func(c *discovery.Component) { c.StateClass = "totalincreasing" })
+		},
+		want: []want{{"power", discovery.KindStateClass, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a light without schema is basic and needs command_topic (light/schema.py:7-13)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp"}
+		},
+		want: []want{{"lamp", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a light without schema strips json-only keys",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"brightness": true},
+			}
+		},
+		want: []want{{"lamp", discovery.KindUnknownKey, discovery.ScopeComponent, discovery.SeverityWarning, true}},
+	},
+	{
+		name: "a light's schema is lowercased: JSON is json",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "JSON", "brightness": true},
+			}
+		},
+	},
+	{
+		name: "a light schema naming no variant",
+		edit: func(b *discovery.Bundle) {
+			b.Components["lamp"] = discovery.Component{
+				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+				Extra: map[string]any{"schema": "fancy"},
+			}
+		},
+		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "an infrared entity without schema is refused (infrared.py:67-93)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["ir"] = discovery.Component{
+				Platform: hacatalog.PlatformInfrared, UniqueID: "hc_ir", CommandTopic: "hc/set/ir",
+			}
+		},
+		want: []want{{"ir", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+	{
+		name: "a number step of NaN is not a number (number.py:98-100)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "delay", func(c *discovery.Component) {
+				c.Step = nil
+				c.Extra = map[string]any{"step": "nan"}
+			})
+		},
+		want: []want{{"delay", discovery.KindNumberBounds, discovery.ScopeComponent, discovery.SeverityError, false}},
+	},
+}
+
+func TestInspectAppliesCoreConstraints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range constraintCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := inspectBundle()
+			tc.edit(b)
+			findingsMatch(t, discovery.Inspect(b, discovery.InspectOptions{}), tc.want)
+		})
+	}
+}
+
+// TestInspectMessagesQuoteBodyValues: a value from the body reaches
+// Finding.Message quoted, its control bytes escaped (HQ-P1-data-108).
+func TestInspectMessagesQuoteBodyValues(t *testing.T) {
+	t.Parallel()
+	b := inspectBundle()
+	set(b, "door", func(c *discovery.Component) {
+		c.Extra = map[string]any{"entity_category": "conf\x1b[31mig\nX"}
+	})
+	set(b, "delay", func(c *discovery.Component) {
+		c.Step = nil
+		c.Extra = map[string]any{"step": "\x1b]0;x\a"}
+	})
+	b.Components["lamp"] = discovery.Component{
+		Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
+		Extra: map[string]any{"schema": "\x1b[2J"},
+	}
+	got := discovery.Inspect(b, discovery.InspectOptions{})
+	if len(got) < 3 {
+		t.Fatalf("want three findings, got:\n%s", dumpFindings(got))
+	}
+	for _, f := range got {
+		if strings.IndexFunc(f.Message, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+			t.Errorf("raw control byte in %q", f.Message)
+		}
+	}
+}
+
+// TestStrippableMeansCoreDropsTheKey is the class guard of HQ-P1-disc-103:
+// a kind Contain may strip must be one Home Assistant drops itself, with
+// the core line that drops it. A kind marked strippable without a row here
+// fails.
+func TestStrippableMeansCoreDropsTheKey(t *testing.T) {
+	t.Parallel()
+	drops := map[discovery.FindingKind]string{
+		discovery.KindUnknownKey:      "extra=REMOVE_EXTRA on every platform schema (e.g. components/mqtt/sensor.py)",
+		discovery.KindAvailabilityKey: "the availability entry schema inherits REMOVE_EXTRA (components/mqtt/schemas.py:103-118)",
+	}
+	var all []want
+	for _, tc := range inspectCases {
+		all = append(all, tc.want...)
+	}
+	for _, tc := range constraintCases {
+		all = append(all, tc.want...)
+	}
+	for _, w := range all {
+		if _, ok := drops[w.kind]; w.strip && !ok {
+			t.Errorf("%s is strippable but no core line drops it", w.kind)
+		}
+		if _, ok := drops[w.kind]; !w.strip && ok && w.severity == discovery.SeverityWarning {
+			t.Errorf("%s is listed as dropped by core but not strippable", w.kind)
+		}
+	}
+}
+
+// TestInspectReadsEverySchemaKeyField: a constraint go-ha-catalog adds to
+// SchemaKey fails here before Inspect silently ignores it.
+func TestInspectReadsEverySchemaKeyField(t *testing.T) {
+	t.Parallel()
+	read := map[string]string{
+		"Required":  "keys: KindRequiredKey; variant: a required discriminator",
+		"Default":   "variant: the discriminator default; number: the bounds' defaults",
+		"Allowed":   "constraints: KindKeyValue",
+		"Type":      "constraints: the coercion an Allowed comparison runs after",
+		"Exclusive": "constraints: KindKeyGroup",
+		"Inclusive": "constraints: KindKeyGroup",
+	}
+	typ := reflect.TypeFor[hacatalog.SchemaKey]()
+	var fields []string
+	for i := range typ.NumField() {
+		fields = append(fields, typ.Field(i).Name)
+		if _, ok := read[typ.Field(i).Name]; !ok {
+			t.Errorf("hacatalog.SchemaKey.%s is not read by Inspect", typ.Field(i).Name)
+		}
+	}
+	for name := range read {
+		if !slices.Contains(fields, name) {
+			t.Errorf("hacatalog.SchemaKey has no field %s any more", name)
+		}
+	}
+}
