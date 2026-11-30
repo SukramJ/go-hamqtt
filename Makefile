@@ -99,6 +99,34 @@ cover-check: ## fail when a package drops below COVER_MIN (script/ is build tool
 	    if (avg < min) { printf "FAIL %s (%.1f%% < %d%%)\n", p, avg, min; bad=1 } \
 	    else printf "ok   %s (%.1f%% >= %d%%)\n", p, avg, min } exit bad }'
 
+# Every Fuzz target of every package, FUZZTIME each, one after another (the
+# fuzz engine takes one package and one target per run). Discovered rather
+# than listed, so a new target is covered the day it lands; finding none is
+# a failure, because a smoke run that silently finds nothing reads exactly
+# like a pass (go-modbus MB-P1-sup-50). FUZZPROCS pins the workers on a
+# shared host.
+FUZZTIME  ?= 10s
+FUZZPROCS ?= 2
+
+.PHONY: fuzz-smoke
+fuzz-smoke: ## run every Fuzz target for FUZZTIME (default 10s) each
+	@total=0; \
+	for pkg in $$($(GO) list ./...); do \
+	  listed=$$($(GO) test -list '^Fuzz' "$$pkg"); \
+	  targets=$$(printf '%s\n' "$$listed" | grep '^Fuzz' || true); \
+	  for t in $$targets; do \
+	    echo "== $$pkg $$t ($(FUZZTIME))"; \
+	    GOMAXPROCS=$(FUZZPROCS) $(GO) test -run '^$$' -fuzz "^$$t\$$" -fuzztime $(FUZZTIME) -parallel $(FUZZPROCS) "$$pkg"; \
+	    total=$$((total + 1)); \
+	  done; \
+	done; \
+	if [ "$$total" -eq 0 ]; then echo "fuzz-smoke: no Fuzz targets found"; exit 1; fi; \
+	echo "fuzz-smoke: $$total targets ok"
+
+.PHONY: vuln
+vuln: ## scan the module and its dependencies for known vulnerabilities
+	govulncheck ./...
+
 .PHONY: clean
 clean: ## remove build artefacts
 	rm -f coverage.out
