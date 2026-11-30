@@ -32,6 +32,8 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-11-30
+
 ### Added
 
 - `discovery.InspectDocument`: `Inspect` for a device document as read off
