@@ -342,6 +342,12 @@ type StatePublisher struct {
 	// does.
 	writes map[string]uint64
 	clock  uint64
+	// reEvicting marks a topic whose replay re-eviction is in flight; the
+	// channel is closed once it has settled. A publish of the topic waits
+	// for it, so the empty retained message and a value published beside
+	// it reach the broker in that order (HQ-P4-conc-140), as
+	// [Runtime]'s retracting mark orders the sweep's retraction.
+	reEvicting map[string]chan struct{}
 	// epoch counts resets (HQ-P2-conc-102): a write in flight across a
 	// [StatePublisher.Reset] may have gone to the connection the reset is
 	// about, so it settles ungated, as the runtime's memo writes do.
@@ -426,6 +432,8 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 		published: map[string]cachedWrite{},
 		status:    map[string]statusMemo{},
 		writes:    map[string]uint64{},
+
+		reEvicting: map[string]chan struct{}{},
 	}
 }
 
@@ -512,6 +520,10 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	p.checkGeneration()
 
 	p.mu.Lock()
+	if err := p.awaitReEvictLocked(ctx, topic); err != nil {
+		p.mu.Unlock()
+		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
+	}
 	previous := p.published[topic]
 	if previous.gated && bytes.Equal(previous.payload, payload) {
 		p.mu.Unlock()
@@ -901,11 +913,13 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, fmt.Errorf("publisher: republish state %s: %w", t, err))
 			continue
 		}
-		if p.settleReplay(t, stamp, entry.payload) {
+		if again, evict, done := p.settleReplay(ctx, t, stamp, entry.payload); again {
 			// Evicted while the replay was in flight: the replay's write may
 			// have landed after the retraction and restored the value, so
-			// the retraction goes out once more (HQ-P1-conc-200).
-			if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
+			// the retraction goes out once more (HQ-P1-conc-200), stamped
+			// and marked so a publish beside it lands after it
+			// (HQ-P4-conc-140).
+			if err := p.reEvict(ctx, t, evict, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish state %s: re-evict: %w", t, err))
 			}
 		}
@@ -922,17 +936,74 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 // retracted once more, since the replay's write may have landed after the
 // retraction (HQ-P1-conc-200); a [StatePublisher.Forget] removes the stamp
 // with the entry, and forgetting is not evicting.
-func (p *StatePublisher) settleReplay(topic string, stamp uint64, sent []byte) bool {
+//
+// When it reports a re-eviction it has stamped it and marked the topic
+// (reEvicting) under the same lock that decided it, and returns the stamp
+// and the mark for [StatePublisher.reEvict]: a publish of the topic waits
+// for the mark, and one already in flight sees its stamp superseded and
+// settles ungated (HQ-P4-conc-140).
+func (p *StatePublisher) settleReplay(ctx context.Context, topic string, stamp uint64, sent []byte) (again bool, retract uint64, done chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	entry, ok := p.published[topic]
 	if !ok {
-		_, evicted := p.writes[topic]
-		return evicted
+		if _, evicted := p.writes[topic]; !evicted {
+			return false, 0, nil
+		}
+		// Another replay's re-eviction of the same topic settles first.
+		if p.awaitReEvictLocked(ctx, topic) != nil {
+			return false, 0, nil
+		}
+		if _, ok := p.published[topic]; ok {
+			// A publish recorded while this waited owns the topic now.
+			return false, 0, nil
+		}
+		done = make(chan struct{})
+		p.reEvicting[topic] = done
+		return true, p.stampLocked(topic), done
 	}
 	entry.gated = p.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
 	p.published[topic] = entry
-	return false
+	return false, 0, nil
+}
+
+// reEvict sends a replay's re-eviction of topic, stamped stamp, and ends
+// the mark done in a defer, so a transport that panics cannot leave every
+// later publish of topic waiting on it. A write that started since —
+// only one already in flight when the mark was set can have — keeps its
+// entry, with the gate open: the order the two reached the broker in is
+// unknown (as [Runtime.settleRetractionLocked]).
+func (p *StatePublisher) reEvict(ctx context.Context, topic string, stamp uint64, done chan struct{}) (err error) {
+	defer func() {
+		p.mu.Lock()
+		if e, ok := p.published[topic]; ok && p.writes[topic] != stamp {
+			e.gated = false
+			p.published[topic] = e
+		}
+		delete(p.reEvicting, topic)
+		close(done)
+		p.mu.Unlock()
+	}()
+	return p.tr.Publish(ctx, topic, nil, p.qos, true)
+}
+
+// awaitReEvictLocked waits, with p.mu held on entry and on return, until
+// no replay re-eviction of topic is in flight. See reEvicting.
+func (p *StatePublisher) awaitReEvictLocked(ctx context.Context, topic string) error {
+	for {
+		done, busy := p.reEvicting[topic]
+		if !busy {
+			return nil
+		}
+		p.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			p.mu.Lock()
+			return ctx.Err()
+		}
+		p.mu.Lock()
+	}
 }
 
 // stampLocked marks the start of a write on topic and returns its stamp.

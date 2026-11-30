@@ -4,6 +4,7 @@
 package publisher
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -218,5 +219,148 @@ func TestP4PublishComponentRefusesIllegalSegments(t *testing.T) {
 	f := newFake()
 	if sent, err := New(f, Config{}).PublishComponent(context.Background(), "n", "o", ok); !sent || err != nil {
 		t.Errorf("legal PublishComponent = %v, %v", sent, err)
+	}
+}
+
+// p4Plane is one dedup-gated plane under a hook transport: the config
+// runtime or the state publisher.
+type p4Plane struct {
+	name               string
+	topic              string
+	oldP, newP         []byte
+	publish            func(context.Context, []byte) (bool, error)
+	retract, republish func(context.Context) error
+	h                  *hookTransport
+}
+
+func p4Planes() []func() p4Plane {
+	return []func() p4Plane{
+		func() p4Plane {
+			h := &hookTransport{fakeTransport: newFake()}
+			r := New(h, Config{})
+			const topic = "homeassistant/sensor/n/o/config"
+			return p4Plane{
+				name: "config", topic: topic, oldP: []byte(`{"v":1}`), newP: []byte(`{"v":2}`), h: h,
+				publish:   func(ctx context.Context, b []byte) (bool, error) { return r.Publish(ctx, topic, b) },
+				retract:   func(ctx context.Context) error { return r.Retract(ctx, topic) },
+				republish: func(ctx context.Context) error { _, err := r.Republish(ctx); return err },
+			}
+		},
+		func() p4Plane {
+			h := &hookTransport{fakeTransport: newFake()}
+			p := NewStatePublisher(h, StateConfig{})
+			const topic = "bridge/dev/temp"
+			return p4Plane{
+				name: "state", topic: topic, oldP: []byte("1"), newP: []byte("2"), h: h,
+				publish:   func(ctx context.Context, b []byte) (bool, error) { return p.Publish(ctx, topic, b) },
+				retract:   func(ctx context.Context) error { return p.Evict(ctx, topic) },
+				republish: func(ctx context.Context) error { _, err := p.Republish(ctx); return err },
+			}
+		},
+	}
+}
+
+// HQ-P4-conc-140: a birth replay that finds its topic retracted beside it
+// retracts once more (HQ-P1-conc-200). That re-retraction was sent
+// unstamped: a publish already in flight that reached the broker before it
+// settled with a closed gate over a topic the broker no longer held, and
+// the next identical publish sent nothing — the entity stayed deleted until
+// the next birth. Now the re-retraction is stamped, so that publish settles
+// ungated, and marked, so a publish started beside it lands after it.
+func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, mk := range p4Planes() {
+		// A publish already in flight: stamped before the replay decides
+		// the re-retraction, on the wire just before it.
+		pl := mk()
+		if _, err := pl.publish(ctx, pl.oldP); err != nil {
+			t.Fatal(err)
+		}
+		parked, release, published := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		empties := 0
+		pl.h.before = func(topic string, payload []byte) {
+			if topic != pl.topic {
+				return
+			}
+			if bytes.Equal(payload, pl.oldP) {
+				// The replay's write: retract beside it, then start a
+				// publish that parks on the wire.
+				pl.h.before = nil
+				_ = pl.retract(ctx)
+				pl.h.before = func(topic string, payload []byte) {
+					switch {
+					case bytes.Equal(payload, pl.newP):
+						close(parked)
+						<-release
+					case len(payload) == 0:
+						empties++
+						// The re-retraction: the parked publish reaches the
+						// broker first.
+						close(release)
+						<-published
+					}
+				}
+				go func() {
+					_, _ = pl.publish(ctx, pl.newP)
+					close(published)
+				}()
+				<-parked
+			}
+		}
+		if err := pl.republish(ctx); err != nil {
+			t.Fatalf("%s: %v", pl.name, err)
+		}
+		pl.h.before = nil
+		if empties != 1 {
+			t.Fatalf("%s fixture: %d re-retractions, want 1", pl.name, empties)
+		}
+		if _, err := pl.publish(ctx, pl.newP); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := pl.h.retainedText(pl.topic); got != string(pl.newP) {
+			t.Errorf("%s, publish in flight: broker holds %q after an identical publish, want %q", pl.name, got, pl.newP)
+		}
+
+		// A publish started beside the re-retraction waits for it and
+		// lands after it; nothing deadlocks.
+		pl = mk()
+		if _, err := pl.publish(ctx, pl.oldP); err != nil {
+			t.Fatal(err)
+		}
+		beside := make(chan error, 1)
+		pl.h.before = func(topic string, payload []byte) {
+			if topic != pl.topic {
+				return
+			}
+			if bytes.Equal(payload, pl.oldP) {
+				pl.h.before = nil
+				_ = pl.retract(ctx)
+				// The next empty write on the topic is the replay's
+				// re-retraction.
+				pl.h.before = func(topic string, payload []byte) {
+					if topic == pl.topic && len(payload) == 0 {
+						pl.h.before = nil
+						go func() { _, err := pl.publish(ctx, pl.newP); beside <- err }()
+					}
+				}
+			}
+		}
+		done := make(chan error, 1)
+		go func() { done <- pl.republish(ctx) }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s: %v", pl.name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: replay deadlocked against a publish beside its re-retraction", pl.name)
+		}
+		if err := <-beside; err != nil {
+			t.Fatalf("%s: publish beside: %v", pl.name, err)
+		}
+		if got, _ := pl.h.retainedText(pl.topic); got != string(pl.newP) {
+			t.Errorf("%s, publish beside: broker holds %q, want %q", pl.name, got, pl.newP)
+		}
 	}
 }

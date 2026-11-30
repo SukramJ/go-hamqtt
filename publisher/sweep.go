@@ -573,9 +573,10 @@ func configFilters(prefix string) []string {
 	return []string{p + "+/+/config", p + "+/+/+/config"}
 }
 
-// sweepRetract sends the sweep's retraction of t and ends its in-flight
-// mark in a defer, so a transport that panics cannot leave every later
-// publish of t waiting on the mark.
+// sweepRetract sends the sweep's retraction of t — or a birth replay's
+// re-retraction, marked the same way ([Runtime.settleReplay]) — and ends
+// its in-flight mark in a defer, so a transport that panics cannot leave
+// every later publish of t waiting on the mark.
 func (r *Runtime) sweepRetract(ctx context.Context, t string, stamp uint64, done chan struct{}) (err error) {
 	returned := false
 	defer func() {

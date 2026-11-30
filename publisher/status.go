@@ -141,6 +141,10 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 	p.checkGeneration()
 
 	p.mu.Lock()
+	if err := p.awaitReEvictLocked(ctx, topic); err != nil {
+		p.mu.Unlock()
+		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
+	}
 	previous := p.published[topic]
 	memo, known := p.status[topic]
 	sameVal := known && bytes.Equal(memo.val, val)

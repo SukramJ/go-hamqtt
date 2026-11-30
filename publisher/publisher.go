@@ -1693,8 +1693,11 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, fmt.Errorf("publisher: republish %s: %w", t, err))
 			continue
 		}
-		if r.settleReplay(t, stamp, entry.payload) {
-			if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+		if again, retract, done := r.settleReplay(ctx, t, stamp, entry.payload); again {
+			// Stamped and marked as the sweep's retraction is, so a
+			// publish beside it waits and lands after it, and one already
+			// in flight settles ungated (HQ-P4-conc-140).
+			if err := r.sweepRetract(ctx, t, retract, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish %s: re-retract: %w", t, err))
 			}
 		}
@@ -1707,7 +1710,15 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 // closes only when no other write started since the replay's and the entry
 // still holds the bytes sent (HQ-P1-err-53); a config retracted beside the
 // replay is reported so it is retracted once more (HQ-P1-conc-200).
-func (r *Runtime) settleReplay(topic string, stamp uint64, sent []byte) bool {
+//
+// The re-retraction is stamped and the topic marked in [Runtime.retracting]
+// under the lock that decided it; settleReplay returns the stamp and the
+// mark for [Runtime.sweepRetract], which sends it and ends the mark. A
+// publish of the topic waits for the mark and lands after the empty
+// retained message; one already in flight sees its stamp superseded and
+// settles ungated, so its next identical publish goes out
+// (HQ-P4-conc-140).
+func (r *Runtime) settleReplay(ctx context.Context, topic string, stamp uint64, sent []byte) (again bool, retract uint64, done chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.declared[topic]
@@ -1715,12 +1726,25 @@ func (r *Runtime) settleReplay(topic string, stamp uint64, sent []byte) bool {
 		// Every path that drops a declared topic is a retraction and
 		// stamps first, so a missing entry means one ran beside the replay
 		// and may have reached the broker before the replay's write.
-		_, retracted := r.writes[topic]
-		return retracted
+		if _, retracted := r.writes[topic]; !retracted {
+			return false, 0, nil
+		}
+		// A sweep's (or another replay's) retraction of the topic settles
+		// first.
+		if r.awaitRetractionLocked(ctx, topic) != nil {
+			return false, 0, nil
+		}
+		if _, ok := r.declared[topic]; ok {
+			// A publish recorded while this waited owns the topic now.
+			return false, 0, nil
+		}
+		done = make(chan struct{})
+		r.retracting[topic] = done
+		return true, r.stampLocked(topic), done
 	}
 	entry.gated = r.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
 	r.declared[topic] = entry
-	return false
+	return false, 0, nil
 }
 
 // stampLocked marks the start of a write on a config topic and returns its
