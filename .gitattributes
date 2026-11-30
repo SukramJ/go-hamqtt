@@ -1,1 +1,5 @@
+# Every text file is checked out with LF on every OS: a byte-compared file
+# read with CRLF on Windows failed CI once (HQ-P3-test-11), and this covers
+# the next golden without a new line.
+* text=auto eol=lf
 discovery/testdata/*.golden text eol=lf
