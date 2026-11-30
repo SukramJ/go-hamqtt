@@ -41,20 +41,11 @@ func (in *inspector) coreValues(key string, body map[string]any, allowed map[str
 			if v != nil {
 				msg = subscribeTopicProblem(v)
 			}
-		case name == "qos" && len(entry.Allowed) == 0:
+		case name == "qos" && len(entry.Allowed) > 0:
 			// Where the catalog carries the In list (light's JSON
 			// schema), constraints already judged it.
-			msg = qosProblem(v)
-		case name == "encoding":
-			msg = encodingProblem(v)
-		case name == "message_expiry_interval":
-			msg = expiryProblem(v)
-		case name == "expire_after":
-			// cv.positive_int: Coerce(int) truncates a float and needs an
-			// integer literal in a string.
-			if !positiveInt(v) {
-				msg = "not a non-negative whole number of seconds"
-			}
+		case coreValueRules[name] != nil:
+			msg = coreValueRules[name](v)
 		case entry.Type == "str":
 			switch v.(type) {
 			case []any, map[string]any:
