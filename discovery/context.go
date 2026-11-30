@@ -405,8 +405,8 @@ func ConnectedTemplate(atLeast int) string {
 // is explicit that `availability_template` belongs to the single-topic form.
 // Inside a component, Home Assistant strips any other key from a list entry
 // (the platform schemas are `extra=REMOVE_EXTRA`, and that reaches the
-// nested entries of components/mqtt/schemas.py:100-114), so the key would
-// silently do nothing; only in a document-level `availability` list, which
+// nested entries of components/mqtt/schemas.py:109-124 at 2026.11.3), so
+// the key would silently do nothing; only in a document-level `availability` list, which
 // [Bundle] does not produce, would it refuse the whole document.
 func ConnectedAvailability(t string, atLeast int) AvailabilityEntry {
 	return AvailabilityEntry{

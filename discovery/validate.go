@@ -88,13 +88,13 @@ func (e *ValidationError) Is(target error) bool {
 // the module is built with: a go-ha-catalog bump that adds or drops a key
 // moves it, and TestValidateVerdictsAreGolden shows that move in the pull
 // request that makes the bump. What that verdict is NOT is a statement that Home
-// Assistant would discard the device. Home Assistant (core 2026.10.0b2)
+// Assistant would discard the device. Home Assistant (core 2026.11.3)
 // validates a device document as a whole only for its `device` and `origin`
-// blocks, its shared availability options, and each component's `platform`
-// and `unique_id` (components/mqtt/schemas.py:194-227, applied in
-// components/mqtt/discovery.py:304-313). Everything else is validated per
+// blocks, its shared options, its child devices, and each component's
+// `platform` and `unique_id` (components/mqtt/schemas.py:261-350, applied in
+// components/mqtt/discovery.py:364-373). Everything else is validated per
 // component by the platform's schema, and a failure there costs that one
-// entity (components/mqtt/entity.py:324-347); an unknown key is stripped, not
+// entity (components/mqtt/entity.py:394-439); an unknown key is stripped, not
 // refused, because those schemas are `extra=REMOVE_EXTRA`. So a consumer that
 // withholds the whole document on any error from Validate withholds every
 // entity of the device for a finding that would have cost Home Assistant one
@@ -146,7 +146,7 @@ func ValidateIgnoring(b *Bundle, ignore map[string]bool) error {
 		// The key is Required by Home Assistant on a device bundle, unlike
 		// the per-entity form where the block is optional — but [Origin]
 		// always encodes it, and an empty string passes cv.string
-		// (components/mqtt/schemas.py:162), so Home Assistant accepts the
+		// (components/mqtt/schemas.py:216), so Home Assistant accepts the
 		// document. Kept as an issue because Validate does not change;
 		// [Inspect] reports it as the warning it is.
 		issues.add("origin.name is required on a device bundle")
@@ -325,7 +325,7 @@ func validateBody(
 	uniqueID := str(body, "unique_id")
 	// A component with more than a platform must carry a unique id; Home
 	// Assistant rejects the whole document otherwise (check_unique_id,
-	// components/mqtt/schemas.py:199-204) — on entity platforms only:
+	// components/mqtt/schemas.py:266-271) — on entity platforms only:
 	// `device_automation` and `tag` are exempt there, which [Inspect]
 	// honours and this unchanged check does not.
 	if uniqueID == "" {
@@ -431,7 +431,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	options, hasOptions := body["options"]
 
 	// An issue here, but Home Assistant creates the entity and logs one
-	// warning (sensor/__init__.py:620-645 in core 2026.10.0b2). This is the
+	// warning (sensor/entity.py:547-572 at core 2026.11.3). This is the
 	// finding that made a consumer withhold every appliance's document;
 	// [Inspect] reports it as a warning.
 	if stateClass != "" && deviceClass != "" {
@@ -464,8 +464,9 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 
 	// The silent rewrite. Home Assistant maps a handful of unit spellings
 	// through AMBIGUOUS_UNITS — most importantly the legacy micro sign U+00B5
-	// to U+03BC — in sensor/__init__.py's
-	// _native_unit_of_measurement_compat, which is a `.get(unit, unit)`:
+	// to U+03BC — in sensor/entity.py's
+	// __native_unit_of_measurement_compat (sensor/entity.py:436-448 at
+	// 2026.11.3), which is a `.get(unit, unit)`:
 	// it *accepts* the legacy spelling and rewrites it. So this is a warning,
 	// not an issue. Publishing the canonical spelling is still the right thing
 	// — it is what Home Assistant stores, so the two agree without a

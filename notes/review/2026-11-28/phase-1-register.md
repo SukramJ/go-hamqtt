@@ -66,7 +66,7 @@ the row says otherwise. Commits named are on this branch.
 | HQ-P1-api-115 (low) | decided (decision 71): `catalog/` removed | `42a9622` | — |
 | HQ-P1-data-116 (low) | fell away with `catalog/` | `42a9622` | — |
 | HQ-P1-doc-117 (low) | fell away with `catalog/` | `42a9622` | — |
-| HQ-P1-cite-118 (low) | fixed: the `discovery` citations re-read at 2026.11.3, the header no longer claims an exercise against 2026.11.3's `probatio` schemas | see the commit "discovery: cite core 2026.11.3" | phase-3 citation pass |
+| HQ-P1-cite-118 (low) | fixed: the `discovery` citations re-read at 2026.11.3, the header no longer claims an exercise against 2026.11.3's `probatio` schemas | see the commit "discovery: cite core 2026.11.3"; substance notes: `entity_category: config` is now a schema refusal (message adjusted), `validate_device_discovery_components` documented, core's early return on a pending discovery hash (discovery.py:749-757) noted for phase 3 | phase-3 citation pass |
 | HQ-P1-disc-119 (note) | fixed: `KindViaDevice`, `KindDefaultEntityID` warnings | `d39eacb` | `TestInspectAppliesCoreConstraints` |
 | HQ-P1-tool-150 (medium, held) | fixed | `1ca0993` | `cmd/hadoctor/bound_test.go`, `FuzzHadoctor` |
 | HQ-P1-tool-151 (medium) | fixed: the tools expand abbreviations and `~` | `0c18774`, `6a52061` | see `phase-1-fix-impl.md` |

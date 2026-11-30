@@ -21,34 +21,37 @@ import (
 // # What Home Assistant refuses, and at which granularity
 //
 // Every classification in this file is read off Home Assistant core
-// 2026.10.0b2 (`a2ebb12561f`), and every one was also exercised against the
-// real schemas of that checkout by importing them into a Python process. The
-// file:line references below are into that checkout.
+// 2026.11.3, whose schemas are built with `probatio`, not voluptuous. They
+// were exercised against real schemas only at 2026.10.0b2 (`a2ebb12561f`),
+// by importing them into a Python process; at 2026.11.3 they are read, not
+// run, and the phase-3 citation pass re-reads them. The file:line
+// references below are into 2026.11.3.
 //
 // A device document is validated as a whole for very little. The MQTT
 // integration's `_parse_device_payload`
-// (homeassistant/components/mqtt/discovery.py:296-314) runs
-// DEVICE_DISCOVERY_SCHEMA (components/mqtt/schemas.py:214-227) and, on
+// (homeassistant/components/mqtt/discovery.py:329-374) runs
+// DEVICE_DISCOVERY_SCHEMA (components/mqtt/schemas.py:297-311) and
+// validate_device_discovery_components (schemas.py:319-350) and, on
 // failure, logs one WARNING and returns an empty payload — every component of
 // the document is then lost. That schema checks the `device` block
-// (schemas.py:123-156: at least one identifier or connection), the `origin`
-// block (schemas.py:159-166: `name` present, any string), the document-level shared
-// options, and for each component exactly two things
-// (schemas.py:199-211): `platform` is one of SUPPORTED_COMPONENTS, and an
+// (schemas.py:133-140, 205-211: at least one identifier or connection),
+// the `origin` block (schemas.py:213-221: `name` present, any string), the
+// document-level shared options, and for each component exactly two things
+// (schemas.py:261-279): `platform` is one of SUPPORTED_COMPONENTS, and an
 // entry with more than a platform on an entity platform carries a
 // `unique_id`. Nothing else about a component is looked at there: the
 // component schema is `extra=True`.
 //
 // Everything else is validated per component, later, by the platform's own
 // DISCOVERY_SCHEMA inside `_async_setup_entity_entry_from_discovery`
-// (components/mqtt/entity.py:314-347): a `probatio.Invalid` there costs that
+// (components/mqtt/entity.py:394-439): a `probatio.Invalid` there costs that
 // one entity and nothing else. Those schemas are `extra=REMOVE_EXTRA`
-// (e.g. components/mqtt/sensor.py:165-168), and the setting reaches the
+// (e.g. components/mqtt/sensor.py:168-171), and the setting reaches the
 // entries of the `availability` list nested inside them, so an unknown key —
 // top-level or inside a list entry — is stripped, not refused. And some
-// rules are not schema rules at all: they run when the entity is added
-// (sensor/__init__.py:305-313) or when it writes a state
-// (sensor/__init__.py:614-645), where they either fail that one entity or
+// rules are not schema rules at all: they run when the entity writes a
+// state (sensor/entity.py:538-572), the first time while it is being added
+// (helpers/entity.py:1483-1488), where they either fail that one entity or
 // only log.
 //
 // So a finding has two coordinates, and they are independent:
@@ -70,11 +73,11 @@ type Scope string
 const (
 	// ScopeDocument is the whole device document: Home Assistant logs
 	// "Invalid MQTT device discovery payload" and processes none of its
-	// components (components/mqtt/discovery.py:304-313).
+	// components (components/mqtt/discovery.py:364-373).
 	ScopeDocument Scope = "document"
 	// ScopeComponent is one component: Home Assistant refuses or adjusts
 	// that entity and processes every other one normally
-	// (components/mqtt/entity.py:324-347).
+	// (components/mqtt/entity.py:394-439).
 	ScopeComponent Scope = "component"
 )
 
@@ -112,37 +115,37 @@ const (
 	KindNodeID FindingKind = "node_id"
 	// KindOrigin: document, warning. [Origin] always encodes `name`, so
 	// the key Home Assistant declares Required (components/mqtt/schemas.py:
-	// 162, 220) is present, and its validator, cv.string, accepts the
+	// 216, 304) is present, and its validator, cv.string, accepts the
 	// empty string — the document is processed. [Validate] calls an empty
 	// name an issue; Home Assistant does not refuse it. It is still worth
 	// fixing: the origin is how an operator, a log line and an orphan sweep
 	// tell one bridge's documents from another's.
 	KindOrigin FindingKind = "origin"
 	// KindDeviceIdentity: document, error. The device needs an identifier
-	// or a connection (components/mqtt/schemas.py:123-130, 155, 216).
+	// or a connection (components/mqtt/schemas.py:133-140, 209, 299).
 	KindDeviceIdentity FindingKind = "device_identity"
 	// KindChildDevice: document, error. The document's child devices are
 	// not ones Home Assistant accepts, each a refusal of the whole document
-	// (references at core 2026.11.1):
+	// (references at core 2026.11.3):
 	//
 	//   - the device block carries a `child_device`: MQTT_DEVICE_INFO_SCHEMA
 	//     is strict and does not declare the key
-	//     (components/mqtt/schemas.py:150-187); only the per-entity form's
+	//     (components/mqtt/schemas.py:172-211); only the per-entity form's
 	//     device block does;
-	//   - a child device has no identifier (schemas.py:141-148);
+	//   - a child device has no identifier (schemas.py:163-170);
 	//     a declared child with no component is not encoded at all, and is
 	//     a warning instead;
 	//   - two child devices share an identifier, or one shares it with the
-	//     device (validate_device_discovery_components, schemas.py:295-329);
+	//     device (validate_device_discovery_components, schemas.py:319-350);
 	//   - a component is assigned to a child device the bundle does not
 	//     declare, which [Bundle.MarshalJSON] cannot encode.
 	//
 	// A child's component on a platform that is not an entity platform is
 	// [KindPlatformUnsupported]: _CHILD_DEVICE_COMPONENT_CONFIG_SCHEMA
-	// admits ENTITY_PLATFORMS only (schemas.py:257-263).
+	// admits ENTITY_PLATFORMS only (schemas.py:282-287).
 	KindChildDevice FindingKind = "child_device"
 	// KindNoComponents: document, warning. DEVICE_DISCOVERY_SCHEMA accepts
-	// an empty `components` object (schemas.py:217-219); the document then
+	// an empty `components` object (schemas.py:300-302, 325-328); the document then
 	// does nothing. [Validate] calls this an issue; Home Assistant does not.
 	KindNoComponents FindingKind = "no_components"
 	// KindDocumentValue: document, error. A value of the device block, the
@@ -167,39 +170,39 @@ const (
 	KindNonFinite FindingKind = "non_finite"
 	// KindPlatformMissing: document, error, attributed to a component.
 	// `platform` is Required in every component entry
-	// (components/mqtt/schemas.py:207-211).
+	// (components/mqtt/schemas.py:274-279).
 	KindPlatformMissing FindingKind = "platform_missing"
 	// KindPlatformUnsupported: document, error, attributed to a component.
-	// `platform` must be one of SUPPORTED_COMPONENTS (schemas.py:209,
-	// components/mqtt/const.py:423-456).
+	// `platform` must be one of SUPPORTED_COMPONENTS (schemas.py:276,
+	// components/mqtt/const.py:430-463).
 	KindPlatformUnsupported FindingKind = "platform_unsupported"
 	// KindUniqueIDMissing: document, error, attributed to a component.
-	// check_unique_id (components/mqtt/schemas.py:199-204) requires one on
+	// check_unique_id (components/mqtt/schemas.py:266-271) requires one on
 	// an entity platform whose entry carries more than a platform. Not on
 	// `device_automation` or `tag`, which are not ENTITY_PLATFORMS
-	// (components/mqtt/const.py:388-419) — [Validate] requires it there
+	// (components/mqtt/const.py:395-426) — [Validate] requires it there
 	// too; Home Assistant does not.
 	KindUniqueIDMissing FindingKind = "unique_id_missing"
 	// KindUniqueIDDuplicate: component, error. Two components on one
 	// platform with one `unique_id`: the registry keys on
 	// (domain, platform, unique_id), and the second entity is "ignored"
-	// with an error (helpers/entity_platform.py:995-1015). Reported on the
+	// with an error (helpers/entity_platform.py:1055-1081). Reported on the
 	// later component in the order Home Assistant processes them — the
 	// device's own components in key order, then each child device's.
 	KindUniqueIDDuplicate FindingKind = "unique_id_duplicate"
 	// KindUnknownKey: component, warning, strippable. The platform schemas
-	// are `extra=REMOVE_EXTRA` (e.g. components/mqtt/sensor.py:165-168):
+	// are `extra=REMOVE_EXTRA` (e.g. components/mqtt/sensor.py:168-171):
 	// the key is dropped and the entity is created without it.
 	// [Validate] calls this an issue; Home Assistant does not refuse
 	// anything over it.
 	KindUnknownKey FindingKind = "unknown_key"
 	// KindRequiredKey: component, error. A key the platform schema marks
 	// Required is missing, and the platform refuses the entity
-	// (components/mqtt/entity.py:345-347).
+	// (components/mqtt/entity.py:434-436).
 	KindRequiredKey FindingKind = "required_key"
 	// KindDeviceClass: component, error. The platform's
 	// DEVICE_CLASSES_SCHEMA is a Coerce into its enum (e.g.
-	// components/mqtt/sensor.py:79), so an undeclared class refuses the
+	// components/mqtt/sensor.py:80), so an undeclared class refuses the
 	// entity.
 	KindDeviceClass FindingKind = "device_class"
 	// KindStateClass: component. A state class that is not one of the
@@ -215,38 +218,40 @@ const (
 	// KindOptions: component, error. A sensor's `options` must be
 	// non-empty, must come with `device_class: enum`, and exclude
 	// `state_class` and `unit_of_measurement`
-	// (components/mqtt/sensor.py:109-125).
+	// (components/mqtt/sensor.py:112-128).
 	KindOptions FindingKind = "options"
 	// KindLegacyUnit: component, warning. A legacy unit spelling (the micro
 	// sign U+00B5) that Home Assistant rewrites through AMBIGUOUS_UNITS
-	// (components/mqtt/sensor.py:141-143, components/mqtt/number.py:73-77).
+	// (components/mqtt/sensor.py:141-146, components/mqtt/number.py:73-77).
 	// Not strippable: the key is accepted, only respelled.
 	KindLegacyUnit FindingKind = "legacy_unit"
 	// KindUnitDeviceClass: component, error. A sensor unit outside its
-	// device class's unit set (components/mqtt/sensor.py:148-155, after the
+	// device class's unit set (components/mqtt/sensor.py:148-158, after the
 	// AMBIGUOUS_UNITS rewrite). Sensor only: the MQTT number platform does
 	// not check it.
 	KindUnitDeviceClass FindingKind = "unit_device_class"
 	// KindUnitStateClass: component, error. A sensor unit outside its state
-	// class's unit set (components/mqtt/sensor.py:127-136) — today only
+	// class's unit set (components/mqtt/sensor.py:130-139) — today only
 	// `measurement_angle`, which requires `°`, absent unit included.
 	KindUnitStateClass FindingKind = "unit_state_class"
 	// KindLastReset: component, error. `last_reset_value_template` requires
-	// `state_class: total` (components/mqtt/sensor.py:94-101).
+	// `state_class: total` (components/mqtt/sensor.py:97-104).
 	KindLastReset FindingKind = "last_reset"
 	// KindNumericExpectation: component, error. A sensor whose device class
 	// is non-numeric (`date`, `enum`, `timestamp`, `uptime`;
-	// sensor/const.py:556-561) but which carries a unit: the sensor's
+	// sensor/const.py:561-566) but which carries a unit: the sensor's
 	// `state` property raises on every write, the first one at add time
-	// included (sensor/__init__.py:612-618, helpers/entity.py:1447-1452), so
+	// included (sensor/entity.py:538-545, helpers/entity.py:1483-1488), so
 	// the entity either fails to be added or never holds a state.
 	KindNumericExpectation FindingKind = "numeric_expectation"
 	// KindEntityCategory: component, error. `entity_category` must be
-	// `config` or `diagnostic` (helpers/entity.py:212), and `sensor` and
-	// `binary_sensor` refuse `config` when the entity is added
-	// (sensor/__init__.py:305-313, binary_sensor/__init__.py:76-83) —
-	// "Error adding entity", that entity only
-	// (helpers/entity_platform.py:694-703).
+	// `config` or `diagnostic` (helpers/entity.py:247), and the MQTT
+	// `sensor` and `binary_sensor` schemas refuse `config`
+	// (entity_category_without_config, components/mqtt/util.py:353-365,
+	// used at components/mqtt/sensor.py:90 and binary_sensor.py:63) — that
+	// entity only, before it is created. The entity classes' own add-time
+	// check (sensor/entity.py:234-238, binary_sensor/entity.py:38-42) is
+	// not reached.
 	KindEntityCategory FindingKind = "entity_category"
 	// KindNumberBounds: component, error. A `number` whose step is below
 	// 0.001 (components/mqtt/number.py:98-100) or whose min exceeds its max
@@ -255,12 +260,12 @@ const (
 	KindNumberBounds FindingKind = "number_bounds"
 	// KindAvailabilityTopic: component, error. An `availability` entry
 	// without a topic: `topic` is Required and must be a non-empty
-	// subscribe topic (components/mqtt/schemas.py:103).
+	// subscribe topic (components/mqtt/schemas.py:113).
 	KindAvailabilityTopic FindingKind = "availability_topic"
 	// KindAvailabilityKey: component, warning, strippable. A key other than
 	// topic, payload_available, payload_not_available and value_template in
 	// a component's `availability` entry (components/mqtt/schemas.py:
-	// 94-116). Inside a component it is stripped with the rest of the
+	// 109-124). Inside a component it is stripped with the rest of the
 	// REMOVE_EXTRA schema; it would refuse the DOCUMENT only in a
 	// document-level `availability` list, which [Bundle] cannot express.
 	KindAvailabilityKey FindingKind = "availability_key"
@@ -410,7 +415,7 @@ type InspectOptions struct {
 // references, and each [FindingKind] for its classification.
 //
 // Inspect also checks rules [Validate] never did, each verified against Home
-// Assistant core 2026.10: the entity category a platform refuses, a number's
+// Assistant core 2026.11.3: the entity category a platform refuses, a number's
 // bounds and step, a sensor's unit against its device class and state class,
 // a non-numeric sensor that carries a unit, `last_reset_value_template`, and
 // the keys of an `availability` entry. Adding them to [Validate] would make
@@ -553,10 +558,11 @@ var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 // of them. They are not covered by generate-check: a core bump that moves
 // one needs a reader (the phase-3 citation pass re-reads each).
 var (
-	// configCategoryRefused are the platforms whose entity refuses
-	// `entity_category: config` when added (sensor/__init__.py:309-313,
-	// binary_sensor/__init__.py:79-83). Every other MQTT-capable platform
-	// was searched for such a check in its own __init__.py; there is none.
+	// configCategoryRefused are the platforms whose MQTT schema refuses
+	// `entity_category: config` (entity_category_without_config,
+	// components/mqtt/util.py:353-365, used at components/mqtt/sensor.py:90
+	// and binary_sensor.py:63). No other MQTT platform schema uses it, and
+	// no other entity class refuses the category when added.
 	configCategoryRefused = map[string]bool{
 		string(hacatalog.PlatformSensor):       true,
 		string(hacatalog.PlatformBinarySensor): true,
@@ -575,7 +581,7 @@ var (
 	// button, update, valve and event schemas).
 	deviceClassExact = map[string]bool{string(hacatalog.PlatformHumidifier): true}
 	// availabilityEntryKeys are the four keys of an `availability` list
-	// entry (components/mqtt/schemas.py:100-114).
+	// entry (components/mqtt/schemas.py:112-122).
 	availabilityEntryKeys = map[string]bool{
 		"topic": true, "payload_available": true, "payload_not_available": true, "value_template": true,
 	}
@@ -598,7 +604,7 @@ type inspectTables struct {
 	nonEntity map[string]bool
 	// nonNumeric is derived rather than hand-kept: the sensor device
 	// classes minus the catalog's numeric ones, which is exactly
-	// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:556-561) — a test pins
+	// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566) — a test pins
 	// that.
 	nonNumeric map[string]bool
 }
@@ -776,7 +782,8 @@ func (in *inspector) body(key string, body map[string]any) {
 		return
 	}
 	// A platform and nothing else is the removal marker: Home Assistant
-	// removes the entity and validates nothing (discovery.py:443-447).
+	// removes the entity and validates nothing (discovery.py:665-669,
+	// components/mqtt/entity.py:1393-1401).
 	if isRemoval(body) {
 		return
 	}
@@ -1078,7 +1085,7 @@ func quoteValue(v any) string {
 
 // availability checks the entries of the component's `availability` list.
 // Home Assistant accepts a single object there as a one-entry list
-// (`probatio.EnsureList()`, components/mqtt/schemas.py:99-100), so both shapes
+// (`probatio.EnsureList()`, components/mqtt/schemas.py:109-110), so both shapes
 // are read.
 func (in *inspector) availability(key string, body map[string]any) {
 	raw, ok := body["availability"]
@@ -1131,19 +1138,19 @@ func (in *inspector) entityCategory(key, platform string, body map[string]any) {
 	}
 	if category == string(hacatalog.EntityCategoryConfig) && configCategoryRefused[platform] {
 		in.comp(KindEntityCategory, key, SeverityError, []string{"entity_category"},
-			fmt.Sprintf("%s: a %s cannot have entity_category \"config\"; Home Assistant refuses to add the entity", key, platform))
+			fmt.Sprintf("%s: a %s cannot have entity_category \"config\"; Home Assistant refuses the entity", key, platform))
 	}
 }
 
 // sensor applies components/mqtt/sensor.py's
-// validate_sensor_state_and_device_class_config (lines 92-157) and the
+// validate_sensor_state_and_device_class_config (lines 95-160) and the
 // sensor entity's own add-time and state-time rules, in that order.
 func (in *inspector) sensor(key string, body map[string]any) {
 	// Both are coerced through probatio.Lower first (sensor/const.py:568-570,
 	// :600-602 at 2026.11.3).
 	stateClass := strings.ToLower(str(body, "state_class"))
 	deviceClass := strings.ToLower(str(body, "device_class"))
-	// A blank unit is popped before anything reads it (sensor.py:103-107).
+	// A blank unit is popped before anything reads it (sensor.py:106-110).
 	unit := str(body, "unit_of_measurement")
 	if strings.TrimSpace(unit) == "" {
 		unit = ""

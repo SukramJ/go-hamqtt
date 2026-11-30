@@ -73,7 +73,7 @@ type DeviceInfo struct {
 	// Legal in the per-entity form only. Home Assistant accepts
 	// `child_device` in MQTT_ENTITY_DEVICE_INFO_SCHEMA and leaves it out of
 	// MQTT_DEVICE_INFO_SCHEMA, the device block of a device document
-	// (components/mqtt/schemas.py:171-187 at core 2026.11.1), where child
+	// (components/mqtt/schemas.py:193-211 at core 2026.11.3), where child
 	// devices are the top-level `child_devices` list [Bundle.ChildDevices]
 	// renders. Both schemas are strict, so a core before 2026.11.0 — which
 	// declares the key in neither — refuses the block, and with it the
@@ -391,7 +391,7 @@ type Bundle struct {
 	// Assistant's own rule rather than a convenience: the component ids of
 	// a device document are one namespace across the device and its child
 	// devices (validate_device_discovery_components,
-	// components/mqtt/schemas.py:295-329 at core 2026.11.1), so a key cannot
+	// components/mqtt/schemas.py:319-350 at core 2026.11.3), so a key cannot
 	// occur twice anyway — and it is what lets [Bundle.Remove], [Contain],
 	// [Bundle.KeepSet] and every publisher sweep keep working on one map.
 	// [Bundle.MarshalJSON] sorts the components into `components` and
@@ -450,7 +450,7 @@ type bundleWire struct {
 }
 
 // childDeviceWire is one `child_devices` entry: _CHILD_DEVICE_DISCOVERY_SCHEMA
-// (components/mqtt/schemas.py:265-271 at core 2026.11.1), the child's
+// (components/mqtt/schemas.py:289-295 at core 2026.11.3), the child's
 // identity plus its own required `components`.
 type childDeviceWire struct {
 	Identifiers []string             `json:"identifiers"`
@@ -464,7 +464,7 @@ type childDeviceWire struct {
 //
 // A tombstone goes wherever its key is assigned, like any other component.
 // Home Assistant flattens both lists into one before it looks at a single
-// component (components/mqtt/discovery.py:636-651 at core 2026.11.1), and a
+// component (components/mqtt/discovery.py:635-651 at core 2026.11.3), and a
 // component's discovery id is its key alone, so a removal marker is found
 // from either place.
 //
