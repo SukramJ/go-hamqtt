@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -266,34 +267,41 @@ func TestBirthTopicIsHomeAssistantsNotThePrefix(t *testing.T) {
 		{"non-default prefix hears the default birth", Config{Prefix: "ha"}, "homeassistant/status", "online"},
 		{"configured birth", Config{Prefix: "ha", BirthTopic: "hass/up", BirthPayload: "ready"}, "hass/up", "ready"},
 	} {
+		// In a synctest bubble: synctest.Wait returns once every goroutine
+		// a publish started is idle, so "no resync" is checked after
+		// everything that could run has run. On wall time a 50 ms wait
+		// stood for that and passed vacuously on a slow runner.
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := newFake()
-			done := make(chan int, 4)
-			tc.cfg.OnResync = func(n int, _ error) { done <- n }
-			tc.cfg.BirthCooldown = -1 // a second replay would show at once
-			r := New(f, tc.cfg)
-			defer r.Close()
-			ctx := context.Background()
-			if err := r.WatchBirth(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.Publish(ctx, "ha/status", []byte("online"), 1, false); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.Publish(ctx, tc.topic, []byte(tc.payload), 1, false); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case <-done:
-			case <-time.After(2 * time.Second):
-				t.Fatalf("no resync after %s on %s", tc.payload, tc.topic)
-			}
-			select {
-			case <-done:
-				t.Fatal("a second resync: the prefix's status topic triggered one too")
-			case <-time.After(50 * time.Millisecond):
-			}
+			synctest.Test(t, func(t *testing.T) {
+				f := newFake()
+				done := make(chan int, 4)
+				tc.cfg.OnResync = func(n int, _ error) { done <- n }
+				tc.cfg.BirthCooldown = -1 // a second replay would show at once
+				r := New(f, tc.cfg)
+				defer r.Close()
+				ctx := context.Background()
+				if err := r.WatchBirth(ctx); err != nil {
+					t.Fatal(err)
+				}
+				// One at a time: two births before the worker starts
+				// collapse onto one replay, which would hide a replay the
+				// prefix's status topic triggered.
+				if err := f.Publish(ctx, "ha/status", []byte("online"), 1, false); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if n := len(done); n != 0 {
+					t.Fatalf("%d resyncs: the prefix's status topic triggered one", n)
+				}
+				if err := f.Publish(ctx, tc.topic, []byte(tc.payload), 1, false); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if n := len(done); n != 1 {
+					t.Fatalf("%d resyncs after %s on %s, want exactly one", n, tc.payload, tc.topic)
+				}
+			})
 		})
 	}
 }

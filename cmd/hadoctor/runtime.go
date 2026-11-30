@@ -146,26 +146,31 @@ func diagnoseRuntime(c *capture) []diagnosis {
 // succeeded, because it did. What went wrong is that two of them are
 // retained.
 func diagnoseFormConflicts(c *capture) []diagnosis {
-	ids := make([]string, 0, len(c.byUniqueID))
-	for id := range c.byUniqueID {
-		ids = append(ids, id)
+	keys := make([]registryKey, 0, len(c.byUniqueID))
+	for k := range c.byUniqueID {
+		keys = append(keys, k)
 	}
-	sort.Strings(ids)
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].uniqueID != keys[j].uniqueID {
+			return keys[i].uniqueID < keys[j].uniqueID
+		}
+		return keys[i].platform < keys[j].platform
+	})
 
 	var out []diagnosis
-	for _, id := range ids {
-		forms := c.byUniqueID[id]
-		if len(forms.bundle) == 0 || len(forms.entity) == 0 {
+	for _, k := range keys {
+		forms := c.byUniqueID[k]
+		if forms.bundle.n == 0 || forms.entity.n == 0 {
 			continue
 		}
 		out = append(out, diagnosis{
-			entity: id,
+			entity: k.uniqueID,
 			kind:   "form-conflict",
 			text: fmt.Sprintf("unique_id is retained in both discovery forms at once "+
-				"(%s and %s) — Home Assistant refuses the second one with a log line and "+
+				"(per-entity: %s; device document: %s) — Home Assistant refuses the second one with a log line and "+
 				"nothing else, so the entity silently keeps its old config; retract one "+
 				"before publishing the other",
-				strings.Join(forms.entity, ", "), strings.Join(forms.bundle, ", ")),
+				forms.entity.names(), forms.bundle.names()),
 		})
 	}
 	return out

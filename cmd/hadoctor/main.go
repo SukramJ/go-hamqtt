@@ -31,11 +31,17 @@
 //	dead-state            a state topic that carries nothing
 //	no-availability       an entity that declares none at all
 //	orphan-availability   a retained availability marker no config names
+//	migration-request     a retained discovery migration request
 //
-// Everything but the last sets exit 1. `orphan-availability` is the one
+// Everything but the last two sets exit 1. `orphan-availability` is the one
 // verdict a capture cannot reach on its own — a shared broker legitimately
 // carries other integrations' unreferenced markers — so it is reported and
-// left to the operator. See runtime.go for what each of the first two costs
+// left to the operator; a migration request is not a defect, only worth
+// knowing about.
+//
+// The capture is replayed: a later payload on a topic replaces an earlier
+// one and an empty payload clears it, as on the broker, so a capture of
+// live traffic is judged by what is retained at its end. See runtime.go for what each of the first two costs
 // when it ships.
 package main
 
@@ -78,7 +84,7 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 		fprintf(errOut, "hadoctor: %v\n", err)
 		return 2
 	}
-	if snap.entities == 0 && len(snap.malformed) == 0 {
+	if snap.configRecords == 0 {
 		fprintf(errOut, "hadoctor: the capture holds no discovery configs\n")
 		return 2
 	}
@@ -98,19 +104,31 @@ func cli(args []string, in io.Reader, out, errOut io.Writer) int {
 type capture struct {
 	// published names every topic the capture saw with a non-empty payload.
 	published map[string]bool
-	// entities is how many discovery configs were read.
-	entities int
+	// configRecords is how many records on a discovery config topic were
+	// read, retractions included: what tells a capture that holds none
+	// from one whose configs were all retracted.
+	configRecords int
+	// configs is the last config retained on each config topic; a later
+	// record replaces it and a retraction removes it. Everything below
+	// that is about entities is derived from it once the capture is read.
+	configs map[string]*config
+	// order is the config topics in the order first seen, so the report
+	// does not depend on map order.
+	order []string
 	// nonDiscovery counts topics outside the discovery prefix, which is what
 	// tells a full capture from a discovery-only one.
 	nonDiscovery int
 	declared     []entity
+	// entities is how many entities the retained configs declare.
+	entities int
 	// lists are the distinct availability lists the entities point at. A
 	// document's frame list is one entry however many components inherit
 	// it, which is what keeps every pass over availability linear in the
 	// capture rather than in entities times topics.
 	lists []*availList
 	// malformed are the config topics whose payload is not a JSON object,
-	// or that Home Assistant never reads, each already phrased as a finding. Reported rather than returned as
+	// that Home Assistant never reads, or that hold a migration request,
+	// each already phrased as a finding. Reported rather than returned as
 	// an error: one such record must not end the run and hide every config
 	// after it.
 	malformed []diagnosis
@@ -120,19 +138,85 @@ type capture struct {
 	// orphan check reads; see [maxMarkerPayload] for why only these bodies
 	// are kept.
 	markers map[string]string
-	// byUniqueID records which discovery forms each unique id was retained
+	// byUniqueID records which discovery forms each entity — platform and
+	// unique id, the key of Home Assistant's entity registry — was retained
 	// in, which is the only way to see the migration conflict Home
 	// Assistant reports with a log line and nothing else.
-	byUniqueID map[string]*formsSeen
+	byUniqueID map[registryKey]*formsSeen
+	// seen is the config topics already in order, while reading.
+	seen map[string]bool
+}
+
+// registryKey is how Home Assistant's entity registry names an entity of
+// this integration: its platform and its unique id
+// (components/mqtt/entity.py:1892-1895). The same unique id on two
+// platforms is two entities.
+type registryKey struct {
+	platform, uniqueID string
+}
+
+// config is what one retained config declares: a problem in place of an
+// entity, or the entities of a per-entity config or a device document.
+type config struct {
+	problem *diagnosis
+	form    dump.Form
+	// frame is a document's own availability list, which a component
+	// without one inherits.
+	frame []string
+	decls []declaration
+}
+
+// declaration is one entity of a config, as read off its expanded body.
+type declaration struct {
+	label    string
+	platform string
+	uniqueID string
+	state    string
+	commands []string
+	reads    []string
+	avail    []string
 }
 
 // formsSeen is the config topics one unique id was found on, per discovery
-// form. Both lists rather than two booleans because the report has to name
-// the topics an operator must retract, and "you have a conflict somewhere"
-// is not an actionable sentence.
+// form. Topics rather than two booleans because the report has to name the
+// topics an operator must retract, and "you have a conflict somewhere" is
+// not an actionable sentence — but only the first [maxLabels] of each, with
+// how many there are, so the text does not grow with the capture.
 type formsSeen struct {
-	entity []string
-	bundle []string
+	entity, bundle topicList
+}
+
+// topicList is the first [maxLabels] distinct topics added and how many
+// were added. Topics arrive grouped (one config at a time), so a topic
+// equal to the last one added is the same config again.
+type topicList struct {
+	first []string
+	last  string
+	n     int
+}
+
+func (l *topicList) add(topic string) {
+	if l.n > 0 && l.last == topic {
+		return
+	}
+	l.last = topic
+	l.n++
+	if len(l.first) < maxLabels {
+		l.first = append(l.first, topic)
+	}
+}
+
+// names lists the first topics, clipped, and how many it left out.
+func (l *topicList) names() string {
+	names := make([]string, len(l.first))
+	for i, t := range l.first {
+		names[i] = dump.Clip(t, maxLabel)
+	}
+	list := strings.Join(names, ", ")
+	if l.n > len(l.first) {
+		list += fmt.Sprintf(" and %d more", l.n-len(l.first))
+	}
+	return list
 }
 
 // entity is one declared thing and the topics it depends on.
@@ -158,7 +242,9 @@ func load(in io.Reader, prefix string) (*capture, error) {
 	c := &capture{
 		published:  map[string]bool{},
 		markers:    map[string]string{},
-		byUniqueID: map[string]*formsSeen{},
+		configs:    map[string]*config{},
+		seen:       map[string]bool{},
+		byUniqueID: map[registryKey]*formsSeen{},
 	}
 	err := dump.Read(in, func(rec dump.Record) error {
 		if dump.IsEmpty(rec.Payload) {
@@ -176,62 +262,112 @@ func load(in io.Reader, prefix string) (*capture, error) {
 			}
 			return nil
 		}
+		c.configRecords++
 		body, err := dump.Object(rec.Payload)
 		if err != nil {
-			c.malformed = append(c.malformed, diagnosis{
+			c.retain(rec.Topic, &config{problem: &diagnosis{
 				topic.Label(), "malformed-config",
-				fmt.Sprintf("config payload on %q is not a JSON object: %v", rec.Topic, err),
-			})
+				fmt.Sprintf("%s (on %q)", dump.Reason(err), rec.Topic),
+			}})
 			return nil
 		}
 		if body == nil {
+			// The retraction removes whatever the topic declared.
+			delete(c.configs, rec.Topic)
 			return nil
 		}
 		if !topic.CoreReads() {
 			// No entity exists for it, so its topics gate nothing.
-			c.malformed = append(c.malformed, diagnosis{
+			c.retain(rec.Topic, &config{problem: &diagnosis{
 				topic.Label(), "ignored-config",
 				fmt.Sprintf("Home Assistant ignores this topic (%q): its platform is not a "+
 					"discovery component or an id is outside [a-zA-Z0-9_-]", rec.Topic),
-			})
+			}})
+			return nil
+		}
+		if dump.IsMigrationRequest(body) {
+			c.retain(rec.Topic, &config{problem: &diagnosis{
+				topic.Label(), "migration-request",
+				fmt.Sprintf("retained discovery migration request (migrate_discovery) on %q, "+
+					"not an entity config", rec.Topic),
+			}})
 			return nil
 		}
 		// Abbreviated keys and the `~` topic base are expanded before Home
 		// Assistant reads a topic; everything below reads keys literally.
 		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
+		cfg := &config{form: topic.Form}
 		if topic.Form == dump.FormBundle {
-			// The frame's list is built once per document and shared by
-			// every component that inherits it.
-			var frameList *availList
-			frameBuilt := false
-			frame := func() *availList {
-				if !frameBuilt {
-					frameBuilt = true
-					frameList = c.newList(availabilityTopics(body))
-				}
-				return frameList
-			}
+			cfg.frame = availabilityTopics(body)
 			for _, bc := range bundleComponents(topic.Node, body) {
 				comp, ok := bc.value.(map[string]any)
 				if !ok || len(comp) <= 1 {
 					// Not an object, or a platform-only tombstone.
 					continue
 				}
-				c.entities++
-				c.noteUniqueID(comp, rec.Topic, dump.FormBundle)
-				c.declare(bc.label, comp, frame)
+				platform, _ := comp["platform"].(string)
+				cfg.decls = append(cfg.decls, declare(bc.label, platform, comp))
 			}
-			return nil
+		} else {
+			cfg.decls = append(cfg.decls, declare(topic.Label(), topic.Platform, body))
 		}
-		c.entities++
-		c.noteUniqueID(body, rec.Topic, dump.FormEntity)
-		c.declare(topic.Label(), body, nil)
+		c.retain(rec.Topic, cfg)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	c.settle()
 	return c, nil
+}
+
+// retain makes cfg what the config topic holds, replacing what it held.
+func (c *capture) retain(topic string, cfg *config) {
+	if !c.seen[topic] {
+		c.seen[topic] = true
+		c.order = append(c.order, topic)
+	}
+	c.configs[topic] = cfg
+}
+
+// settle derives the entities, the availability lists, the unique ids and
+// the problems from the configs retained at the end of the capture.
+func (c *capture) settle() {
+	for _, topic := range c.order {
+		cfg, ok := c.configs[topic]
+		if !ok {
+			continue
+		}
+		if cfg.problem != nil {
+			c.malformed = append(c.malformed, *cfg.problem)
+			continue
+		}
+		// The frame's list is built once per document and shared by
+		// every component that inherits it.
+		var frameList *availList
+		frameBuilt := false
+		for _, d := range cfg.decls {
+			c.entities++
+			c.noteUniqueID(d, topic, cfg.form)
+			e := entity{label: d.label, state: d.state, commands: d.commands, reads: d.reads}
+			e.avail = c.newList(d.avail)
+			if e.avail == nil && cfg.form == dump.FormBundle {
+				if !frameBuilt {
+					frameBuilt = true
+					frameList = c.newList(cfg.frame)
+				}
+				e.avail = frameList
+			}
+			if e.avail != nil {
+				e.avail.gates++
+				if len(e.avail.labels) < maxLabels {
+					e.avail.labels = append(e.avail.labels, d.label)
+				}
+			}
+			c.declared = append(c.declared, e)
+		}
+	}
+	c.configs, c.seen = nil, nil
 }
 
 // bundleComponent is one entry of a device document's component lists.
@@ -288,6 +424,11 @@ func childName(child map[string]any, i int) string {
 // names; the count says how many it gates.
 const maxLabels = 3
 
+// maxText bounds the bytes of one diagnosis's text. A text quotes topics
+// from the capture, and one long topic would otherwise be one line of that
+// length.
+const maxText = 512
+
 // maxLabel bounds the bytes of one entity label in the report; see
 // [dump.Clip].
 const maxLabel = 120
@@ -317,26 +458,14 @@ func (c *capture) newList(topics []string) *availList {
 }
 
 // declare pulls the topics one entity depends on out of its body.
-//
-// `frame` yields the bundle's top-level list, where a document may put an
-// availability list that applies to every component — a component inheriting
-// one is not an entity without availability. Nil for a per-entity config.
-func (c *capture) declare(label string, body map[string]any, frame func() *availList) {
-	e := entity{label: label}
-	e.state, _ = body["state_topic"].(string)
-	e.commands = commandTopicsOf(body)
-	e.reads = readTopicsOf(body)
-	e.avail = c.newList(availabilityTopics(body))
-	if e.avail == nil && frame != nil {
-		e.avail = frame()
-	}
-	if e.avail != nil {
-		e.avail.gates++
-		if len(e.avail.labels) < maxLabels {
-			e.avail.labels = append(e.avail.labels, label)
-		}
-	}
-	c.declared = append(c.declared, e)
+func declare(label, platform string, body map[string]any) declaration {
+	d := declaration{label: label, platform: platform}
+	d.uniqueID, _ = body["unique_id"].(string)
+	d.state, _ = body["state_topic"].(string)
+	d.commands = commandTopicsOf(body)
+	d.reads = readTopicsOf(body)
+	d.avail = availabilityTopics(body)
+	return d
 }
 
 // availabilityTopics reads both shapes, each topic once.
@@ -510,9 +639,12 @@ func rank(kind string) int {
 	case "dead-state":
 		return 4
 	case "orphan-availability":
-		// Last, because it is the only kind whose verdict is the
-		// operator's rather than the tool's.
+		// After the defects, because it is the only kind whose verdict is
+		// the operator's rather than the tool's.
 		return 6
+	case "migration-request":
+		// Last: not a defect, only worth knowing about.
+		return 7
 	default:
 		// no-availability: the entity works until the bridge dies.
 		return 5
@@ -528,7 +660,8 @@ func report(w io.Writer, found []diagnosis) int {
 		}
 		// Labels and texts come from the capture, which anyone who can
 		// publish to the broker writes; see dump.Printable.
-		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(dump.Clip(d.entity, maxLabel)), dump.Printable(d.text))
+		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(dump.Clip(d.entity, maxLabel)),
+			dump.Printable(dump.Clip(d.text, maxText)))
 	}
 	if len(found) > maxReported {
 		fprintf(w, "… and %d more\n", len(found)-maxReported)
@@ -572,6 +705,8 @@ func fprintf(w io.Writer, format string, a ...any) {
 // bytes is what makes an operator stop running the tool. See
 // [maxMarkerPayload].
 func (c *capture) noteMarker(rec dump.Record) {
+	// Whatever the topic held before, this payload replaces it.
+	delete(c.markers, rec.Topic)
 	body := strings.TrimSpace(string(rec.Payload))
 	if len(body) > maxMarkerPayload {
 		return
@@ -586,26 +721,22 @@ func (c *capture) noteMarker(rec dump.Record) {
 	c.markers[rec.Topic] = body
 }
 
-// noteUniqueID records which discovery form a unique id was retained in.
-func (c *capture) noteUniqueID(body map[string]any, topic string, form dump.Form) {
-	id, _ := body["unique_id"].(string)
-	if id == "" {
+// noteUniqueID records which discovery form an entity was retained in.
+func (c *capture) noteUniqueID(d declaration, topic string, form dump.Form) {
+	if d.uniqueID == "" {
 		return
 	}
-	seen := c.byUniqueID[id]
+	key := registryKey{platform: d.platform, uniqueID: d.uniqueID}
+	seen := c.byUniqueID[key]
 	if seen == nil {
 		seen = &formsSeen{}
-		c.byUniqueID[id] = seen
+		c.byUniqueID[key] = seen
 	}
 	// Each topic once: a document whose components share one unique id
 	// would otherwise list its own topic once per component.
 	if form == dump.FormBundle {
-		if n := len(seen.bundle); n == 0 || seen.bundle[n-1] != topic {
-			seen.bundle = append(seen.bundle, topic)
-		}
+		seen.bundle.add(topic)
 		return
 	}
-	if n := len(seen.entity); n == 0 || seen.entity[n-1] != topic {
-		seen.entity = append(seen.entity, topic)
-	}
+	seen.entity.add(topic)
 }
