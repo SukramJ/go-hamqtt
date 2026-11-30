@@ -114,3 +114,20 @@ owner took the recommendation in all four.
 | 57 | The version at the end (open question 2) | **v0.42.0**: breaks from the review as a minor bump (decision 4); v1.0.0 is a separate decision after the lift wave |
 | 58 | How far the review reads the nine consumers (open question 3) | **Call sites as evidence** (as go-mqtt decision 23): reviewers read how the consumers call go-hamqtt to judge API findings; a defect in a consumer becomes an issue there or a lift-wave item, not a fix here |
 | 59 | The Home Assistant core reference (open question 4) | **Core 2026.11.3**, the snapshot go-ha-catalog v0.5.0 carries, fetched in phase 0 with its SHA-256; phase 3 cite re-reads every core citation against it, a changed line is a finding |
+
+## 2026-11-30, phase 0
+
+Two wizards of four questions after the phase-0 verification; the owner
+took the recommendation in seven of eight and chose otherwise in row 60.
+Rows on held findings name them by ID only.
+
+| # | Subject | Decision |
+| --- | --- | --- |
+| 60 | Scope of the phase-0 fix wave | **Everything now** (owner chose this over "the rows the verifier assigns to phase 0"): every confirmed row of phase 0, including those the verifier placed in phase 1 or 3, in the one phase-0 pull request; HQ-P0-test-50 struck by the coordinator (the recipe runs under `.SHELLFLAGS := -euo pipefail`, `Makefile:9`; a crasher and a compile failure both exit 2, reproduced 2026-11-30) |
+| 61 | HQ-P0-bound-20 | **A per-worker cap that drops and counts**: job and byte bounds as additive `CommandConfig` fields, a warning on crossings only, `Stop` keeps draining what was accepted; the "never drops" wording changes with a `CHANGELOG.md` line |
+| 62 | HQ-P0-data-23 | **Recover as go-mqtt v1.9.0 does** (`callHandler`): in the command workers and the birth dispatcher, logged with a stack but without payload or topic, rate-limited |
+| 63 | HQ-P0-cmd-20, -cmd-50 | **Document, plus a restart latch**: the maintenance doc names who can reach it; a `restart` after the first is ignored for a latch period (as openccu-loom's 30 s latch); `Shutdown` called once (`sync.Once`) |
+| 64 | HQ-P0-bound-23 | **Cooldown with one trailing replay** |
+| 65 | HQ-P0-data-20, -data-21 | **`topic.Safe` now, `Slug` after measuring**: `Safe` is tightened in phase 0 (it changes only topics that were unusable); which fleet IDs a `Slug` change would move is measured, and the `Slug` change is decided in phase 1 |
+| 66 | Publication of the threat model | **Whole, in the fix pull request** (as go-mqtt): `held/threat-model.md` becomes `threat-model.md` with the pull request that fixes its held rows |
+| 67 | HQ-P0-cmd-03 | **Trim the wrapped value; blank is empty**: `{"val":""}` and `{"val":"   "}` yield `ErrEmptySet` as a blank plain payload does; `CHANGELOG.md` line |
