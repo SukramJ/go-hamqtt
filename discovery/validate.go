@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
@@ -491,20 +492,41 @@ func isEmptyList(v any) bool {
 	return ok && len(list) == 0
 }
 
+// catalogTables are the go-ha-catalog tables this package reads.
+type catalogTables struct {
+	mqtt          hacatalog.MQTT
+	relations     hacatalog.Relations
+	deviceClasses map[string][]string
+	sensor        hacatalog.Sensor
+}
+
+// loadCatalog decodes the tables once per process. Since go-ha-catalog
+// v0.5.0 every Load call returns a fresh deep copy (about 0.33 ms and 287 KB
+// for LoadMQTT alone), which Validate, ValidateBody, Inspect and Render paid
+// on every call. This package only reads the tables, so one copy serves all
+// of them: nothing here may write to a table it gets from loadCatalog. The
+// data is embedded, so an error is the same on every call and is kept too.
+var loadCatalog = sync.OnceValues(func() (catalogTables, error) {
+	var t catalogTables
+	var err error
+	if t.mqtt, err = hacatalog.LoadMQTT(); err != nil {
+		return catalogTables{}, fmt.Errorf("discovery: load catalog: %w", err)
+	}
+	if t.relations, err = hacatalog.LoadRelations(); err != nil {
+		return catalogTables{}, fmt.Errorf("discovery: load catalog relations: %w", err)
+	}
+	if t.deviceClasses, err = hacatalog.LoadDeviceClasses(); err != nil {
+		return catalogTables{}, fmt.Errorf("discovery: load catalog device classes: %w", err)
+	}
+	if t.sensor, err = hacatalog.LoadSensor(); err != nil {
+		return catalogTables{}, fmt.Errorf("discovery: load catalog sensor tables: %w", err)
+	}
+	return t, nil
+})
+
 func loadTables() (hacatalog.MQTT, hacatalog.Relations, map[string][]string, error) {
-	mqtt, err := hacatalog.LoadMQTT()
-	if err != nil {
-		return mqtt, hacatalog.Relations{}, nil, fmt.Errorf("discovery: load catalog: %w", err)
-	}
-	relations, err := hacatalog.LoadRelations()
-	if err != nil {
-		return mqtt, relations, nil, fmt.Errorf("discovery: load catalog relations: %w", err)
-	}
-	deviceClasses, err := hacatalog.LoadDeviceClasses()
-	if err != nil {
-		return mqtt, relations, nil, fmt.Errorf("discovery: load catalog device classes: %w", err)
-	}
-	return mqtt, relations, deviceClasses, nil
+	t, err := loadCatalog()
+	return t.mqtt, t.relations, t.deviceClasses, err
 }
 
 func sanitizeCheck(s string) string {

@@ -30,6 +30,25 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: `sukramj.dev/go-mqtt` v1.9.0 (was v1.8.0) and
+  `sukramj.dev/go-ha-catalog` v0.5.0 (was v0.4.0). go-mqtt v1.9.0 is
+  additive; none of the identifiers it deprecates is used here.
+  go-ha-catalog v0.5.0 returns a deep copy from every `Load…` call.
+- `discovery` decodes the catalog once per process instead of on every
+  `Validate`, `ValidateBody`, `Inspect` and `Render` call; under
+  go-ha-catalog v0.5.0 each decode allocated about 290 KB. The answers are
+  unchanged: the 7 890 results of `Validate`, `ValidateBody` and `Inspect`
+  over the equivalence corpus of `TestValidateIsUnchanged` are identical
+  under the v0.4.0 and the v0.5.0 tables (measured 2026-11-30), and the
+  table rows that differ between the two (`radio_frequency` device classes,
+  a blank unit for three `number` device classes) are rows `discovery` does
+  not read.
+- `discovery/gen_fields.go` regenerated from the go-ha-catalog v0.5.0
+  snapshot (HA 2026.11.3); only the header line changes, the field set is
+  unchanged.
+
 ## [0.41.0] - 2026-11-26
 
 ### Changed

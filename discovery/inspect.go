@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
@@ -461,26 +462,24 @@ type inspectTables struct {
 	nonNumeric map[string]bool
 }
 
-func loadInspectTables() (inspectTables, error) {
-	mqtt, relations, deviceClasses, err := loadTables()
+// loadInspectTables derives Inspect's tables from the shared catalog copy
+// once per process (see loadCatalog).
+var loadInspectTables = sync.OnceValues(func() (inspectTables, error) {
+	c, err := loadCatalog()
 	if err != nil {
 		return inspectTables{}, err
 	}
-	sensor, err := hacatalog.LoadSensor()
-	if err != nil {
-		return inspectTables{}, fmt.Errorf("discovery: load catalog sensor tables: %w", err)
-	}
 	nonNumeric := map[string]bool{}
-	for _, dc := range deviceClasses[string(hacatalog.PlatformSensor)] {
-		if !slices.Contains(sensor.NumericDeviceClasses, dc) {
+	for _, dc := range c.deviceClasses[string(hacatalog.PlatformSensor)] {
+		if !slices.Contains(c.sensor.NumericDeviceClasses, dc) {
 			nonNumeric[dc] = true
 		}
 	}
 	return inspectTables{
-		mqtt: mqtt, relations: relations, deviceClasses: deviceClasses,
-		sensor: sensor, nonNumeric: nonNumeric,
+		mqtt: c.mqtt, relations: c.relations, deviceClasses: c.deviceClasses,
+		sensor: c.sensor, nonNumeric: nonNumeric,
 	}, nil
-}
+})
 
 // nonNumericSensorClasses is exported to the tests through export_test.go.
 func nonNumericSensorClasses() ([]string, error) {
