@@ -129,7 +129,9 @@ func interfaceValue(t reflect.Type, e any) reflect.Value {
 // struct fields only, as encoding/json reads them).
 func hasNonFinite(rv reflect.Value, depth int) bool {
 	if !rv.IsValid() || depth > maxNonFiniteDepth {
-		return depth > maxNonFiniteDepth
+		// Past the cut-off the walk stops; a value that deep is left to
+		// the marshal.
+		return false
 	}
 	switch rv.Kind() {
 	case reflect.Interface, reflect.Pointer:

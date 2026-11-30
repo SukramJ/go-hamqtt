@@ -105,7 +105,7 @@ func TestAComponentInheritsTheDocumentsAvailability(t *testing.T) {
 	t.Parallel()
 
 	capture := lines(
-		`{"topic":"homeassistant/device/n/config","payload":{"device":{"identifiers":["n"]},"availability":[{"topic":"loom/bridge/status"}],"components":{"temp":{"platform":"sensor","unique_id":"a","state_topic":"loom/n/temp"},"gone":{"platform":"sensor"}}}}`,
+		`{"topic":"homeassistant/device/n/config","payload":{"device":{"identifiers":["n"]},"origin":{"name":"p"},"availability":[{"topic":"loom/bridge/status"}],"components":{"temp":{"platform":"sensor","unique_id":"a","state_topic":"loom/n/temp"},"gone":{"platform":"sensor"}}}}`,
 		`{"topic":"loom/bridge/status","payload":"online"}`,
 		`{"topic":"loom/n/temp","payload":"21.5"}`)
 

@@ -15,7 +15,7 @@ import (
 // published topic outside the prefix so the capture is a full one.
 func frameFanOut(n, k int) string {
 	var b strings.Builder
-	b.WriteString(`{"topic":"homeassistant/device/d/config","payload":{"availability":[`)
+	b.WriteString(`{"topic":"homeassistant/device/d/config","payload":{"device":{"identifiers":["d"]},"origin":{"name":"p"},"availability":[`)
 	for i := range k {
 		if i > 0 {
 			b.WriteByte(',')

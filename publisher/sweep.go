@@ -377,17 +377,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		done := make(chan struct{})
 		r.retracting[t] = done
 		r.mu.Unlock()
-		err := r.tr.Publish(ctx, t, nil, r.qos, true)
-		r.mu.Lock()
-		if err == nil {
-			// Dropped from the declared set too, so a later publish of the
-			// same topic is not dedup-suppressed against the payload just
-			// cleared.
-			r.settleRetractionLocked(t, stamp)
-		}
-		delete(r.retracting, t)
-		close(done)
-		r.mu.Unlock()
+		err := r.sweepRetract(ctx, t, stamp, done)
 		if err != nil {
 			r.log.Warn("publisher.sweep.retract_failed",
 				peerAttr("topic", t),
@@ -576,4 +566,26 @@ func (r *Runtime) releaseSweepSlot() { <-r.sweepSlot }
 func configFilters(prefix string) []string {
 	p := topicPrefix(prefix)
 	return []string{p + "+/+/config", p + "+/+/+/config"}
+}
+
+// sweepRetract sends the sweep's retraction of t and ends its in-flight
+// mark in a defer, so a transport that panics cannot leave every later
+// publish of t waiting on the mark.
+func (r *Runtime) sweepRetract(ctx context.Context, t string, stamp uint64, done chan struct{}) (err error) {
+	returned := false
+	defer func() {
+		r.mu.Lock()
+		if returned && err == nil {
+			// Dropped from the declared set too, so a later publish of the
+			// same topic is not dedup-suppressed against the payload just
+			// cleared.
+			r.settleRetractionLocked(t, stamp)
+		}
+		delete(r.retracting, t)
+		close(done)
+		r.mu.Unlock()
+	}()
+	err = r.tr.Publish(ctx, t, nil, r.qos, true)
+	returned = true
+	return err
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
@@ -22,6 +24,7 @@ const textMaxLength = 255
 // helpers/config_validation.py:663-678), the encoding's type, and
 // cv.positive_int on `expire_after` / valid_message_expiry_interval.
 func (in *inspector) coreValues(key string, body map[string]any, allowed map[string]hacatalog.SchemaKey) {
+	platform, _ := body["platform"].(string)
 	for _, name := range sortedKeys(body) {
 		entry, known := allowed[name]
 		if !known || in.ignore[name] {
@@ -30,11 +33,11 @@ func (in *inspector) coreValues(key string, body map[string]any, allowed map[str
 		v := body[name]
 		var msg string
 		switch {
-		case topicKind(name) == "publish":
+		case topicKindFor(platform, name) == "publish":
 			if v != nil {
 				msg = publishTopicProblem(v)
 			}
-		case topicKind(name) == "subscribe":
+		case topicKindFor(platform, name) == "subscribe":
 			if v != nil {
 				msg = subscribeTopicProblem(v)
 			}
@@ -47,7 +50,9 @@ func (in *inspector) coreValues(key string, body map[string]any, allowed map[str
 		case name == "message_expiry_interval":
 			msg = expiryProblem(v)
 		case name == "expire_after":
-			if n, ok := asFloat(v); !ok || n < 0 {
+			// cv.positive_int: Coerce(int) truncates a float and needs an
+			// integer literal in a string.
+			if !positiveInt(v) {
 				msg = "not a non-negative whole number of seconds"
 			}
 		case entry.Type == "str":
@@ -60,7 +65,7 @@ func (in *inspector) coreValues(key string, body map[string]any, allowed map[str
 			continue
 		}
 		kind := KindKeyValue
-		if topicKind(name) != "" {
+		if topicKindFor(platform, name) != "" {
 			kind = KindTopic
 		}
 		in.comp(kind, key, SeverityError, []string{name}, fmt.Sprintf(
@@ -156,4 +161,20 @@ func (in *inspector) entityBlocks(key string, body map[string]any) {
 		}
 		in.originBlock(org, "origin", refuse)
 	}
+}
+
+// positiveInt is cv.positive_int (helpers/config_validation.py:184 at
+// 2026.11.3): Coerce(int) — a number truncated toward zero, a bool as 0 or 1,
+// a string only as an integer literal — then not negative.
+func positiveInt(v any) bool {
+	switch x := v.(type) {
+	case float64:
+		return math.Trunc(x) >= 0
+	case bool:
+		return true
+	case string:
+		n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		return err == nil && n >= 0
+	}
+	return false
 }

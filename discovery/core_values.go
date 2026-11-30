@@ -5,6 +5,7 @@ package discovery
 
 import (
 	"math"
+	"strconv"
 	"strings"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -86,14 +87,20 @@ func publishTopicProblem(v any) string {
 	return ""
 }
 
-// topicKind tells which topic validator core applies to a body key: the
+// topicKindFor tells which topic validator core applies to a body key: the
 // command topics and the two set-topics are published to
 // (valid_publish_topic), every other `…_topic` key and an availability
 // entry's `topic` are subscribed to (valid_subscribe_topic). It returns ""
 // for a key that is not a topic. Read from the platform schemas of
-// components/mqtt at 2026.11.3 (every `valid_publish_topic` is on a
+// components/mqtt at 2026.11.3 (apart from vacuum below, every
+// `valid_publish_topic` is on a
 // `*_command_topic`, `set_position_topic` or `set_fan_speed_topic`).
-func topicKind(key string) string {
+// The one platform exception: vacuum's `state_topic` is validated as a
+// publish topic (components/mqtt/vacuum.py:182 at 2026.11.3).
+func topicKindFor(platform, key string) string {
+	if platform == "vacuum" && key == "state_topic" {
+		return "publish"
+	}
 	switch {
 	case strings.HasSuffix(key, "command_topic"), key == "set_position_topic", key == "set_fan_speed_topic":
 		return "publish"
@@ -116,11 +123,17 @@ func qosProblem(v any) string {
 			n = 1
 		}
 	case string:
-		s := strings.TrimSpace(x)
-		if len(s) != 1 || s[0] < '0' || s[0] > '9' {
-			return "not 0, 1 or 2"
+		// Python's int(): surrounding blanks, a sign, leading zeros and
+		// digit underscores are accepted.
+		i, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		if err != nil {
+			u, uerr := strconv.ParseInt(strings.ReplaceAll(strings.TrimSpace(x), "_", ""), 10, 64)
+			if uerr != nil || strings.Contains(x, "__") {
+				return "not 0, 1 or 2"
+			}
+			i = u
 		}
-		n = float64(s[0] - '0')
+		n = float64(i)
 	default:
 		return "not 0, 1 or 2"
 	}
@@ -156,6 +169,9 @@ func expiryProblem(v any) string {
 		if x < 0 {
 			return "must not be negative"
 		}
+		return ""
+	case bool:
+		// isinstance(True, int) holds in Python: True is 1, False 0.
 		return ""
 	case map[string]any:
 		return ""

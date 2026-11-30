@@ -245,3 +245,41 @@ func TestNumericTopicBaseFollowsPython(t *testing.T) {
 		}
 	}
 }
+
+// Values core's coercions accept are not refused (pre-merge P2-L1, N1, N5):
+// a connection with more than two elements (probatio.Length(2) is a
+// minimum), qos "01" / "+1" (Coerce(int)), message_expiry_interval true
+// (isinstance(True, int)), expire_after -0.5 (truncated to 0), both
+// migration keys at once, and a shared option the platform does not know
+// (stripped silently). And vacuum's state_topic is a publish topic
+// (components/mqtt/vacuum.py:182 at 2026.11.3).
+func TestCoreCoercionsAreNotRefused(t *testing.T) {
+	t.Parallel()
+	docs := map[string]string{
+		"connection triple": `{"dev":{"cns":[["mac","aa:bb:cc:dd:ee:ff","x"]]},"o":{"name":"p"},` +
+			`"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"s"}}}`,
+		"qos 01":      `{"qos":"01","dev":{"ids":["d"]},"o":{"name":"p"},"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"s"}}}`,
+		"qos +1":      `{"qos":"+1","dev":{"ids":["d"]},"o":{"name":"p"},"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"s"}}}`,
+		"expiry true": `{"message_expiry_interval":true,"dev":{"ids":["d"]},"o":{"name":"p"},"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"s"}}}`,
+	}
+	for name, doc := range docs {
+		if fs := discovery.InspectDocument(decodeDoc(t, doc), discovery.InspectOptions{}); len(fs.Errors()) != 0 {
+			t.Errorf("%s: refused, core accepts it:\n%s", name, dumpFindings(fs))
+		}
+	}
+	if fs := discovery.InspectDocument(decodeDoc(t, `{"migr_discvry":true,"migrate_discovery":true}`), discovery.InspectOptions{}); len(fs) != 0 {
+		t.Errorf("both migration keys: findings:\n%s", dumpFindings(fs))
+	}
+	inherited := decodeDoc(t, `{"cmd_t":"dev/set","dev":{"ids":["d"]},"o":{"name":"p"},"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"s"}}}`)
+	if fs := discovery.InspectDocument(inherited, discovery.InspectOptions{}); len(fs) != 0 {
+		t.Errorf("an inherited shared option is blamed on the component:\n%s", dumpFindings(fs))
+	}
+	if errs := discovery.InspectBody(hacatalog.PlatformSensor,
+		decodeDoc(t, `{"state_topic":"s","unique_id":"u","expire_after":-0.5}`), discovery.InspectOptions{}).Errors(); len(errs) != 0 {
+		t.Errorf("expire_after -0.5 refused, core truncates it to 0:\n%s", dumpFindings(errs))
+	}
+	if errs := discovery.InspectBody(hacatalog.PlatformVacuum,
+		decodeDoc(t, `{"state_topic":"s/+","command_topic":"c","unique_id":"u"}`), discovery.InspectOptions{}).Errors(); len(errs) == 0 {
+		t.Error("vacuum state_topic with a wildcard passes; core validates it as a publish topic")
+	}
+}

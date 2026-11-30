@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"time"
 )
@@ -143,13 +142,13 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 	p.mu.Lock()
 	previous := p.published[topic]
 	memo, known := p.status[topic]
-	stamp, epoch := p.stampLocked(topic), p.epoch
-	p.mu.Unlock()
-
 	sameVal := known && bytes.Equal(memo.val, val)
 	if previous.gated && sameVal && bytes.Equal(memo.ext, ext) {
+		p.mu.Unlock()
 		return false, nil
 	}
+	stamp, epoch := p.stampLocked(topic), p.epoch
+	p.mu.Unlock()
 	lc := ts
 	if sameVal && memo.lc <= ts {
 		lc = memo.lc
@@ -205,12 +204,16 @@ func (p *StatePublisher) observedAt(obs Observation) int64 {
 // marshalObservation renders the two compared halves once, so the gate and
 // the payload cannot disagree about what the value was.
 func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, err error) {
-	if nonFinite(obs.Value) || hasNonFinite(reflect.ValueOf(obs.Value), 0) {
+	if nonFinite(obs.Value) {
+		return nil, nil, ErrNonFiniteValue
+	}
+	val, err = json.Marshal(obs.Value)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
 		// A status object always carries a value, and a composite with a
 		// non-finite inside has none to give (decision 70, HQ-P2-data-59).
 		return nil, nil, ErrNonFiniteValue
 	}
-	val, err = json.Marshal(obs.Value)
 	if err == nil && string(val) == "null" {
 		return nil, nil, ErrNilStatusValue
 	}

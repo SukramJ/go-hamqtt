@@ -214,14 +214,16 @@ fine, because a change here moves them.
   its filter.
 - `RenderRawValue` states Home Assistant's 255-character limit on a state.
 - `hacheck` judges a device document as Home Assistant does: a document
-  core drops whole (no `origin`, an unknown key at any level, `~` at the
-  document level, a wildcard shared `command_topic`, …) is blocking; each
+  core drops whole (no `origin`, an unknown key at the document, device,
+  origin or child-device level, `~` at the document level, a wildcard
+  shared `command_topic`, …) is blocking; each
   component is judged as core builds it, with the document's shared
   options inherited (a platform that does not know one strips it
   silently, so it is not reported); and `Inspect`'s later rules (unit
   against device class, number bounds, topic values, …) are reported
   beside `ValidateBody`'s. `hadoctor` reads inherited state and command
-  topics.
+  topics, and reports a document core refuses whole as `malformed-config`
+  without counting its components as entities.
 - `hacheck` and `hadoctor` report a config Home Assistant cannot parse —
   invalid UTF-8, a lone surrogate escape, nesting deeper than 1 024 levels
   (core's JSON parser, orjson 3.13.0, refuses each) — instead of calling it
@@ -248,7 +250,9 @@ fine, because a change here moves them.
   `Publish`, the supersede step, the sweep) forgets a config only while no
   newer write of the same topic has started, and the claims of a published
   device document survive a failed publish or a retraction of the same
-  topic that finishes beside it.
+  topic that finishes beside it. When a newer write overtakes a retraction
+  or a write fails, the dedup gate of the topic opens, so the next
+  identical publish goes out.
 - A `Sweep` or a supersede snapshot that gives up waiting for the snapshot
   slot leaves no goroutine behind.
 - The router's and the maintenance handler's per-message diagnostics are

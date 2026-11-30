@@ -41,7 +41,9 @@ type DocumentComponent struct {
 	// component's `~` topic base applied, and — unless the component is a
 	// removal marker (platform alone) — the document's `device` (with the
 	// child's `child_device` block for a child's component) and `origin`.
-	// `platform` is kept.
+	// `platform` is kept. The maps core writes are the component's own;
+	// lists and nested values below them may be shared with the input, so
+	// a caller that changes one in place copies it first.
 	Body map[string]any
 	// Inherited lists the shared options Body took from the document,
 	// sorted. A platform whose schema does not know one strips it
@@ -100,7 +102,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 				if device != nil {
 					d, _ := copyJSON(device).(map[string]any)
 					if childBlock != nil {
-						d["child_device"] = childBlock
+						d["child_device"] = copyJSON(childBlock)
 					}
 					body["device"] = d
 				}
@@ -182,6 +184,18 @@ func InspectDocument(body map[string]any, opts InspectOptions) Findings {
 		return in.sorted()
 	}
 	for _, c := range documentComponents(doc) {
+		// A shared option the platform does not know is stripped by core
+		// without a word; it is the document's, not the component's.
+		in.ignore = opts.Ignore
+		if len(c.Inherited) > 0 {
+			in.ignore = make(map[string]bool, len(opts.Ignore)+len(c.Inherited))
+			for k, v := range opts.Ignore {
+				in.ignore[k] = v
+			}
+			for _, k := range c.Inherited {
+				in.ignore[k] = true
+			}
+		}
 		in.body(c.ID, c.Body)
 	}
 	return in.sorted()
@@ -382,7 +396,9 @@ func (in *inspector) deviceBlock(dev map[string]any, where string, refuse func([
 	}
 	for i, c := range ensureList(dev["connections"]) {
 		pair, ok := c.([]any)
-		if !ok || len(pair) != 2 {
+		// probatio.Length(2) is a minimum (schemas.py:177-179); core reads
+		// the first two elements (entity.py:1503).
+		if !ok || len(pair) < 2 {
 			refuse([]string{where + ".connections"}, "%s.connections[%d] is not a [type, value] pair", where, i)
 			continue
 		}
@@ -506,18 +522,17 @@ func (in *inspector) sharedValues(doc map[string]any, refuse func([]string, stri
 // refuses the key.
 func isMigration(body map[string]any) bool {
 	v, long := body["migrate_discovery"]
-	short, hasShort := body["migr_discvry"]
-	if hasShort && truthy(short) {
-		v, long = short, true
-	}
-	if !long {
-		return false
-	}
 	n := len(body)
-	if hasShort && !truthy(short) {
+	if short, hasShort := body["migr_discvry"]; hasShort {
 		n-- // popped by core whatever its value
+		if truthy(short) {
+			if !long {
+				n++ // and put back under the long key
+			}
+			v, long = short, true
+		}
 	}
-	return n == 1 && pyEqualsTrue(v)
+	return long && n == 1 && pyEqualsTrue(v)
 }
 
 // pyEqualsTrue is Python's `v == True` for a JSON value: true, and the

@@ -86,4 +86,22 @@ phase.
 
 ## Pre-merge read
 
-(Filled in before the pull request.)
+An Opus read of the whole branch (read-only, probes on a copy against HEAD
+and against `e5826a8`) found one medium, two lows and seven nits; all fixed
+before the pull request:
+
+| Finding | Fix | Guard |
+| --- | --- | --- |
+| M1 (medium): a retraction overtaken by a newer write of the same topic (the newer reaching the broker first, or failing) left a gated memo while the broker was empty, so the next identical publish was deduped — a regression of `ed7992c`'s stamp check | the stale retraction and a failed write open the topic's gate; memo and claims stay | `TestARetractionOvertakenByANewerPublishOpensTheGate`, `TestAFailedPublishBesideARetractionOpensTheGate` (red on the branch before the fix) |
+| L1 (low): value validators refused what core's coercions accept — a connection of more than two elements, qos `"01"`/`"+1"`, `message_expiry_interval: true`, `expire_after: -0.5` — and missed vacuum's publish-validated `state_topic` | `Length(2)` as a minimum, `Coerce(int)` rules, `topicKindFor` with the vacuum exception | `TestCoreCoercionsAreNotRefused` |
+| L2 (low): the status object pre-walked the value: refused a `json.Marshaler` rendering its own NaN and a finite value deeper than the cut-off, and walked every value on every publish | marshal first, `ErrNonFiniteValue` only on `json.UnsupportedValueError`; the depth cut-off stops the walk | `TestStatusObjectRefusesOnlyWhatJSONCannotSpell` |
+| N1: `InspectDocument` refused `{"migr_discvry":true,"migrate_discovery":true}`, which core migrates | counting as core pops and re-sets | `TestCoreCoercionsAreNotRefused` |
+| N2: components of one child shared one `child_device` map | copied per component; sharing below the rewritten maps documented | — |
+| N3: `PublishStatus` stamped before its dedup check | stamp after the decision to send | — |
+| N4: a transport panic in the sweep's retraction left the in-flight mark open | `sweepRetract` ends the mark in a defer, settles only after a return | — |
+| N5: `InspectDocument` blamed a component for an inherited shared option its platform strips | the component's inherited keys are ignored | `TestCoreCoercionsAreNotRefused` |
+| N6: CHANGELOG said an unknown key "at any level" is blocking | reworded (document, device, origin, child-device level) | — |
+| N7: `hadoctor` judged the components of a document core refuses whole | reported as `malformed-config`, no entities | `TestARefusedDocumentHasNoEntities` |
+
+The full gate also found nine lint findings (errcheck, exhaustive,
+gocritic ×3, prealloc, thelper, tparallel, unused), fixed in the branch.

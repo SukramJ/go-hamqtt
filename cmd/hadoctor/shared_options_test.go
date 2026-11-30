@@ -31,3 +31,19 @@ func TestAnInheritedStateTopicIsJudged(t *testing.T) {
 		}
 	}
 }
+
+// A document Home Assistant refuses whole creates no entity: hadoctor
+// reports it as malformed and judges none of its components (pre-merge N7).
+func TestARefusedDocumentHasNoEntities(t *testing.T) {
+	t.Parallel()
+	c, err := load(strings.NewReader(lines(
+		`{"topic":"homeassistant/device/n/config","payload":{"dev":{"ids":["n"]},"cmps":{"t":{"p":"sensor","uniq_id":"u","stat_t":"dead"}}}}`)),
+		"homeassistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := diagnose(c)
+	if c.entities != 0 || len(found) != 1 || found[0].kind != "malformed-config" {
+		t.Errorf("entities = %d, found = %+v; want no entity and one malformed-config", c.entities, found)
+	}
+}

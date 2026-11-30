@@ -674,11 +674,18 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		// keep the sweep off a topic that carries a previous build's config
 		// and that this process has just failed to overwrite — the one case
 		// where the orphan really is one.
+		r.mu.Lock()
 		if !retraction {
-			r.mu.Lock()
 			r.unannounceLocked(topic)
-			r.mu.Unlock()
 		}
+		// What the broker holds is unknown after a failed write, and a
+		// retraction beside it may have cleared the topic: the next
+		// publish of the remembered bytes must not be deduped (P2-M1).
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
+		}
+		r.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 	}
 
@@ -1059,6 +1066,14 @@ func (r *Runtime) dropClaimsLocked(topic string, keys map[string]bool) {
 // per-entity configs it keeps (HQ-P2-conc-100, HQ-P2-conc-101).
 func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
 	if r.writes[topic] != stamp {
+		// A newer write started beside this retraction and keeps what it
+		// records, but the order the two reached the broker in is unknown:
+		// the empty retained may have landed last. The gate opens, so the
+		// next publish of the same bytes goes out (pre-merge P2-M1).
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
+		}
 		return false
 	}
 	delete(r.declared, topic)

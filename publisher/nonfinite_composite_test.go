@@ -57,3 +57,26 @@ func TestNonFiniteInsideACompositeValue(t *testing.T) {
 		t.Errorf("finite composite: %s, %v", env, err)
 	}
 }
+
+// marshalNaNAsNull renders its NaN itself, so its JSON is finite.
+type marshalNaNAsNull struct{ F float64 }
+
+func (marshalNaNAsNull) MarshalJSON() ([]byte, error) { return []byte(`{"f":null}`), nil }
+
+// The status object refuses only what the marshal cannot spell (pre-merge
+// P2-L2): a json.Marshaler that renders its own NaN and a finite value
+// nested deeper than the walk's cut-off are published.
+func TestStatusObjectRefusesOnlyWhatJSONCannotSpell(t *testing.T) {
+	t.Parallel()
+	p := &StatePublisher{}
+	if _, _, err := p.marshalObservation(Observation{Value: marshalNaNAsNull{F: math.NaN()}}); err != nil {
+		t.Errorf("a Marshaler with its own NaN: %v", err)
+	}
+	var deep any = 1.0
+	for range maxNonFiniteDepth + 10 {
+		deep = []any{deep}
+	}
+	if _, _, err := p.marshalObservation(Observation{Value: deep}); err != nil {
+		t.Errorf("a finite value nested deep: %v", err)
+	}
+}

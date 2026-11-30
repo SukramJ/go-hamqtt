@@ -299,6 +299,17 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
 		cfg := &config{form: topic.Form}
 		if topic.Form == dump.FormBundle {
+			// A document core refuses whole creates no entity, so none of
+			// its components is judged (pre-merge N7).
+			for _, f := range discovery.InspectDocument(raw, discovery.InspectOptions{}) {
+				if f.Scope == discovery.ScopeDocument && f.Severity == discovery.SeverityError {
+					c.retain(rec.Topic, &config{problem: &diagnosis{
+						topic.Label(), "malformed-config",
+						f.Message,
+					}})
+					return nil
+				}
+			}
 			cfg.frame = availabilityTopics(body)
 			// Each component as core builds it: the document's shared
 			// options (state and command topics among them) merged where
