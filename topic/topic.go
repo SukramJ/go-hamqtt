@@ -25,6 +25,8 @@
 package topic
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"unicode"
 
@@ -273,7 +275,8 @@ var transliterations = strings.NewReplacer(
 // or entities whose inputs differ only in what Slug drops, and nothing
 // downstream reports that across devices. A caller whose identifiers can
 // differ only in such characters, or carry no Latin letter or digit at all,
-// must make them distinct before calling it.
+// must make them distinct before calling it — [SlugID] does that for the
+// placeholder case.
 //
 // Slug's output is frozen byte for byte (owner decision 69): it is a node
 // id and part of a unique id in every consumer on the discovery defaults,
@@ -282,6 +285,31 @@ var transliterations = strings.NewReplacer(
 func Slug(s string) string {
 	out, _ := slug(s)
 	return out
+}
+
+// SlugID is [Slug] for an identity: it returns exactly what Slug returns,
+// except for a non-empty input Slug keeps nothing of — no Latin letter,
+// digit or hyphen after transliteration, such as `温度` or `!!` — where Slug
+// answers its placeholder `x` for all of them alike. There SlugID answers
+// `x_` and the first 8 hex digits of the SHA-256 of the input bytes, so two
+// such names keep distinct ids and the same name always gets the same one.
+//
+// The empty input stays `x`. An input that slugs to `x` because it keeps an
+// `x` (`x`, `X`, `x!!`) stays `x` too: only the placeholder is replaced.
+// Adopting SlugID moves no id except those that collided on the
+// placeholder; a caller that compared Slug's output with "x" to detect "no
+// usable name" must compare against the empty input instead.
+//
+// The hash is over the raw bytes, and Go's standard library has no Unicode
+// normalisation: the NFC and NFD spellings of one name (a precomposed `é`
+// and `e` plus a combining accent) hash to different ids.
+func SlugID(s string) string {
+	out, placeholder := slug(s)
+	if !placeholder || s == "" {
+		return out
+	}
+	sum := sha256.Sum256([]byte(s))
+	return "x_" + hex.EncodeToString(sum[:4])
 }
 
 // slug is [Slug], also reporting whether the result is the placeholder for
