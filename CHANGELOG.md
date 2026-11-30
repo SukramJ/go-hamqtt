@@ -241,6 +241,21 @@ fine, because a change here moves them.
   No Local there and go-mqtt refuses to encode it, so such a router never
   started. `CheckDisjoint` is that route's only echo guard.
 
+- **Behaviour:** `Runtime.PublishBundle` refuses a node id Home Assistant
+  ignores (empty, or outside `[a-zA-Z0-9_-]`) with an error wrapping
+  `discovery.ErrUnpublishable`, also without `Config.Contain`; it used to
+  publish `<prefix>/device//config` and report success.
+- **Behaviour:** the runtime's memos follow the broker more closely: a
+  supersede retraction or a config publish in flight while the connection
+  is reset is not recorded as done for the new connection (it is sent
+  again); publishing a config topic again clears its supersede memo, so the
+  next document of the other form retracts it again; the per-entity topics
+  a document's withheld components keep from the sweep are replaced only
+  once the new document is published (the old and new sets are both spared
+  until then), and are released when the document is retracted (`Retract`,
+  an empty `Publish` or the sweep). `Runtime.Retract` skips an empty topic,
+  as `StatePublisher.Evict` does.
+
 ### Removed
 
 - **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,

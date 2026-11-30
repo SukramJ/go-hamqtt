@@ -376,6 +376,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// topic is not dedup-suppressed against the payload just cleared.
 		r.mu.Lock()
 		delete(r.declared, t)
+		r.keepLocked(t, nil)
 		r.mu.Unlock()
 		result.Retracted = append(result.Retracted, t)
 	}

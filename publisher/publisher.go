@@ -44,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -594,7 +595,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		r.mu.Unlock()
 		return false, nil
 	}
-	stamp := r.stampLocked(topic)
+	stamp, epoch := r.stampLocked(topic), r.epoch
 	if !retraction {
 		r.announced[topic] = true
 	}
@@ -618,12 +619,26 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	// boot that hits an outage; caching the payload anyway would make the
 	// next identical one hit the dedup gate and publish nothing, leaving the
 	// entity absent until the operator restarts the daemon.
+	//
+	// A memo write carries the epoch it was decided in: a reset while the
+	// publish was in flight means the bytes may have gone to the dying
+	// connection, so the gate stays open and the next publish resends them
+	// (HQ-P1-conc-51).
 	r.mu.Lock()
 	if retraction {
 		delete(r.declared, topic)
 		delete(r.announced, topic)
+		// A retracted document withholds nothing any more (HQ-P1-disc-50).
+		r.keepLocked(topic, nil)
 	} else {
-		r.declared[topic] = cachedWrite{payload: bytes.Clone(payload), gated: r.writes[topic] == stamp}
+		r.declared[topic] = cachedWrite{
+			payload: bytes.Clone(payload),
+			gated:   r.writes[topic] == stamp && r.epoch == epoch,
+		}
+		// The topic is retained again: a later publish of the other form
+		// must retract it again rather than trust the memo of an earlier
+		// retraction (HQ-P1-conc-52).
+		delete(r.superseded, topic)
 		// The in-flight claim has done its work: declared carries the
 		// claim from here on, and an entry left behind would keep one per
 		// config topic ever written.
@@ -688,6 +703,14 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	if b == nil {
 		return false, errors.New("publisher: nil bundle")
 	}
+	if !coreID(b.NodeID) {
+		// Home Assistant ignores <prefix>/device/<id>/config for an id
+		// outside its TOPIC_MATCHER (components/mqtt/discovery.py:75-78,
+		// :604-611 at 2026.11.3): the document would be published, counted
+		// as declared and never read (HQ-P1-disc-51).
+		return false, fmt.Errorf("publisher: bundle %q: %w: node id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
+			b.NodeID, discovery.ErrUnpublishable)
+	}
 	r.checkGeneration()
 	if r.cfg.Contain != nil {
 		contained, err := r.contain(b)
@@ -703,7 +726,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	// BundleConfigTopic rather than [discovery.Bundle.Topic] so a prefix
 	// written with a trailing slash addresses the same tree the parser reads.
 	topic := BundleConfigTopic(r.cfg.Prefix, b.NodeID)
-	r.keep(topic, WithheldTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...))
+	withheld := WithheldTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)
 
 	// Checked before the retraction, not after: a repeat publish must not
 	// tear down the per-entity topics a second time, and on a steady-state
@@ -712,13 +735,23 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	previous, declared := r.declared[topic]
 	r.mu.Unlock()
 	if declared && previous.gated && bytes.Equal(previous.payload, payload) {
+		r.keep(topic, withheld)
 		return false, nil
 	}
 
+	// Until the new document is on the broker the old one may still be
+	// what Home Assistant reads, so both documents' withheld topics stay
+	// spared; the new set alone applies once the publish succeeded
+	// (HQ-P1-err-50).
+	r.keepUnion(topic, withheld)
 	if err := r.supersede(ctx, SupersededTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)); err != nil {
 		return false, err
 	}
-	return r.Publish(ctx, topic, payload)
+	sent, err := r.Publish(ctx, topic, payload)
+	if err == nil {
+		r.keep(topic, withheld)
+	}
+	return sent, err
 }
 
 // contain applies [Config.Contain] to b and reports what it did.
@@ -749,6 +782,25 @@ func (r *Runtime) contain(b *discovery.Bundle) (*discovery.Bundle, error) {
 func (r *Runtime) keep(bundleTopic string, topics []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.keepLocked(bundleTopic, topics)
+}
+
+// keepUnion adds topics to what bundleTopic keeps, without dropping what the
+// previous publish kept.
+func (r *Runtime) keepUnion(bundleTopic string, topics []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	union := append([]string(nil), r.kept[bundleTopic]...)
+	for _, t := range topics {
+		if !slices.Contains(union, t) {
+			union = append(union, t)
+		}
+	}
+	r.keepLocked(bundleTopic, union)
+}
+
+// keepLocked is [Runtime.keep] for a caller that holds mu.
+func (r *Runtime) keepLocked(bundleTopic string, topics []string) {
 	for _, t := range r.kept[bundleTopic] {
 		r.keptCount[t]--
 		if r.keptCount[t] <= 0 {
@@ -877,6 +929,7 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 		if !done {
 			r.stampLocked(t)
 		}
+		epoch := r.epoch
 		r.mu.Unlock()
 		if done {
 			continue
@@ -885,7 +938,13 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 			return fmt.Errorf("publisher: retract superseded %s: %w", t, err)
 		}
 		r.mu.Lock()
-		r.superseded[t] = true
+		// Only while the connection it was sent on is still the current
+		// one: a reset in between means the retraction may have gone to a
+		// dying socket, and the new connection must send it again
+		// (HQ-P1-conc-51).
+		if r.epoch == epoch {
+			r.superseded[t] = true
+		}
 		// An empty payload is a retraction, not a declaration. Leaving the
 		// topic declared would keep a cleared entity in the set the sweep
 		// treats as live, and the birth resync would replay an empty
@@ -998,10 +1057,17 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 //
 // Best-effort across the list: one topic a broker refuses must not leave the
 // rest of a removed device's entities standing in Home Assistant. Every
-// failure is joined so the caller sees the whole picture.
+// failure is joined so the caller sees the whole picture. An empty topic is
+// skipped. Retracting a device document also releases the per-entity topics
+// its withheld components kept from the sweep ([Runtime.Kept]).
 func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 	var errs []error
 	for _, t := range topics {
+		if t == "" {
+			// Skipped, as [StatePublisher.Evict] skips it: there is no
+			// such topic to clear (HQ-P1-err-51).
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			// A cancelled context is a shutdown, not a per-topic failure.
 			errs = append(errs, err)
@@ -1017,6 +1083,7 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		r.mu.Lock()
 		delete(r.declared, t)
 		delete(r.announced, t)
+		r.keepLocked(t, nil)
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)
