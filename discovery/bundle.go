@@ -22,9 +22,10 @@
 // with. [Contain] turns that into the document Home Assistant would accept:
 // components it refuses are withheld (never tombstoned), the rest published.
 // Home Assistant refuses a whole device document for very little — its
-// device and origin blocks, and a component's `platform` or `unique_id` —
-// and everything else one entity at a time; the comment at the top of
-// inspect.go has the rule and the core references.
+// device and origin blocks, the document-level shared options and
+// child devices, duplicate component ids, and a component's `platform` or
+// `unique_id` — and everything else one entity at a time; the comment at
+// the top of inspect.go has the rule and the core references.
 package discovery
 
 import (

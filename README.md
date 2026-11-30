@@ -12,9 +12,10 @@ vocabulary.
 
 Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/adr/0070-shared-ha-discovery-model-module.md).
 
-> **Status: v0.x.** The API will move while openccu-loom migrates onto it —
-> that migration is the design's proof, and finding a wrong signature there is
-> the point. Pin an exact version.
+> **Status: v0.x.** openccu-loom and the bridges run on it; v1.0.0 is a
+> separate decision after the consumers have lifted onto the reviewed API.
+> Until then a minor release may break the API, each break with a migration
+> note in `CHANGELOG.md`. Pin an exact version.
 
 ## What is here
 
@@ -358,15 +359,16 @@ with a finding is the next section.
 ## Validation and containment
 
 Home Assistant does not refuse a device document because one of its
-components is wrong. Read off core 2026.10.0b2 and exercised against its real
-schemas:
+components is wrong. Read at core 2026.11.3 (whose schemas are built with
+`probatio`; the classes were last exercised against real schemas at
+2026.10.0b2, see the header of `discovery/inspect.go`):
 
-| Home Assistant refuses… | for | where |
+| Home Assistant refuses… | for | where (`homeassistant/components/…`) |
 | --- | --- | --- |
-| the **whole document** | a `device` block without identifier or connection; a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id` | `components/mqtt/schemas.py:123-156, 199-227`, applied in `discovery.py:304-313` |
-| **one entity** | everything its platform schema rejects (a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, …), and what the entity itself rejects when added (`entity_category: config` on a sensor or binary sensor) | `components/mqtt/entity.py:324-347`; `sensor/__init__.py:305-313`; `binary_sensor/__init__.py:76-83` |
-| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` |
-| **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/__init__.py:620-645` |
+| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids and malformed `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
+| **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:394-439`; `entity_category`: `mqtt/util.py:353-365` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
+| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`) |
+| **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/entity.py:547-572` |
 
 Three entry points follow from that:
 

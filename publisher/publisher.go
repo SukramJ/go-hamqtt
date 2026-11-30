@@ -632,6 +632,17 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // re-validates each. Comparing the bytes turns that into zero, and the false
 // return value is what lets a consumer count the difference.
 //
+// The gate records what was sent, not what Home Assistant applied. Core
+// 2026.11.3 handles a discovery message whose entity is still being added
+// by queueing it; for a device document it queues the first such
+// component and returns, dropping the components after it
+// (homeassistant/components/mqtt/discovery.py:749-757). A document changed
+// while Home Assistant is still adding its previous version's entities —
+// most likely during Home Assistant's own startup — can therefore be
+// applied only in part, and publishing the same bytes again sends nothing.
+// [Runtime.Republish], which a birth replay runs, bypasses the gate and
+// cures it; so does the next document that differs.
+//
 // An empty payload is a retraction and leaves the topic out of the declared
 // set rather than recording it, so that set keeps naming exactly the entities
 // this process drives — which is the set the sweep and the birth resync both
@@ -767,6 +778,9 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // change of the document. After the first retraction the broker holds nothing
 // there, so a second is a message for nothing — and a boot that rewrites a
 // device forty times would otherwise send forty rounds of them.
+//
+// The dedup gate of [Runtime.Publish] applies, including its note on a
+// document Home Assistant applied only in part.
 //
 // # Containment
 //

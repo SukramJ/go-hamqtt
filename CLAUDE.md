@@ -48,8 +48,8 @@ Dependencies point strictly downward:
 
 **Nothing in `model` imports `topic`.** That is not a style preference — it is
 what mechanically prevents the model from formatting a topic, which is what
-lets six projects with six topic schemas share one model. A change that makes
-`model` depend on `topic` breaks the whole premise.
+lets every consumer, each with its own topic schema, share one model. A
+change that makes `model` depend on `topic` breaks the whole premise.
 
 ## Decisions that are settled
 
@@ -71,15 +71,16 @@ lets six projects with six topic schemas share one model. A change that makes
   against.
 - **Availability is a list of levels**, and the connectivity-sensor case is
   expressed by *omission* (`BridgeOnly()`), not by an opt-out flag.
-- **v0.x** until loom and the first bridge run on this. Go cannot express a
-  SemVer major without a `/vN` path change.
+- **v0.x** until the owner decides v1.0.0, after the consumers have lifted
+  onto the reviewed API (review decision 57). Go cannot express a SemVer
+  major without a `/vN` path change.
 
 ## Things that will bite
 
 - **`object_id` is not a legal discovery key.** Home Assistant replaced it with
-  `default_entity_id` and drops unknown keys silently. All six reference
-  implementations still publish it and get nothing for it. Do not add it back
-  because a bridge's code has it.
+  `default_entity_id` and drops unknown keys silently. The six reference
+  implementations published it when this module was extracted (ADR 0070)
+  and got nothing for it. Do not add it back because a bridge's code has it.
 - **`DeviceClass` is a plain string, deliberately.** Home Assistant declares a
   separate device-class enum *per platform* — "energy" is a sensor class,
   "garage" a cover class — so a single typed field would have to pick one and
@@ -90,13 +91,14 @@ lets six projects with six topic schemas share one model. A change that makes
   rewrites some spellings (most importantly the micro sign U+00B5 to U+03BC)
   and discards a config that disagrees. The validator catches it.
 - **Home Assistant does not refuse a device document for a bad component.**
-  It refuses the whole document only over `device`/`origin` and a
-  component's `platform`/`unique_id`; everything else costs one entity, and
-  unknown keys are stripped. `Validate` is all-or-nothing and FROZEN — a
-  stricter answer would newly withhold documents in six consumers;
-  `TestValidateIsUnchanged` compares it with the v0.36.0 copy. New rules go
-  into `Inspect` (each with a core file:line), and `Contain` is the
-  publish-path answer. A withheld component must never become a tombstone:
+  It refuses the whole document only over `device`/`origin`, the
+  document-level shared options and child devices, duplicate component ids
+  and a component's `platform`/`unique_id`; everything else costs one
+  entity, and unknown keys are stripped. `Validate` is all-or-nothing and
+  FROZEN — a stricter answer would newly withhold documents in every
+  consumer; `TestValidateIsUnchanged` compares it with the v0.36.0 copy.
+  New rules go into `Inspect` (each with a core file:line), and `Contain`
+  is the publish-path answer. A withheld component must never become a tombstone:
   a platform-only entry deletes the entity and its registry entry.
 - **Suppression hides the entity, not the datapoint.** The suppressed slots
   must keep publishing, because the suppressing entity's discovery references
@@ -263,8 +265,9 @@ doubling.
 - **The pipeline's guards before the pull request, not after.** The local
   guard set is `make check` (vet, fmt-check, lint, race tests) and
   `make generate-check`, which together run what the lint and test jobs of
-  `.github/workflows/ci.yml` run, plus `make cover-check`. A red pipeline
-  costs a round of coordinator turns.
+  `.github/workflows/ci.yml` run, plus `make cover-check`, `make vuln` and
+  `make fuzz-smoke`, the other CI jobs. A red pipeline costs a round of
+  coordinator turns.
 - **Agents read what the brief names.** An implementing agent gets the
   file list and the pinned sources in the brief, reads those, and reports
   in the fixed shape; it does not survey the tree. One agent per brief;
@@ -291,7 +294,7 @@ doubling.
 - **No build artefacts in the tree.** `cmd/` is built with `make tools`
   into the ignored `bin/`. A compiled binary committed at the root ships in
   every `go get` of this module, on every platform, and a 3.6 MB one did
-  until it was untracked — see the Unreleased CHANGELOG entry.
+  until it was untracked — see the `[0.34.1]` CHANGELOG entry.
 - **A CHANGELOG note about a consumer states a capability, not a
   diagnosis.** Never "repository X has defect Y at file F line L" in the
   present tense: this module cannot observe a consumer's tree, so such a
