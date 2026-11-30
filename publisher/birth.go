@@ -50,7 +50,19 @@ var ErrRuntimeClosed = errors.New("publisher: runtime closed")
 // it. A consumer that puts its OWN availability topic here — one measured
 // bridge does, at `<prefix>/status/lwt` — has published it into somebody
 // else's tree, where no entity references it and nothing reads it.
+//
+// Deprecated: under a non-default discovery prefix this is not where Home
+// Assistant announces itself (decision 72). A consumer that subscribes to
+// the birth message itself takes the topic the runtime watches from
+// [Runtime.BirthTopic].
 func BirthTopic(prefix string) string { return topicPrefix(prefix) + "status" }
+
+// BirthTopic is the topic [Runtime.WatchBirth] listens on: the resolved
+// [Config.BirthTopic], [DefaultBirthTopic] unless the consumer set one,
+// whatever the discovery prefix. A consumer that subscribes to Home
+// Assistant's birth message on its own subscribes here, so the two agree
+// (HQ-P4-api-145).
+func (r *Runtime) BirthTopic() string { return r.cfg.BirthTopic }
 
 // Will is the Last Will a consumer must configure on its MQTT connection for
 // its availability policy to mean anything.

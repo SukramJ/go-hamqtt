@@ -75,3 +75,16 @@ func TestInboundErrorsCutPeerStrings(t *testing.T) {
 		})
 	}
 }
+
+// HQ-P4-api-145: the runtime names the topic it watches, and it is Home
+// Assistant's default whatever the discovery prefix (decision 72), so a
+// consumer subscribing on its own no longer derives it from the prefix.
+func TestP4RuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
+	t.Parallel()
+	if got := New(newFake(), Config{Prefix: "x"}).BirthTopic(); got != DefaultBirthTopic {
+		t.Errorf("BirthTopic() under prefix x = %q, want %q", got, DefaultBirthTopic)
+	}
+	if got := New(newFake(), Config{BirthTopic: "ha/status"}).BirthTopic(); got != "ha/status" {
+		t.Errorf("BirthTopic() with Config.BirthTopic = %q, want ha/status", got)
+	}
+}

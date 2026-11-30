@@ -355,8 +355,7 @@ wins"; there is only "later wins".
 **Capability interfaces are the extension mechanism.** Not implementing one is
 the opt-out, so adding a capability is additive by construction — which matters
 when the consumers (nine on 2026-11-30) pin the module. `Commander`, `Suppressor`, `Deriver`,
-`OriginPolicy`, `EntitySource`, `Enricher`, `discovery.Builder`,
-`discovery.Dynamic`.
+`OriginPolicy`, `EntitySource`, `Enricher`, `discovery.Builder`.
 
 **Validation is not optional.** Home Assistant reports a refused document or
 entity only in its own log — nothing on the wire — so an invalid payload is
