@@ -201,8 +201,9 @@ type Config struct {
 	// of on every topic the legacy forms name.
 	//
 	// The blind round is not free: Home Assistant checks the discovery
-	// topic before it looks at the payload (core
-	// components/mqtt/entity.py:1153-1187), so every empty retraction that
+	// topic before it looks at the payload (core 2026.11.3
+	// components/mqtt/entity.py:1355-1390, the entity update path; the
+	// empty-payload branch follows at :1393), so every empty retraction that
 	// reaches an entity already owned by a device document is logged as
 	// `Received a conflicting MQTT discovery message` — and the round
 	// repeats on every connection. Measured on 2026-10-12: 79 such
@@ -213,8 +214,10 @@ type Config struct {
 	// snapshot window over the discovery prefix ([Config.SweepWindow]) and
 	// remembers which config topics hold a retained payload; a topic this
 	// process published on the connection counts as held too. Topics
-	// outside the prefix, and every topic when the snapshot cannot be
-	// taken, are retracted as before.
+	// outside the prefix are retracted as before, and so is every topic
+	// when the snapshot cannot be taken — for the rest of the connection,
+	// so a broker that refuses the window costs one warning, not one per
+	// bundle.
 	//
 	// Off by default because the window is a trade: the first bundle on a
 	// connection waits for it, and a window that ends before the broker
@@ -334,6 +337,18 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // publish blocks on a broker acknowledgement, and holding the claim lock
 // across it would stall every other publisher and the sweep behind one slow
 // PUBACK.
+//
+// One further contract, and it is the caller's, as on [StatePublisher]: a
+// given config topic must be published by one goroutine at a time. Two
+// concurrent publishes of different payloads to one retained topic already
+// leave the broker's retained value undefined — the transport applies one
+// and acknowledges the other first — and the dedup cache cannot be more
+// definite than the wire: it may end up holding the payload the broker did
+// not keep, and then skip that payload the next time it is offered. The
+// runtime's own replay ([Runtime.Republish], and the birth resync that calls
+// it) is not a second caller in this sense; it stamps its writes so that a
+// publish racing it keeps its dedup gate open. Every consumer in the family
+// drives a config topic from one source.
 type Runtime struct {
 	tr  Transport
 	cfg Config
@@ -365,14 +380,17 @@ type Runtime struct {
 	// message out to its subscribers — the sweep's own snapshot
 	// subscription included — before Publish returns, so a claim taken only
 	// afterwards arrives too late to keep the sweep off a config being
-	// written right now.
+	// written right now. The mark is dropped when the publish returns,
+	// either way: on success declared carries the claim.
 	announced map[string]bool
 	// superseded records the topics retracted to clear the way for the
 	// other discovery form. See [Runtime.PublishBundle].
 	superseded map[string]bool
 	// observed is the set of config topics the broker retained when this
 	// connection's snapshot was taken, and observedTaken whether one has
-	// been. Only consulted with [Config.SupersedeObserved].
+	// been. Taken with a nil set means the snapshot failed and this
+	// connection retracts blindly. Only consulted with
+	// [Config.SupersedeObserved].
 	observed      map[string]bool
 	observedTaken bool
 	// epoch counts resets, so a snapshot whose window spanned one is not
@@ -582,6 +600,10 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		delete(r.announced, topic)
 	} else {
 		r.declared[topic] = cachedWrite{payload: bytes.Clone(payload), gated: r.writes[topic] == stamp}
+		// The in-flight claim has done its work: declared carries the
+		// claim from here on, and an entry left behind would keep one per
+		// config topic ever written.
+		delete(r.announced, topic)
 		// Grow-only, and deliberately not cleared by the retraction branch
 		// above: having published a topic is a fact about this process that
 		// a later retraction does not undo, and a retraction that did not
@@ -894,8 +916,11 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 
 	var mu sync.Mutex
 	seen := map[string]bool{}
-	collect := func(topic string, payload []byte, _ bool) {
-		if len(payload) == 0 {
+	collect := func(topic string, payload []byte, retained bool) {
+		// Only the subscribe-time replay says what the broker retains; a
+		// live publish inside the window says nothing about it, as in
+		// [Runtime.Sweep]'s collector.
+		if !retained || len(payload) == 0 {
 			return
 		}
 		if _, ok := ParseConfigTopic(r.cfg.Prefix, topic); !ok {
@@ -905,13 +930,21 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		seen[topic] = true
 		mu.Unlock()
 	}
-	if err := r.snapshot(ctx, topicPrefix(r.cfg.Prefix)+"#", r.cfg.SweepWindow, collect); err != nil {
+	if err := r.snapshot(ctx, configFilters(r.cfg.Prefix), r.cfg.SweepWindow, collect); err != nil {
 		if ctx.Err() != nil {
 			return nil, err
 		}
 		// A snapshot that cannot be taken must not cost the migration:
-		// fall back to the blind round for this call and try again on the
-		// next one.
+		// fall back to the blind round. A broker that refused it once
+		// (an ACL on the prefix, a SUBACK failure) refuses it again, so
+		// the failure is remembered for the connection — a taken
+		// snapshot with no set is the blind round — rather than retried,
+		// and warned about, on every following bundle.
+		r.mu.Lock()
+		if r.epoch == epoch {
+			r.observed, r.observedTaken = nil, true
+		}
+		r.mu.Unlock()
 		r.log.Warn("publisher.supersede.snapshot_failed", slog.String("err", err.Error()))
 		return nil, nil
 	}
@@ -1027,6 +1060,13 @@ func (r *Runtime) resetLocked() {
 // ownership fact about a retained config that no sibling instance can forge
 // and no payload can be made to carry. [SweepRequest.SelfClaimed] is what
 // reads it, and the note there says what that does and does not buy.
+//
+// Its size is bounded by the number of distinct config topics the process
+// has ever published, not by the fleet it drives now: nothing removes an
+// entry before the Runtime is dropped, [Runtime.Reset] included. A consumer
+// whose entities come and go under fresh topics (per-client trackers, say)
+// grows it for its whole uptime; rebuilding the Runtime per connection, the
+// recommended shape, also bounds it per connection.
 func (r *Runtime) Claimed() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

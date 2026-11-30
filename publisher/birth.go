@@ -4,12 +4,12 @@
 package publisher
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +25,9 @@ const (
 	BirthPayload = discovery.PayloadOnline
 	DeathPayload = discovery.PayloadOffline
 )
+
+// birthPayload is [BirthPayload] as bytes, for the handler's comparison.
+var birthPayload = []byte(BirthPayload)
 
 // BirthTopic is where Home Assistant announces its own lifecycle,
 // `<prefix>/status`.
@@ -220,7 +223,9 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 	r.mu.Unlock()
 
 	handler := func(_ string, payload []byte, _ bool) {
-		if strings.TrimSpace(string(payload)) != BirthPayload {
+		// Compared in place: the payload may be as large as the
+		// transport's packet limit, and this runs on the read loop.
+		if !bytes.Equal(bytes.TrimSpace(payload), birthPayload) {
 			// Home Assistant emits "offline" before its own restart.
 			// Nothing to do: the configs it will re-read are already
 			// retained, and the replay belongs on the way back up.

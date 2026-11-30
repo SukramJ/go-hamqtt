@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sukramj.dev/go-hamqtt/topic"
@@ -141,8 +142,14 @@ type Instance struct {
 	shutdown sync.Once
 	// unknown limits the warning for an unknown maintenance command.
 	unknown noise
-	// refused limits the warning for a restart inside the latch.
+	// refused limits the warning for a refused restart, both reasons.
 	refused noise
+	// levelRejected, levelUnsupported and levelSet limit the loglevel
+	// warnings, one per kind.
+	levelRejected, levelUnsupported, levelSet noise
+	// lastLevel is the level last applied plus one, zero before the first,
+	// so the accepted level is said only when it changes.
+	lastLevel atomic.Int64
 }
 
 // instanceEnv is what `info` and the stats read from the process, separate
@@ -286,6 +293,11 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 //   - Anything else under `maintenance/set/` is logged at warn and ignored
 //     (spec §7).
 //
+// Each of these warnings is limited per kind — the first ten, then one in
+// every thousand, each with its running count — and an accepted level is
+// logged only when it differs from the last one applied. Topics and payloads
+// in them are cut to a few hundred bytes.
+//
 // Restart is the one `set`-shaped topic that accepts an empty payload, and
 // on purpose: spec §7 gives its payload as "any", and she — the management
 // tool this convention exists for — publishes it with an empty payload.
@@ -310,7 +322,7 @@ func (i *Instance) Register(r *CommandRouter) error {
 
 func (i *Instance) handleMaintenance(r *CommandRouter, cmd Command) {
 	if cmd.Retained {
-		i.log.Debug("publisher.maintenance.retained_drop", slog.String("topic", cmd.Topic))
+		i.log.Debug("publisher.maintenance.retained_drop", peerAttr("topic", cmd.Topic))
 		return
 	}
 	switch cmd.Remainder {
@@ -341,30 +353,48 @@ func (i *Instance) setLogLevel(cmd Command, v SetValue) {
 	case "debug":
 		level = slog.LevelDebug
 	default:
-		i.log.Warn("publisher.maintenance.loglevel_rejected",
-			slog.String("topic", cmd.Topic), peerAttr("payload", string(cmd.Payload)))
+		if n, ok := i.levelRejected.tick(); ok {
+			i.log.Warn("publisher.maintenance.loglevel_rejected",
+				peerAttr("topic", cmd.Topic), peerAttr("payload", string(cmd.Payload)),
+				slog.Uint64("count", n))
+		}
 		return
 	}
 	if i.cfg.SetLogLevel == nil {
-		i.log.Warn("publisher.maintenance.loglevel_unsupported", slog.String("topic", cmd.Topic))
+		if n, ok := i.levelUnsupported.tick(); ok {
+			i.log.Warn("publisher.maintenance.loglevel_unsupported",
+				peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
+		}
 		return
 	}
 	i.cfg.SetLogLevel(level)
-	i.log.Warn("publisher.maintenance.loglevel", slog.String("level", strings.ToLower(v.Text)))
+	// Said on a change only, and limited: the same level again changes
+	// nothing worth a line.
+	if i.lastLevel.Swap(int64(level)+1) == int64(level)+1 {
+		return
+	}
+	if n, ok := i.levelSet.tick(); ok {
+		i.log.Warn("publisher.maintenance.loglevel",
+			slog.String("level", strings.ToLower(v.Text)), slog.Uint64("count", n))
+	}
 }
 
 func (i *Instance) restart(cmd Command) {
 	if i.cfg.Shutdown == nil || i.cfg.Supervised == nil || !i.cfg.Supervised() {
-		i.log.Warn("publisher.maintenance.restart_refused",
-			slog.String("topic", cmd.Topic),
-			slog.String("reason", "not known to run under a supervisor that restarts it after a clean exit"))
+		// Limited, as the latch branch below.
+		if n, ok := i.refused.tick(); ok {
+			i.log.Warn("publisher.maintenance.restart_refused",
+				peerAttr("topic", cmd.Topic),
+				slog.String("reason", "not known to run under a supervisor that restarts it after a clean exit"),
+				slog.Uint64("count", n))
+		}
 		return
 	}
 	if age := i.now().Sub(i.cfg.Started); age < i.cfg.RestartLatch {
 		// Limited: a publisher can repeat it at line rate for the latch.
 		if n, ok := i.refused.tick(); ok {
 			i.log.Warn("publisher.maintenance.restart_refused",
-				slog.String("topic", cmd.Topic),
+				peerAttr("topic", cmd.Topic),
 				slog.String("reason", "within the restart latch after the start"),
 				slog.Duration("latch", i.cfg.RestartLatch), slog.Uint64("count", n))
 		}
@@ -373,11 +403,11 @@ func (i *Instance) restart(cmd Command) {
 	fired := false
 	i.shutdown.Do(func() {
 		fired = true
-		i.log.Warn("publisher.maintenance.restart", slog.String("topic", cmd.Topic))
+		i.log.Warn("publisher.maintenance.restart", peerAttr("topic", cmd.Topic))
 		go i.cfg.Shutdown()
 	})
 	if !fired {
-		i.log.Debug("publisher.maintenance.restart_pending", slog.String("topic", cmd.Topic))
+		i.log.Debug("publisher.maintenance.restart_pending", peerAttr("topic", cmd.Topic))
 	}
 }
 
