@@ -160,7 +160,9 @@ func sameResult(t *testing.T, name string, got, want error) {
 // component of it as a per-entity body — through the current Validate,
 // ValidateIgnoring, ValidateBody and ValidateBodyIgnoring and through their
 // frozen v0.36.0 implementation, and requires identical results. See
-// validate_v036_test.go.
+// validate_v036_test.go. Both sides read the same go-ha-catalog tables and
+// the same encoder, so this proves the code equivalent, not the verdict
+// unchanged across a catalog bump; TestValidateVerdictsAreGolden does that.
 func TestValidateIsUnchanged(t *testing.T) {
 	t.Parallel()
 	corpus := equivalenceCorpus()

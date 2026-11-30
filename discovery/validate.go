@@ -82,9 +82,12 @@ func (e *ValidationError) Is(target error) bool {
 // Validate checks a bundle against the Home Assistant schemas the catalog
 // carries, and returns every problem it finds.
 //
-// Its verdict is all or nothing, and it is unchanged since v0.36.0 — the
-// module guarantees that, and TestValidateIsUnchanged checks it against the
-// frozen implementation. What that verdict is NOT is a statement that Home
+// Its verdict is all or nothing, and its code is unchanged since v0.36.0 —
+// the module guarantees that, and TestValidateIsUnchanged checks it against
+// the frozen implementation. The verdict is unchanged against the catalog
+// the module is built with: a go-ha-catalog bump that adds or drops a key
+// moves it, and TestValidateVerdictsAreGolden shows that move in the pull
+// request that makes the bump. What that verdict is NOT is a statement that Home
 // Assistant would discard the device. Home Assistant (core 2026.10.0b2)
 // validates a device document as a whole only for its `device` and `origin`
 // blocks, its shared availability options, and each component's `platform`
