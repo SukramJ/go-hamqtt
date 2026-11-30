@@ -37,11 +37,65 @@ type ConfigTopic struct {
 	// inventing one would be a guess an ownership predicate would then
 	// trust.
 	NodeID string
-	// ObjectID is the per-entity form's last segment before `config`, empty
-	// for a device document.
+	// ObjectID is the per-entity form's last segment before `config`. A
+	// device document has one only in its four-level form,
+	// `<prefix>/device/<node_id>/<object_id>/config`, which Home Assistant
+	// reads as a device document too (core
+	// `components/mqtt/discovery.py:75-78`, `:854` at 2026.11.3).
 	ObjectID string
 	// Bundle reports the device-document form.
 	Bundle bool
+}
+
+// Topic renders t back under prefix: the topic [ParseConfigTopic] read t
+// from. Rebuild a retraction topic with it rather than from the fields, so
+// every form — the four-level device document included — comes back
+// exactly.
+func (t ConfigTopic) Topic(prefix string) string {
+	p := topicPrefix(prefix)
+	switch {
+	case t.Bundle && t.ObjectID != "":
+		return p + BundleSegment + "/" + t.NodeID + "/" + t.ObjectID + "/config"
+	case t.Bundle:
+		return BundleConfigTopic(prefix, t.NodeID)
+	case t.NodeID == "":
+		return p + t.Platform + "/" + t.ObjectID + "/config"
+	default:
+		return EntityConfigTopic(prefix, t.Platform, t.NodeID, t.ObjectID)
+	}
+}
+
+// CoreReads reports whether Home Assistant reads a config on this topic at
+// all: it subscribes only to the components it supports, and its
+// TOPIC_MATCHER takes only `[a-zA-Z0-9_-]+` for the node and object ids
+// (core `components/mqtt/discovery.py:75-78`, `:604-615`, `:845-858` at
+// 2026.11.3); anything else it logs as an illegal topic or never sees.
+// [ParseConfigTopic] accepts such topics anyway, so a sweep can still
+// clear them; a tool or an ownership predicate that should judge only what
+// Home Assistant reads checks this.
+func (t ConfigTopic) CoreReads() bool {
+	if !t.Bundle && !discovery.IsSupportedComponent(t.Platform) {
+		return false
+	}
+	if t.NodeID != "" && !coreID(t.NodeID) {
+		return false
+	}
+	return t.ObjectID == "" || coreID(t.ObjectID)
+}
+
+// coreID reports whether s is one id of core's TOPIC_MATCHER,
+// `[a-zA-Z0-9_-]+`.
+func coreID(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // EntityConfigTopic renders `<prefix>/<platform>/<nodeID>/<objectID>/config`.
@@ -62,6 +116,7 @@ func BundleConfigTopic(prefix, nodeID string) string {
 //	<prefix>/<platform>/<node_id>/<object_id>/config   one entity
 //	<prefix>/<platform>/<object_id>/config             one entity, no node id
 //	<prefix>/device/<node_id>/config                   one device document
+//	<prefix>/device/<node_id>/<object_id>/config       one device document
 //
 // The sweep has to recognise all of them or it cannot do its job. Matching
 // only the first made every device document invisible — never inspected,
@@ -99,8 +154,20 @@ func ParseConfigTopic(prefix, topic string) (ConfigTopic, bool) {
 	if !strings.HasPrefix(topic, p) || !strings.HasSuffix(topic, "/config") {
 		return ConfigTopic{}, false
 	}
-	parts := strings.Split(strings.TrimPrefix(topic, p), "/")
+	rest := strings.TrimPrefix(topic, p)
+	// Counted before splitting: no form has more than four levels, and a
+	// topic of tens of thousands would otherwise cost a slice of that many
+	// strings per delivery.
+	if strings.Count(rest, "/") > 3 {
+		return ConfigTopic{}, false
+	}
+	parts := strings.Split(rest, "/")
 	switch {
+	case len(parts) == 4 && parts[0] == BundleSegment:
+		if parts[1] == "" || parts[2] == "" {
+			return ConfigTopic{}, false
+		}
+		return ConfigTopic{NodeID: parts[1], ObjectID: parts[2], Bundle: true}, true
 	case len(parts) == 4:
 		if parts[0] == "" || parts[1] == "" || parts[2] == "" {
 			return ConfigTopic{}, false

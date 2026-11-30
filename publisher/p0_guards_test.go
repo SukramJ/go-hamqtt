@@ -405,3 +405,41 @@ func TestSweepIgnoresLivePublishes(t *testing.T) {
 			o.res.Inspected, inspected.Load(), o.res.Retracted)
 	}
 }
+
+// TestParseConfigTopicDeviceForms: both device-document forms core reads
+// parse as documents, and the ids core's TOPIC_MATCHER refuses — or a
+// platform it does not subscribe — are reported by CoreReads.
+func TestParseConfigTopicDeviceForms(t *testing.T) {
+	// Not parallel: AllocsPerRun reads process-wide counters.
+	got, ok := ParseConfigTopic("homeassistant", "homeassistant/device/node/obj/config")
+	if !ok || got != (ConfigTopic{NodeID: "node", ObjectID: "obj", Bundle: true}) {
+		t.Fatalf("four-level device topic = %+v, %v", got, ok)
+	}
+	cases := []struct {
+		topic string
+		reads bool
+	}{
+		{"homeassistant/device/node/config", true},
+		{"homeassistant/device/node/obj/config", true},
+		{"homeassistant/sensor/node/obj/config", true},
+		{"homeassistant/sensor/obj/config", true},
+		{"homeassistant/sensor/no.de/obj/config", false},
+		{"homeassistant/sensor/node/ob j/config", false},
+		{"homeassistant/device/nöde/config", false},
+		{"homeassistant/no_such_platform/node/obj/config", false},
+	}
+	for _, c := range cases {
+		ct, ok := ParseConfigTopic("homeassistant", c.topic)
+		if !ok {
+			t.Errorf("%s did not parse", c.topic)
+			continue
+		}
+		if ct.CoreReads() != c.reads {
+			t.Errorf("%s: CoreReads() = %v, want %v", c.topic, !c.reads, c.reads)
+		}
+	}
+	deep := "homeassistant/sensor/" + strings.Repeat("x/", 32768) + "config"
+	if allocs := testing.AllocsPerRun(10, func() { _, _ = ParseConfigTopic("homeassistant", deep) }); allocs > 2 {
+		t.Errorf("a deep topic costs %.0f allocations; it must be refused before splitting", allocs)
+	}
+}

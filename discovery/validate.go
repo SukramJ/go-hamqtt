@@ -524,6 +524,16 @@ var loadCatalog = sync.OnceValues(func() (catalogTables, error) {
 	return t, nil
 })
 
+// IsSupportedComponent reports whether Home Assistant's MQTT integration
+// supports platform as a discovery component — the components it
+// subscribes discovery topics for (SUPPORTED_COMPONENTS, core
+// `components/mqtt/const.py:430`, as go-ha-catalog carries it). False when
+// the catalog cannot be read.
+func IsSupportedComponent(platform string) bool {
+	t, err := loadCatalog()
+	return err == nil && slices.Contains(t.mqtt.SupportedComponents, platform)
+}
+
 func loadTables() (hacatalog.MQTT, hacatalog.Relations, map[string][]string, error) {
 	t, err := loadCatalog()
 	return t.mqtt, t.relations, t.deviceClasses, err

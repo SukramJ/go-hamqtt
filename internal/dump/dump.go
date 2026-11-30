@@ -105,7 +105,8 @@ type Form int
 const (
 	// FormEntity is <prefix>/<platform>/[<node_id>/]<object_id>/config.
 	FormEntity Form = iota
-	// FormBundle is <prefix>/device/<node_id>/config.
+	// FormBundle is <prefix>/device/<node_id>/config, or
+	// <prefix>/device/<node_id>/<object_id>/config.
 	FormBundle
 )
 
@@ -130,7 +131,9 @@ func (t Topic) Label() string {
 	return t.Node + "/" + t.Object
 }
 
-// ParseTopic reads the two discovery forms Home Assistant accepts.
+// ParseTopic reads the discovery forms Home Assistant accepts: the
+// per-entity form with and without a node id, and the device document with
+// and without one.
 //
 // `device` is not ambiguous with a platform name — Home Assistant declares 32
 // and none is called that — so the first segment separates the two-segment
@@ -140,8 +143,19 @@ func ParseTopic(topic, prefix string) (Topic, bool) {
 	if !strings.HasPrefix(topic, prefix) || !strings.HasSuffix(topic, "/config") {
 		return Topic{}, false
 	}
-	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(topic, prefix), "/config"), "/")
+	rest := strings.TrimSuffix(strings.TrimPrefix(topic, prefix), "/config")
+	// No form has more than three levels before `config`; counted first so
+	// a hostile capture's deep topic costs no split.
+	if strings.Count(rest, "/") > 2 {
+		return Topic{}, false
+	}
+	parts := strings.Split(rest, "/")
 	switch {
+	case len(parts) == 3 && parts[0] == "device":
+		// core reads `device/<node_id>/<object_id>/config` as a device
+		// document too (components/mqtt/discovery.py:75-78, :854 at
+		// 2026.11.3).
+		return Topic{Node: parts[1], Object: parts[2], Form: FormBundle}, true
 	case len(parts) == 3:
 		return Topic{Platform: parts[0], Node: parts[1], Object: parts[2], Form: FormEntity}, true
 	case len(parts) == 2 && parts[0] == "device":

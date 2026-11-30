@@ -104,9 +104,9 @@ const (
 	KindCatalog FindingKind = "catalog"
 	// KindNodeID: document, error. The node id is the object-id segment of
 	// `<prefix>/device/<node_id>/config`, and TOPIC_MATCHER
-	// (components/mqtt/discovery.py:60-63) only matches `[a-zA-Z0-9_-]+`
+	// (components/mqtt/discovery.py:75-78) only matches `[a-zA-Z0-9_-]+`
 	// there; a topic it does not match is logged as illegal and ignored
-	// (discovery.py:399-409).
+	// (discovery.py:604-615).
 	KindNodeID FindingKind = "node_id"
 	// KindOrigin: document, warning. [Origin] always encodes `name`, so
 	// the key Home Assistant declares Required (components/mqtt/schemas.py:
@@ -415,7 +415,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 }
 
 // discoveryIDPattern is the node-id/object-id group of TOPIC_MATCHER
-// (components/mqtt/discovery.py:60-63).
+// (components/mqtt/discovery.py:75-78).
 var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // The hand-maintained tables. Each is the smallest set the rule needs, cited

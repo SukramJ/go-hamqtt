@@ -114,8 +114,12 @@ func FuzzParseConfigTopic(f *testing.F) {
 		if !fzSegment(platform) || !fzSegment(node) || !fzSegment(object) {
 			return
 		}
-		if got, ok := ParseConfigTopic(prefix, entity); !ok ||
-			got != (ConfigTopic{Platform: platform, NodeID: node, ObjectID: object}) {
+		want := ConfigTopic{Platform: platform, NodeID: node, ObjectID: object}
+		if platform == BundleSegment {
+			// core reads `device/<node>/<obj>/config` as a device document.
+			want = ConfigTopic{NodeID: node, ObjectID: object, Bundle: true}
+		}
+		if got, ok := ParseConfigTopic(prefix, entity); !ok || got != want {
 			t.Fatalf("ParseConfigTopic(%q, %q) = %+v, %v; rendered from %q/%q/%q",
 				prefix, entity, got, ok, platform, node, object)
 		}
@@ -142,10 +146,13 @@ func fzCheckConfigTopic(t *testing.T, prefix, topic string) {
 	var back string
 	switch {
 	case got.Bundle:
-		if got.Platform != "" || got.ObjectID != "" || got.NodeID == "" {
+		if got.Platform != "" || got.NodeID == "" {
 			t.Fatalf("ParseConfigTopic(%q, %q) = malformed bundle %+v", prefix, topic, got)
 		}
 		back = BundleConfigTopic(prefix, got.NodeID)
+		if got.ObjectID != "" {
+			back = topicPrefix(prefix) + BundleSegment + "/" + got.NodeID + "/" + got.ObjectID + "/config"
+		}
 	case got.NodeID == "":
 		if got.Platform == "" || got.ObjectID == "" {
 			t.Fatalf("ParseConfigTopic(%q, %q) = malformed node-less entity %+v", prefix, topic, got)
@@ -159,6 +166,9 @@ func fzCheckConfigTopic(t *testing.T, prefix, topic string) {
 	}
 	if back != topic {
 		t.Fatalf("ParseConfigTopic(%q, %q) = %+v renders back as %q", prefix, topic, got, back)
+	}
+	if again := got.Topic(prefix); again != topic {
+		t.Fatalf("%+v.Topic(%q) = %q, parsed from %q", got, prefix, again, topic)
 	}
 }
 
