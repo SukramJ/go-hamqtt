@@ -149,6 +149,11 @@ const DefaultCommandMaxQueued = 1024
 // topic bytes of queued commands: see [CommandConfig.MaxQueuedBytes].
 const DefaultCommandMaxQueuedBytes = 4 << 20
 
+// DefaultCommandStopDrain is how long [CommandRouter.Stop] keeps running
+// accepted commands before it discards the rest: see
+// [CommandConfig.StopDrain].
+const DefaultCommandStopDrain = 5 * time.Second
+
 // Command is one inbound message the router has routed to a handler.
 //
 // A struct rather than the flat [Handler] triple, because a command handler
@@ -416,6 +421,19 @@ type CommandConfig struct {
 	// [DefaultCommandMaxQueuedBytes]; a negative value means no bound.
 	MaxQueuedBytes int
 
+	// StopDrain bounds how long [CommandRouter.Stop] keeps running the
+	// commands it accepted before it was called (decision 74). Within it,
+	// an ordinary shutdown still finishes what the router accepted; past
+	// it, the commands not yet started are discarded and counted into
+	// [CommandRouter.Dropped], the one running finishes. The budget is the
+	// router's, not the caller's context: a shutdown context has usually
+	// ended by the time Stop runs, and accepted commands would otherwise
+	// be dropped on every ordinary stop. Without it, Stop takes as long as
+	// a full queue takes — [CommandConfig.MaxQueued] commands per worker,
+	// each as slow as its handler. Zero means [DefaultCommandStopDrain]; a
+	// negative value means no bound.
+	StopDrain time.Duration
+
 	// DeliverRetained lets retained messages through to handlers.
 	//
 	// Off by default, and the default is the measured one. Home Assistant
@@ -623,6 +641,9 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 	}
 	if cfg.MaxQueued == 0 {
 		cfg.MaxQueued = DefaultCommandMaxQueued
+	}
+	if cfg.StopDrain == 0 {
+		cfg.StopDrain = DefaultCommandStopDrain
 	}
 	if cfg.MaxQueuedBytes == 0 {
 		cfg.MaxQueuedBytes = DefaultCommandMaxQueuedBytes
@@ -1076,7 +1097,10 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 	// Outside r.mu: close drains, so it blocks on whatever a handler is
 	// doing, and a handler may call the router's non-blocking methods
 	// (Route, Claims, Filters, Dropped) meanwhile.
-	pool.close()
+	if n := pool.closeWithin(r.cfg.StopDrain); n > 0 {
+		r.log.Warn("publisher.command.stop_discarded",
+			slog.Int("commands", n), slog.Duration("drain", r.cfg.StopDrain))
+	}
 	return errors.Join(errs...)
 }
 

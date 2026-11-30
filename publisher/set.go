@@ -66,10 +66,11 @@ func ParseSet(payload []byte) (SetValue, error) {
 	if trimmed[0] == '[' {
 		return SetValue{Params: json.RawMessage(bytes.Clone(trimmed))}, nil
 	}
-	var fields map[string]json.RawMessage
-	// Cannot fail: trimmed is a valid JSON document that opens with `{`.
-	_ = json.Unmarshal(trimmed, &fields)
-	val, ok := fields["val"]
+	// One pass over the top level for `val` (the last one wins, as a decode
+	// into a map would have it), with no map and no copy of the other keys:
+	// the payload is a peer's and may be as large as the packet limit
+	// (HQ-P2-bound-04).
+	val, ok := topLevelMember(trimmed, "val")
 	if !ok {
 		return SetValue{Params: json.RawMessage(bytes.Clone(trimmed))}, nil
 	}
@@ -77,7 +78,7 @@ func ParseSet(payload []byte) (SetValue, error) {
 	case 'n':
 		return SetValue{}, ErrEmptySet
 	case '{', '[':
-		return SetValue{Params: val}, nil
+		return SetValue{Params: json.RawMessage(bytes.Clone(val))}, nil
 	case '"':
 		var text string
 		// Cannot fail: val is a valid JSON string, cut from a valid document.
@@ -229,4 +230,85 @@ func (r *CommandRouter) parseSet(cmd Command) (SetValue, bool) {
 		}
 	}
 	return SetValue{}, false
+}
+
+// topLevelMember returns the raw value of the last top-level member named
+// name in doc, a JSON object json.Valid has accepted. A key written with
+// escapes is decoded before it is compared, as encoding/json does.
+func topLevelMember(doc []byte, name string) ([]byte, bool) {
+	var found []byte
+	ok := false
+	i := skipSpace(doc, 1) // past '{'
+	for i < len(doc) && doc[i] != '}' {
+		keyEnd := skipString(doc, i)
+		key := doc[i+1 : keyEnd-1]
+		match := string(key) == name
+		if !match && bytes.IndexByte(key, '\\') >= 0 {
+			var k string
+			// Cannot fail: a string token of a valid document.
+			_ = json.Unmarshal(doc[i:keyEnd], &k)
+			match = k == name
+		}
+		i = skipSpace(doc, keyEnd)
+		i = skipSpace(doc, i+1) // past ':'
+		end := skipValue(doc, i)
+		if match {
+			found, ok = doc[i:end], true
+		}
+		i = skipSpace(doc, end)
+		if i < len(doc) && doc[i] == ',' {
+			i = skipSpace(doc, i+1)
+		}
+	}
+	return found, ok
+}
+
+func skipSpace(doc []byte, i int) int {
+	for i < len(doc) && (doc[i] == ' ' || doc[i] == '\t' || doc[i] == '\n' || doc[i] == '\r') {
+		i++
+	}
+	return i
+}
+
+// skipString returns the index after the string token starting at doc[i].
+func skipString(doc []byte, i int) int {
+	for j := i + 1; j < len(doc); j++ {
+		switch doc[j] {
+		case '\\':
+			j++
+		case '"':
+			return j + 1
+		}
+	}
+	return len(doc)
+}
+
+// skipValue returns the index after the value starting at doc[i].
+func skipValue(doc []byte, i int) int {
+	switch doc[i] {
+	case '"':
+		return skipString(doc, i)
+	case '{', '[':
+		depth := 0
+		for j := i; j < len(doc); j++ {
+			switch doc[j] {
+			case '"':
+				j = skipString(doc, j) - 1
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return j + 1
+				}
+			}
+		}
+		return len(doc)
+	default:
+		j := i
+		for j < len(doc) && !strings.ContainsRune(",}] \t\r\n", rune(doc[j])) {
+			j++
+		}
+		return j
+	}
 }

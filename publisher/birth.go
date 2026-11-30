@@ -335,12 +335,16 @@ type dispatcher struct {
 	cancel context.CancelFunc
 	panics noise
 
-	mu        sync.Mutex
-	pending   func(context.Context)
-	running   bool
-	closed    bool
-	lastStart time.Time
-	idle      sync.WaitGroup
+	mu      sync.Mutex
+	pending func(context.Context)
+	running bool
+	closed  bool
+	// lastEnd is when the last replay finished: the cooldown runs from
+	// there, so a replay longer than the cooldown is still followed by a
+	// full cooldown and the replay's share of the publish path stays at
+	// most replay / (replay + cooldown) (HQ-P2-peer-03).
+	lastEnd time.Time
+	idle    sync.WaitGroup
 }
 
 func newDispatcher(cooldown time.Duration, log *slog.Logger) *dispatcher {
@@ -380,8 +384,8 @@ func (d *dispatcher) run() {
 			return
 		}
 		wait := time.Duration(0)
-		if !d.lastStart.IsZero() {
-			wait = d.cooldown - d.now().Sub(d.lastStart)
+		if !d.lastEnd.IsZero() {
+			wait = d.cooldown - d.now().Sub(d.lastEnd)
 		}
 		d.mu.Unlock()
 		if wait > 0 {
@@ -404,7 +408,6 @@ func (d *dispatcher) run() {
 		}
 		job := d.pending
 		d.pending = nil
-		d.lastStart = d.now()
 		d.mu.Unlock()
 		if job == nil {
 			continue
@@ -412,6 +415,9 @@ func (d *dispatcher) run() {
 		// The job calls [Config.OnResync], consumer code, on input a peer
 		// triggered; a panic there must not end the process.
 		runContained(d.log, &d.panics, "publisher.birth.panic", func() { job(d.ctx) })
+		d.mu.Lock()
+		d.lastEnd = d.now()
+		d.mu.Unlock()
 	}
 }
 

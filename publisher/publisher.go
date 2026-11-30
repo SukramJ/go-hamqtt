@@ -236,8 +236,8 @@ type Config struct {
 	// measured consumer does the first two. Nil is fine.
 	OnResync func(replayed int, err error)
 
-	// BirthCooldown is the least time between two birth-triggered
-	// replays. A birth inside it is not dropped: the births that arrive
+	// BirthCooldown is the least time between the end of one
+	// birth-triggered replay and the start of the next. A birth inside it is not dropped: the births that arrive
 	// while a replay runs or inside the cooldown fold into one trailing
 	// replay at its end. Zero means [DefaultBirthCooldown]; a negative
 	// value means none.
@@ -253,8 +253,9 @@ type Config struct {
 	// integration's options, when that differs.
 	BirthTopic string
 
-	// BirthPayload is the birth message's payload. Empty means
-	// [BirthPayload], `online` — core's default, also operator-configurable.
+	// BirthPayload is the birth message's payload, compared trimmed on both
+	// sides. Empty or blank means [BirthPayload], `online` — core's
+	// default, also operator-configurable.
 	BirthPayload string
 
 	// Contain, when set, makes [Runtime.PublishBundle] publish
@@ -475,7 +476,10 @@ func New(tr Transport, cfg Config) *Runtime {
 	if cfg.BirthTopic == "" {
 		cfg.BirthTopic = DefaultBirthTopic
 	}
-	if cfg.BirthPayload == "" {
+	// Trimmed as the received payload is (HQ-P2-peer-07): " online" from a
+	// YAML block would otherwise never match. A blank one is the default,
+	// not a birth an empty retained clear would trigger.
+	if cfg.BirthPayload = strings.TrimSpace(cfg.BirthPayload); cfg.BirthPayload == "" {
 		cfg.BirthPayload = BirthPayload
 	}
 	if cfg.SweepWindow <= 0 {
