@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -330,8 +331,16 @@ func TestParseSetTrimsTheWrappedValue(t *testing.T) {
 // TestRestartLatchAndOnce: a restart inside RestartLatch of the start is
 // refused, and of several accepted ones only the first runs Shutdown — a
 // stream of restart commands is one restart, not one per command.
+//
+// In a synctest bubble: synctest.Wait returns once the Shutdown goroutines
+// have run, so a second call is seen whenever it exists. On wall time a
+// 20 ms sleep stood for that and passed vacuously on a slow runner.
 func TestRestartLatchAndOnce(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implRestartLatchAndOnce)
+}
+
+func implRestartLatchAndOnce(t *testing.T) {
 	var calls atomic.Int64
 	var mu sync.Mutex
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -356,11 +365,7 @@ func TestRestartLatchAndOnce(t *testing.T) {
 	for range 5 {
 		i.restart(cmd)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for calls.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	time.Sleep(20 * time.Millisecond) // a second, wrong call would have run by now
+	synctest.Wait() // every Shutdown goroutine started has run
 	if calls.Load() != 1 {
 		t.Errorf("Shutdown ran %d times, want once", calls.Load())
 	}
@@ -369,8 +374,17 @@ func TestRestartLatchAndOnce(t *testing.T) {
 // TestSweepIgnoresLivePublishes: a config published live inside the
 // window is somebody's current state, not a retained orphan; the pass
 // neither counts, inspects nor retracts it.
+//
+// In a synctest bubble, on virtual time: the live publishes land inside the
+// window by construction. On wall time they had to land inside 300 ms, and
+// on a descheduled runner they landed after it and were ignored for the
+// wrong reason.
 func TestSweepIgnoresLivePublishes(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implSweepIgnoresLivePublishes)
+}
+
+func implSweepIgnoresLivePublishes(t *testing.T) {
 	f := newFake()
 	f.seed("homeassistant/sensor/ccu_old/x/config", []byte(`{"old":1}`))
 	r := New(f, Config{})
@@ -388,13 +402,16 @@ func TestSweepIgnoresLivePublishes(t *testing.T) {
 		})
 		done <- out{res, err}
 	}()
-	for deadline := time.Now().Add(5 * time.Second); inspected.Load() == 0 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-	}
+	synctest.Wait() // the window is open and the retained orphan inspected
+	start := time.Now()
 	for i := range 50 {
 		topic := "homeassistant/sensor/ccu_live" + string(rune('a'+i%26)) + "/x/config"
 		if err := f.Publish(context.Background(), topic, []byte(`{"live":1}`), 0, false); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if time.Since(start) != 0 {
+		t.Fatal("virtual time moved during the live publishes; they may have missed the window")
 	}
 	o := <-done
 	if o.err != nil {
