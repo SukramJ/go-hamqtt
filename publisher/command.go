@@ -140,6 +140,14 @@ const DefaultCommandWorkers = 8
 // waiting on, so the queue can only drain once the producer returns.
 const DefaultCommandQueueDepth = 32
 
+// DefaultCommandMaxQueued is the per-worker job bound beyond which the
+// router refuses a command: see [CommandConfig.MaxQueued].
+const DefaultCommandMaxQueued = 1024
+
+// DefaultCommandMaxQueuedBytes is the per-worker bound on the payload and
+// topic bytes of queued commands: see [CommandConfig.MaxQueuedBytes].
+const DefaultCommandMaxQueuedBytes = 4 << 20
+
 // Command is one inbound message the router has routed to a handler.
 //
 // A struct rather than the flat [Handler] triple, because a command handler
@@ -368,9 +376,34 @@ type CommandConfig struct {
 	// [DefaultCommandWorkers]; a negative value means one.
 	Workers int
 
-	// QueueDepth is the per-worker backlog the router logs beyond. Zero
-	// means [DefaultCommandQueueDepth]. It never blocks and never drops.
+	// QueueDepth is the per-worker backlog the router logs beyond, once
+	// per episode: a warning when the depth crosses it, an info line when
+	// the backlog is down to half of it again. Zero means
+	// [DefaultCommandQueueDepth]. It never blocks and never drops; the
+	// bounds below do the dropping.
 	QueueDepth int
+
+	// MaxQueued bounds how many accepted commands may wait on one worker.
+	// A command that finds its worker's queue full is refused and counted
+	// ([CommandRouter.Dropped]); the first refusal of an overflow logs a
+	// warning, the accepted command that ends it logs how many were
+	// refused. Zero means [DefaultCommandMaxQueued]; a negative value
+	// means no bound.
+	//
+	// Refusing is the only safe answer of a full queue. Blocking would
+	// park the transport's read loop, which also delivers the
+	// acknowledgement a busy handler waits for; queueing without bound
+	// hands memory to whoever can publish on a routed topic while a
+	// handler is slow. The bound is per worker, so a full queue refuses
+	// the commands of every topic hashed to that worker, not only those of
+	// the topic that filled it.
+	MaxQueued int
+
+	// MaxQueuedBytes bounds the payload and topic bytes of the commands
+	// waiting on one worker, with the same refusal as [CommandConfig.MaxQueued]. A queue
+	// that is empty accepts one command of any size. Zero means
+	// [DefaultCommandMaxQueuedBytes]; a negative value means no bound.
+	MaxQueuedBytes int
 
 	// DeliverRetained lets retained messages through to handlers.
 	//
@@ -539,6 +572,14 @@ type CommandRouter struct {
 	// is built and abandoned owns no goroutines. See
 	// [NewCommandRouter].
 	pool *commandPool
+	// dropped counts the commands a full queue refused, over the router's
+	// whole life: see [CommandRouter.Dropped].
+	dropped atomic.Uint64
+	// unroutable limits the unroutable warning, which a peer can repeat at
+	// line rate on a shared broker.
+	unroutable noise
+	// rejected limits the warning for a `set` payload that does not parse.
+	rejected noise
 }
 
 // NewCommandRouter builds a router over tr. A nil transport panics here
@@ -563,6 +604,12 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 	}
 	if cfg.QueueDepth <= 0 {
 		cfg.QueueDepth = DefaultCommandQueueDepth
+	}
+	if cfg.MaxQueued == 0 {
+		cfg.MaxQueued = DefaultCommandMaxQueued
+	}
+	if cfg.MaxQueuedBytes == 0 {
+		cfg.MaxQueuedBytes = DefaultCommandMaxQueuedBytes
 	}
 	if cfg.Lifecycle == nil {
 		cfg.Lifecycle = context.Background()
@@ -816,7 +863,7 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 	r.started = true
 	// The pool must exist before the first subscribe: a broker may
 	// deliver on a subscription the moment it acknowledges it.
-	r.pool = newCommandPool(r.cfg.Workers, r.cfg.QueueDepth, r.log)
+	r.pool = newCommandPool(r.cfg.Workers, r.cfg.QueueDepth, r.cfg.MaxQueued, r.cfg.MaxQueuedBytes, &r.dropped, r.log)
 	r.mu.Unlock()
 
 	done := make([]string, 0, len(subs))
@@ -1118,17 +1165,80 @@ func (r *CommandRouter) subscribe(ctx context.Context, s routeSub) error {
 // the transport's read loop and must return promptly; everything it does
 // beyond resolving the route is an enqueue.
 //
-// The locking is hand-rolled rather than deferred because the shutdown gate
-// and the enqueue must be one atomic step against Stop — see the lock-order
-// note on [CommandRouter] — while the two calls that can reach consumer
-// code, the logger and [CommandConfig.OnUnroutable], must not run under the
-// route lock at all.
+// The shutdown gate and the enqueue are one atomic step against Stop — see
+// the lock-order note on [CommandRouter] — so both run in [deliverLocked]
+// under the route lock, released by a defer: go-mqtt contains a handler
+// panic on its read loop, and a lock a panic left held would block every
+// later delivery. Everything that can reach consumer code — the logger and
+// [CommandConfig.OnUnroutable] — runs here, after the lock is released.
 func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained bool) {
+	out := r.deliverLocked(filter, topic, payload, retained)
+	switch out.kind {
+	case deliverAfterStop:
+		r.log.Debug("publisher.command.after_stop", peerAttr("topic", topic))
+	case deliverSuperseded:
+		r.log.Debug("publisher.command.superseded",
+			peerAttr("topic", topic), slog.String("filter", filter),
+			slog.String("winner", out.winner))
+	case deliverUnroutable:
+		// Nothing claims it. A shared broker carries traffic that is not
+		// this consumer's, and a route removed while its subscription
+		// lingers lands here too, so this is a diagnostic rather than a
+		// failure — and limited, because a peer can repeat it at line rate.
+		if r.cfg.OnUnroutable != nil {
+			r.cfg.OnUnroutable(topic, payload)
+		}
+		if n, ok := r.unroutable.tick(); ok {
+			r.log.Warn("publisher.command.unroutable",
+				peerAttr("topic", topic), slog.String("filter", filter), slog.Uint64("count", n))
+		}
+	case deliverRetainedDrop:
+		r.log.Debug("publisher.command.retained_drop", peerAttr("topic", topic))
+	case deliverQueued:
+		r.logPush(topic, out.push)
+	}
+}
+
+// logPush reports what the pool did with one command.
+func (r *CommandRouter) logPush(topic string, res pushResult) {
+	switch {
+	case res.closed:
+		r.log.Warn("publisher.command.dropped_after_close", peerAttr("key", topic))
+	case res.overflow:
+		r.log.Warn("publisher.command.overflow",
+			peerAttr("key", topic), slog.Int("depth", res.depth),
+			slog.Uint64("dropped_total", r.dropped.Load()))
+	case res.overflowEnded > 0:
+		r.log.Warn("publisher.command.overflow_ended",
+			peerAttr("key", topic), slog.Uint64("dropped", res.overflowEnded))
+	}
+	if res.backlog {
+		r.log.Warn("publisher.command.backlog",
+			peerAttr("key", topic), slog.Int("depth", res.depth))
+	}
+}
+
+type deliverKind int
+
+const (
+	deliverAfterStop deliverKind = iota
+	deliverSuperseded
+	deliverUnroutable
+	deliverRetainedDrop
+	deliverQueued
+)
+
+type deliverOutcome struct {
+	kind   deliverKind
+	winner string
+	push   pushResult
+}
+
+func (r *CommandRouter) deliverLocked(filter, topic string, payload []byte, retained bool) deliverOutcome {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.stopped || r.pool == nil {
-		r.mu.Unlock()
-		r.log.Debug("publisher.command.after_stop", slog.String("topic", topic))
-		return
+		return deliverOutcome{kind: deliverAfterStop}
 	}
 	cmd, handler, ok := r.resolveLocked(topic)
 	if ok && r.attributed && cmd.Filter != filter {
@@ -1144,41 +1254,32 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 		// first — see [CommandRouter.routeSubsLocked], which is where the
 		// command this used to swallow during the subscribe window is
 		// accounted for.
-		r.mu.Unlock()
-		r.log.Debug("publisher.command.superseded",
-			slog.String("topic", topic), slog.String("filter", filter),
-			slog.String("winner", cmd.Filter))
-		return
+		return deliverOutcome{kind: deliverSuperseded, winner: cmd.Filter}
 	}
 	if !ok {
-		r.mu.Unlock()
-		// Nothing claims it. A shared broker carries traffic that is not
-		// this consumer's, and a route removed while its subscription
-		// lingers lands here too, so this is a diagnostic rather than a
-		// failure.
-		if r.cfg.OnUnroutable != nil {
-			r.cfg.OnUnroutable(topic, payload)
-		}
-		r.log.Warn("publisher.command.unroutable",
-			slog.String("topic", topic), slog.String("filter", filter))
-		return
+		return deliverOutcome{kind: deliverUnroutable}
 	}
 	if retained && !r.cfg.DeliverRetained {
-		r.mu.Unlock()
-		r.log.Debug("publisher.command.retained_drop", slog.String("topic", topic))
-		return
+		return deliverOutcome{kind: deliverRetainedDrop}
 	}
 
 	cmd.Payload = append([]byte(nil), payload...)
 	cmd.Retained = retained
 	// Keyed by topic, so two commands for the same entity never reorder
 	// while unrelated entities proceed in parallel.
-	r.pool.enqueue(topic, func() {
+	res := r.pool.enqueue(topic, len(topic)+len(payload), func() {
 		ctx, cancel := context.WithCancel(r.cfg.Lifecycle)
 		defer cancel()
 		handler(ctx, cmd)
 	})
-	r.mu.Unlock()
+	return deliverOutcome{kind: deliverQueued, push: res}
+}
+
+// Dropped reports how many commands the router refused because their
+// worker's queue was full ([CommandConfig.MaxQueued],
+// [CommandConfig.MaxQueuedBytes]), over the router's whole life.
+func (r *CommandRouter) Dropped() uint64 {
+	return r.dropped.Load()
 }
 
 // resolveLocked finds the route that owns topic — the most specific one
@@ -1204,8 +1305,15 @@ func (r *CommandRouter) resolveLocked(topic string) (cmd Command, handler Comman
 	best := -1
 	var bestWild []string
 	var bestRest string
+	// Split once per delivery, bounded by the longest route, rather than
+	// once per route: see [splitLevels].
+	longest := 0
 	for i := range r.routes {
-		wild, rest, matched := captureFilter(r.routes[i].parts, topic)
+		longest = max(longest, len(r.routes[i].parts))
+	}
+	tp := splitLevels(topic, longest)
+	for i := range r.routes {
+		wild, rest, matched := captureLevels(r.routes[i].parts, tp)
 		if !matched {
 			continue
 		}
@@ -1538,7 +1646,24 @@ func matchFilter(parts []string, topic string) bool {
 // captureFilter matches topic against a pre-split filter and returns what
 // the wildcards took.
 func captureFilter(parts []string, topic string) (wildcards []string, remainder string, ok bool) {
-	tp := strings.Split(topic, "/")
+	return captureLevels(parts, splitLevels(topic, len(parts)))
+}
+
+// splitLevels splits topic into at most maxParts+1 levels, the last one
+// holding whatever follows unsplit. A filter of at most maxParts levels
+// matches the result exactly as it matches the full split: a literal or
+// `+` level reads one of the first maxParts levels, a filter without `#`
+// needs as many levels as it has and so cannot match the longer result,
+// and `#` takes the rest joined. The bound is what keeps a topic of tens of
+// thousands of levels, which any publisher on a `#` route can send, from
+// costing a slice of that many strings per route and message.
+func splitLevels(topic string, maxParts int) []string {
+	return strings.SplitN(topic, "/", maxParts+1)
+}
+
+// captureLevels is [captureFilter] over a topic already split by
+// [splitLevels] with a bound at least len(parts).
+func captureLevels(parts, tp []string) (wildcards []string, remainder string, ok bool) {
 	if len(tp) > 0 && strings.HasPrefix(tp[0], "$") && len(parts) > 0 &&
 		(parts[0] == "+" || parts[0] == "#") {
 		// §4.7.2: a wildcard at the first level must not reach the
