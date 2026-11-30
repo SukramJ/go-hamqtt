@@ -104,6 +104,22 @@ fine, because a change here moves them.
   joining its parts with `_` (`a_b`+`c` = `a`+`b_c`); `topic.SlugID` or a
   naming override cures it. A retracted document releases its claims.
 
+- `discovery.ExpandBody(body, document)` expands abbreviated keys and the
+  `~` topic base as Home Assistant does before it reads a key (in a device
+  document's components and its child devices' too), and
+  `discovery.IsCoreID` is core's `TOPIC_MATCHER` id class; the tools use
+  both.
+- `discovery.KindDocumentValue`: `Inspect` refuses the document values
+  Home Assistant drops a whole document over — a `configuration_url` or
+  `support_url` that is not a URL it accepts, a `qos` other than 0–2.
+- `topic.SlugID`: `Slug` for an identity — identical to `Slug` except for a
+  non-empty input `Slug` keeps nothing of (no Latin letter, digit or
+  hyphen), where it returns `x_` plus 8 hex digits of the input's SHA-256
+  instead of the shared `x`. `Slug` itself is unchanged and pinned byte
+  for byte. The hash is over raw bytes: NFC and NFD spellings differ.
+- `topic.MaxTopicLen` (65 535): `topic.Join` and `SmartHome` return `""`
+  for a longer topic, which MQTT cannot carry.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -280,6 +296,86 @@ fine, because a change here moves them.
 - **Behaviour:** `discovery.Render` leaves an identifier without a value
   out of the device block (and a child device's); it was listed as
   `<namespace>:`.
+
+- **Behaviour:** a replay (`Republish` of `Runtime` and `StatePublisher`)
+  no longer leaves the dedup gate closed over bytes the broker may not
+  hold: every write carries a stamp, and only the latest write of a topic
+  closes its gate. A publish that lands while a replay is in flight wins;
+  a retraction beside a replay stays retracted; `Republish` closes the
+  gate it replayed through, so after `Reset` + `Republish` an identical
+  publish is not sent once more.
+- **Behaviour:** a `Bundle` without components encodes `"components":{}`
+  instead of `null`, which Home Assistant refuses the whole document over.
+- **Behaviour:** `CommandRouter.Stop` and the rollback of a failed `Start`
+  unsubscribe on their own context (the caller's values, its cancellation
+  dropped, at most 5 s), so a shutdown context that has already ended no
+  longer leaves the filters registered on the client, and a `Start` that
+  failed because its context ended can be retried instead of closing the
+  router. A SUBSCRIBE of the router or of a snapshot window that fails (a
+  timeout may have left it applied at the broker) is followed by an
+  UNSUBSCRIBE of that filter.
+- **Behaviour:** a command delivered while `CommandRouter.Start` is still
+  subscribing runs only once `Start` has succeeded; a `Start` that fails
+  drops such commands, counts them in `Dropped` and logs
+  `publisher.command.start_discarded`, instead of running them before it
+  returns its error. Docs: a handler must not call `Stop` or `WaitIdle`.
+- **Behaviour:** `Runtime.Sweep` and the `SupersedeObserved` snapshot
+  subscribe `<prefix>/+/+/config` and `<prefix>/+/+/+/config` instead of
+  `<prefix>/#` (two SUBSCRIBE/UNSUBSCRIBE pairs per window). They cover
+  every config topic form, and a retained birth on `<prefix>/status` no
+  longer reaches `WatchBirth` on every sweep and starts a replay. A config
+  delivered twice in one window is counted, inspected and retracted once,
+  and the snapshot counts only retained configs.
+- **Behaviour:** a `SupersedeObserved` snapshot that fails falls back to
+  the blind retraction round for the rest of the connection and warns
+  once, instead of being retried and warned about on every
+  `PublishBundle`.
+- The maintenance topic's warnings are each rate-limited, an accepted log
+  level is logged only when it changes, and the birth handler compares a
+  payload without copying it. `StateFor`'s
+  `publisher.state.pulse_qos_unstated` warning says when `StateConfig.QoS`
+  was inherited from the runtime. `Runtime` documents the
+  one-writer-per-topic contract `StatePublisher` states.
+- **Behaviour:** `model.Identity.Valid` holds only when the primary
+  identifier has a value (`UID` non-empty); a connection-only identity or
+  one whose primary is empty is no longer valid, so `Render` refuses it
+  instead of rendering it under the shared node id `x`. Migration: give
+  every device a non-empty first identifier. A zero identifier no longer
+  makes two identities `Equal`.
+- **Behaviour:** `model.Slot.Key` (and `String`) quote every segment, so
+  two different coordinates never share a key; `Equal` compares the
+  fields. The spelling changed (`["s"]|"d"|""|1|["x"]`); a consumer that
+  persisted or parsed keys must not — they are map keys, not a format.
+- `model.Description.Clone` copies the pointer fields and each option
+  label's translations; only `Extra`'s values remain shared.
+  `Localized.In` matches a key spelled in another case or with spaces and
+  falls back from a regional tag (`de-AT`) to its language;
+  `Availability.Resolved` returns a copy.
+- **Behaviour:** `topic.Default` renders `""` ("no topic") for a slot
+  without an address from `State`, `Command` and `Availability`, as
+  `Pulse` already did. Migration: give the slot an address.
+- **Behaviour:** `NewSmartHome` and `NewSmartHomeMultiLevel` refuse a name
+  with invalid UTF-8, a control, a space, U+2028/U+2029 or a non-character
+  (`ErrInvalidName`) — every topic of such an instance was refused at
+  publish. Migration: an instance name with a space must be changed.
+  `Layout`, `Default` and `SmartHome` document that distinct slots can
+  render one topic, and which leaves are reserved.
+- **Behaviour (tools):** `hacheck` and `hadoctor` expand abbreviated keys
+  and the `~` topic base before reading a config, read the components of a
+  document's `child_devices` (labelled `<node>/<child>/<key>`), and report
+  a config on a topic Home Assistant never reads — an unsupported platform,
+  or a node or object id outside `[a-zA-Z0-9_-]` — as one blocking finding
+  (`hadoctor` kind `ignored-config`) instead of validating its body. A
+  blank or `null` config payload is not a JSON object; only an empty
+  payload is a retraction. A positional argument is exit 2 with a usage
+  line; `-h` exits 0.
+- **Behaviour (tools):** `hacheck` prints findings as each record is
+  checked and keeps only the counts, at most 50 per entity per record
+  (then "… and N more"). `hadoctor` reports each dead availability or
+  state topic once, with the number of entities it gates and the first
+  three, caps the report at 10 000 diagnoses, treats a topic retracted
+  after its last value as unpublished and reports an over-long capture
+  line with its number. Work and output are linear in the capture.
 
 ### Removed
 
