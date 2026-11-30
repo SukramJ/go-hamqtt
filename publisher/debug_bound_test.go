@@ -7,6 +7,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,13 +70,15 @@ func TestPeerDrivenDebugLinesAreLimited(t *testing.T) {
 // and the guard fails for any other.
 var debugUnlimited = map[string]bool{}
 
-// Standing guard: in the inbound files, a Debug or Warn record that carries
-// a peer's string (built with peerAttr) sits inside an `if` whose condition
-// or init ticks a limiter — a peer can repeat it at line rate.
+// Standing guard: in every non-test file of the package, a log record at
+// any level that carries a peer's string (built with peerAttr) sits inside
+// an `if` whose condition or init ticks a limiter — a peer can repeat it at
+// line rate. It read three files and two levels until HQ-P3-test-04, which
+// is how the sweep's per-topic retraction warning stayed outside it.
 func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	for _, name := range []string{"command.go", "set.go", "instance.go"} {
+	for _, name := range r3iNonTestFiles(t) {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -91,21 +95,25 @@ func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || (sel.Sel.Name != "Debug" && sel.Sel.Name != "Warn") || !carriesPeerAttr(call) {
+			if !ok {
+				return true
+			}
+			at, isLog := r3iLogMsgArg[sel.Sel.Name]
+			if !isLog || len(call.Args) <= at || !carriesPeerAttr(call) {
 				return true
 			}
 			if limited(stack) {
 				return true
 			}
 			msg := ""
-			if lit, ok := call.Args[0].(*ast.BasicLit); ok {
+			if lit, ok := call.Args[at].(*ast.BasicLit); ok {
 				msg = lit.Value[1 : len(lit.Value)-1]
 			}
-			if sel.Sel.Name == "Debug" && debugUnlimited[msg] {
+			if debugUnlimited[msg] {
 				t.Logf("%s: %s is a known unlimited residual", fset.Position(call.Pos()), msg)
 				return true
 			}
-			if sel.Sel.Name == "Warn" && warnBounded[msg] {
+			if warnBounded[msg] {
 				return true
 			}
 			t.Errorf("%s: %s %s carries a peer string and is not under a limiter's tick",
@@ -113,6 +121,35 @@ func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 			return true
 		})
 	}
+}
+
+// r3iLogMsgArg maps each *slog.Logger method that writes a record to the
+// index of its message argument: every level, the *Context forms, Log and
+// LogAttrs.
+var r3iLogMsgArg = map[string]int{
+	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0,
+	"DebugContext": 1, "InfoContext": 1, "WarnContext": 1, "ErrorContext": 1,
+	"Log": 2, "LogAttrs": 2,
+}
+
+// r3iNonTestFiles lists the package's non-test Go files, so a new file is
+// read the day it lands.
+func r3iNonTestFiles(t *testing.T) []string {
+	t.Helper()
+	all, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, n := range all {
+		if !strings.HasSuffix(n, "_test.go") {
+			names = append(names, n)
+		}
+	}
+	if len(names) < 10 {
+		t.Fatalf("found %d non-test files (%v); the guard reads the wrong directory", len(names), names)
+	}
+	return names
 }
 
 // warnBounded names the warnings bounded by something other than a tick:
