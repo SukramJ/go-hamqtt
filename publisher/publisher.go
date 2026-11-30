@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
 
-// Package publisher is the publish loop the six consuming projects would
-// otherwise each write again: the hash-dedup retained publish, the retraction
+// Package publisher is the publish loop the consuming projects would
+// otherwise each write again: the deduplicated retained publish (compared
+// with the bytes last written to the topic), the retraction
 // ordering Home Assistant enforces, the orphan sweep over retained discovery
 // configs, and the birth/LWT availability policy.
 //

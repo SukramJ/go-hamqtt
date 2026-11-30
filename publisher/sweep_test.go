@@ -38,8 +38,8 @@ func TestSweepRecognisesBothFormsAndSparesWhatWasPublished(t *testing.T) {
 	f.seed("homeassistant/device/ccu_gone/config", []byte(`{"old":2}`))
 	f.seed("homeassistant/sensor/ccu_live/temperature/config", []byte(`{"live":0}`))
 	f.seed("homeassistant/sensor/zigbee_thing/x/config", []byte(`{"theirs":1}`))
-	// An already-cleared topic: retracting it again would be a message for
-	// nothing.
+	// An already-cleared topic: the broker holds nothing there and replays
+	// nothing, so retracting it again would be a message for nothing.
 	f.seed("homeassistant/sensor/ccu_empty/x/config", nil)
 
 	r := New(f, Config{})

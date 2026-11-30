@@ -16,8 +16,8 @@ import (
 )
 
 // containBundle is a device of two entities, one of which Home Assistant
-// refuses: a sensor with `entity_category: config` cannot be added
-// (sensor/__init__.py:305-313 in core 2026.10).
+// refuses: a sensor with `entity_category: config` fails the platform
+// schema (mqtt/util.py:353-365, mqtt/sensor.py:90 at core 2026.11.3).
 func containBundle() *discovery.Bundle {
 	return &discovery.Bundle{
 		NodeID: "ccu_dev1",

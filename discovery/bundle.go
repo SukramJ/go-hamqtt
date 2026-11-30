@@ -4,22 +4,26 @@
 // Package discovery renders a device and its entities into Home Assistant's
 // MQTT discovery format, and validates the result before anyone publishes it.
 //
-// Device-based discovery only. One retained document per device at
-// <prefix>/device/<node_id>/config carries the device block, the origin block
-// and every component. The per-entity form Home Assistant still accepts is not
-// produced here: it repeats the full device block once per entity — forty
-// copies for a device with forty entities — and updates are not atomic.
+// Device-based discovery is the recommendation. One retained document per
+// device at <prefix>/device/<node_id>/config carries the device block, the
+// origin block and every component. The per-entity form Home Assistant also
+// accepts repeats the full device block once per entity — forty copies for a
+// device with forty entities — and its updates are not atomic;
+// [RenderComponent] produces it for a consumer whose retained configs are
+// already per-entity and cannot switch.
 //
 // This package owns every Home Assistant JSON key name in the module. Nothing
 // below it knows what "state_topic" is called.
 //
 // # Validation
 //
-// Three entry points, from oldest to newest. [Validate] returns one
+// The entry points, from oldest to newest. [Validate] returns one
 // all-or-nothing error and is frozen: it answers exactly as it did in
 // v0.36.0. [Inspect] reports every finding with the scope Home Assistant
 // acts on — the whole document, or one component — and the severity it acts
-// with. [Contain] turns that into the document Home Assistant would accept:
+// with; [InspectBody] and [InspectDocument] do the same for one decoded
+// per-entity config and one decoded device document. [Contain] turns that
+// into the document Home Assistant would accept:
 // components it refuses are withheld (never tombstoned), the rest published.
 // Home Assistant refuses a whole device document for very little — its
 // device and origin blocks, the document-level shared options and
@@ -132,7 +136,7 @@ type AvailabilityEntry struct {
 // # Every key here is absent until it is set
 //
 // Two rules hold across this struct, every [FieldsIndex] struct and
-// [AvailabilityEntry], and [TestNoComponentKeySerialisesAZeroValue] enforces
+// [AvailabilityEntry], and `TestNoComponentKeySerialisesAZeroValue` enforces
 // both:
 //
 //   - every key carries `omitempty`, so a field nobody set emits nothing; and

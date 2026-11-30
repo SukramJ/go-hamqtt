@@ -268,7 +268,10 @@ func TestValidateWarnsAboutTheMicroSign(t *testing.T) {
 		}
 	}
 	if legacy == "" {
-		t.Skip("this Home Assistant snapshot normalises no micro-sign unit")
+		// A skip here read like a pass: a catalog bump that lost the
+		// mapping would have gone unnoticed (HQ-P3-test-06).
+		t.Fatal("the go-ha-catalog snapshot normalises no micro-sign unit any more; " +
+			"re-check the catalog bump before dropping this test")
 	}
 
 	b := validBundle()

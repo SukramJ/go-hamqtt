@@ -1,56 +1,56 @@
 homeconnectBundle: 1 issues, 0 warnings
 	issue finish: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
-inspect: availability entry without topic (mqtt/schemas.py:103): component error: 1 issues, 0 warnings
+inspect: availability entry without topic (mqtt/schemas.py:113): component error: 1 issues, 0 warnings
 	issue door: availability[0] has no topic, so nothing can ever mark this entity available
-inspect: binary_sensor refuses entity_category config when added (binary_sensor/__init__.py:76-83): ok
-inspect: child device identifier declared twice (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document: ok
-inspect: child device identifier shared with the device (mqtt/schemas.py:295-329 at 2026.11.1) refuses the document: ok
+inspect: binary_sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/binary_sensor.py:63): ok
+inspect: child device identifier declared twice (mqtt/schemas.py:319-350) refuses the document: ok
+inspect: child device identifier shared with the device (mqtt/schemas.py:319-350) refuses the document: ok
 inspect: child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106): ok
-inspect: child_device in a device document's device block (mqtt/schemas.py:150-187 at 2026.11.1) refuses the document: ok
+inspect: child_device in a device document's device block (mqtt/schemas.py:172-211) refuses the document: ok
 inspect: component assigned to an undeclared child device cannot be encoded: ok
-inspect: device without identifier (mqtt/schemas.py:123-130) refuses the document: 1 issues, 0 warnings
+inspect: device without identifier (mqtt/schemas.py:133-140) refuses the document: 1 issues, 0 warnings
 	issue device needs at least one identifier or connection
-inspect: duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:995-1015): 1 issues, 0 warnings
+inspect: duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:1055-1081): 1 issues, 0 warnings
 	issue power2: unique_id "hc_dishwasher_1_power" already used by "power" on platform "sensor"
-inspect: empty components is accepted by DEVICE_DISCOVERY_SCHEMA (mqtt/schemas.py:217-219): warning: 1 issues, 0 warnings
+inspect: empty components is accepted by DEVICE_DISCOVERY_SCHEMA (mqtt/schemas.py:300-302, :325-328): warning: 1 issues, 0 warnings
 	issue bundle has no components
 inspect: empty node id refuses the document: 1 issues, 0 warnings
 	issue node id is empty
-inspect: empty options list (mqtt/sensor.py:112-113): component error: ok
-inspect: empty origin.name passes cv.string (mqtt/schemas.py:162): document warning, not a refusal: 1 issues, 0 warnings
+inspect: empty options list (mqtt/sensor.py:114-116): component error: ok
+inspect: empty origin.name passes cv.string (mqtt/schemas.py:216): document warning, not a refusal: 1 issues, 0 warnings
 	issue origin.name is required on a device bundle
-inspect: entity_category outside the enum (helpers/entity.py:212): component error: ok
-inspect: extra key in a component's availability entry is stripped (mqtt/schemas.py:94-116 under REMOVE_EXTRA): ok
-inspect: last_reset_value_template without state_class total (mqtt/sensor.py:94-101): component error: ok
-inspect: legacy micro sign is rewritten by AMBIGUOUS_UNITS (mqtt/sensor.py:141-143): warning, kept: 0 issues, 1 warnings
+inspect: entity_category outside the enum (helpers/entity.py:247): component error: ok
+inspect: extra key in a component's availability entry is stripped (mqtt/schemas.py:104-126, entry :112-122, under REMOVE_EXTRA): ok
+inspect: last_reset_value_template without state_class total (mqtt/sensor.py:97-104): component error: ok
+inspect: legacy micro sign is rewritten by AMBIGUOUS_UNITS (mqtt/sensor.py:144-146): warning, kept: 0 issues, 1 warnings
 	warning pm: unit_of_measurement "µg/m³" is the legacy spelling; Home Assistant rewrites it to "μg/m³"
-inspect: missing Required key refuses the entity (mqtt/entity.py:324-347): 1 issues, 0 warnings
+inspect: missing Required key refuses the entity (mqtt/entity.py:434-436): 1 issues, 0 warnings
 	issue door: "state_topic" is required by platform "binary_sensor"
-inspect: missing platform (mqtt/schemas.py:207-211) refuses the document, curable by withholding: 1 issues, 0 warnings
+inspect: missing platform (mqtt/schemas.py:274-279) refuses the document, curable by withholding: 1 issues, 0 warnings
 	issue door: platform is required
-inspect: missing unique_id on an entity platform (mqtt/schemas.py:199-204) refuses the document: 1 issues, 0 warnings
+inspect: missing unique_id on an entity platform (mqtt/schemas.py:266-271) refuses the document: 1 issues, 0 warnings
 	issue door: unique_id is required
 inspect: node id outside TOPIC_MATCHER (mqtt/discovery.py:75-78) refuses the document: ok
-inspect: non-numeric device class with a unit raises on every state (sensor/__init__.py:612-618): component error: ok
+inspect: non-numeric device class with a unit raises on every state (sensor/entity.py:538-545): component error: ok
 inspect: number accepts entity_category config: no platform rule outside sensor and binary_sensor: ok
 inspect: number bound that is not a number fails Coerce(float) (mqtt/number.py:91-92): ok
 inspect: number max below the default min 0 (mqtt/number.py:79-80): component error: ok
 inspect: number min above the default max 100 (mqtt/number.py:79-80, number/const.py:93-94): component error: ok
 inspect: number step below Range(min=1e-3) (mqtt/number.py:98-100): component error: ok
-inspect: options without enum device class (mqtt/sensor.py:120-125): component error: 1 issues, 0 warnings
+inspect: options without enum device class (mqtt/sensor.py:123-127): component error: 1 issues, 0 warnings
 	issue phase: options require device_class "enum", got ""
-inspect: platform outside SUPPORTED_COMPONENTS (mqtt/schemas.py:209) refuses the document: 1 issues, 0 warnings
+inspect: platform outside SUPPORTED_COMPONENTS (mqtt/schemas.py:276) refuses the document: 1 issues, 0 warnings
 	issue door: "sensr" is not an MQTT-capable platform
-inspect: sensor refuses entity_category config when added (sensor/__init__.py:305-313): component error: ok
+inspect: sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/sensor.py:90): component error: ok
 inspect: state class impossible for device class only logs (sensor/entity.py:547-572): warning, kept: 1 issues, 0 warnings
 	issue finish: state_class "measurement" is not allowed for device_class "timestamp" (allowed: none)
-inspect: tag is not in ENTITY_PLATFORMS (mqtt/const.py:388-419): no unique_id needed: 1 issues, 0 warnings
+inspect: tag is not in ENTITY_PLATFORMS (mqtt/const.py:395-426): no unique_id needed: 1 issues, 0 warnings
 	issue scanner: unique_id is required
-inspect: undeclared device class fails the platform's Coerce (mqtt/sensor.py:79): component error: 1 issues, 0 warnings
+inspect: undeclared device class fails the platform's Coerce (mqtt/binary_sensor.py:55): component error: 1 issues, 0 warnings
 	issue door: device_class "garage" is not valid for platform "binary_sensor"
-inspect: unit outside DEVICE_CLASS_UNITS (mqtt/sensor.py:148-155): component error: ok
-inspect: unit outside STATE_CLASS_UNITS (mqtt/sensor.py:127-136): component error: ok
-inspect: unknown key is stripped by REMOVE_EXTRA (mqtt/sensor.py:165-168): strippable warning: 1 issues, 0 warnings
+inspect: unit outside DEVICE_CLASS_UNITS (mqtt/sensor.py:151-158): component error: ok
+inspect: unit outside STATE_CLASS_UNITS (mqtt/sensor.py:130-139): component error: ok
+inspect: unknown key is stripped by REMOVE_EXTRA (mqtt/sensor.py:168-171): strippable warning: 1 issues, 0 warnings
 	issue power: "translation_key" is not a valid key for platform "sensor" (Home Assistant would drop it silently)
 inspectBundle: ok
 nil components: 2 issues, 0 warnings

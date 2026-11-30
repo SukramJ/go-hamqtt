@@ -12,10 +12,10 @@ import (
 )
 
 // TestDescriptionCloneSharesNothingMutable: Clone is what keeps one device's
-// enrichment out of another's description (catalog.Static clones per
-// device). Every pointer, map and slice reachable from a Description —
-// nested ones included, such as an option label's translations — must be a
-// copy, or an enricher writing through it reaches every device of the
+// enrichment out of another's description when an enricher writes through
+// a shared description. Every pointer, map and slice reachable from a
+// Description — nested ones included, such as an option label's
+// translations — must be a copy, or an enricher writing through it reaches every device of the
 // model. The walk is by reflection so a field added later cannot be
 // forgotten. Extra's values are the one exception: they are `any`, and the
 // walk stops there.

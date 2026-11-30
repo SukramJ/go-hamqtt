@@ -26,7 +26,7 @@ Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/ad
 | `topic` | the only place that turns a coordinate into a string |
 | `payload` | `payload:"info\|config\|state"` struct-tag partitioning |
 | `publisher` | the runtime: discovery publishing, state, command routing, availability, orphan sweep, birth/LWT |
-| `publisher/gomqtt` | the ten lines that adapt a go-mqtt client to the runtime's transport |
+| `publisher/gomqtt` | the adapter from a go-mqtt client to the runtime's transport: four constructors, with and without the MQTT 5.0 capabilities |
 
 ## The shape of it
 
@@ -323,21 +323,26 @@ the same config also tells Home Assistant to read.
 | | |
 | --- | --- |
 | `form-conflict` | one `unique_id` retained in **both** discovery forms — Home Assistant refuses the second with a `WARNING` and nothing else |
+| `malformed-config` | a config payload that is not a JSON object |
+| `ignored-config` | a config on a topic Home Assistant never reads |
 | `command-echo` | a command topic something in the capture also publishes |
 | `dead-availability` | an availability topic that carries nothing |
 | `dead-state` | a state topic that carries nothing |
 | `no-availability` | an entity that declares none at all |
 | `orphan-availability` | a retained availability marker no config names — the ghost |
+| `migration-request` | a retained discovery migration request |
 
-Everything but the last sets exit 1. `orphan-availability` is advisory: a
-capture cannot decide ownership, and a shared broker legitimately carries
-other integrations' unreferenced markers.
+`no-availability`, `orphan-availability` and `migration-request` are
+advisory; everything else sets exit 1. A missing declaration breaks nothing
+yet; a capture cannot decide ownership of an orphan, since a shared broker
+legitimately carries other integrations' unreferenced markers; and a
+migration request is not a defect.
 
 ## Design rules worth knowing
 
 **The model never builds a topic.** It addresses datapoints by coordinate and
 asks a `discovery.Context` for the string. That one indirection is what lets
-six projects with six topic schemas share one model — and it is enforced
+the consumers, each with its own topic schema, share one model — and it is enforced
 structurally: `topic` is a package below `discovery`, and nothing in `model`
 imports it.
 
@@ -347,7 +352,7 @@ wins"; there is only "later wins".
 
 **Capability interfaces are the extension mechanism.** Not implementing one is
 the opt-out, so adding a capability is additive by construction — which matters
-when six consumers pin the module. `Commander`, `Suppressor`, `Deriver`,
+when the consumers (nine on 2026-11-30) pin the module. `Commander`, `Suppressor`, `Deriver`,
 `OriginPolicy`, `EntitySource`, `Enricher`, `discovery.Builder`,
 `discovery.Dynamic`.
 

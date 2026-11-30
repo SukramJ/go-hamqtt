@@ -98,6 +98,33 @@ Held after this pull request: none. The three held rows (tool-150, bound-03,
 peer-50) are fixed, bound-107 was released by the verifier; their held
 unit files are published with this pull request.
 
+## Break ledger (retro, phase 3)
+
+Written in phase 3 (HQ-P3-doc-60) from this register's rows and the
+`[Unreleased]` entries of `CHANGELOG.md`; the migration column quotes or
+condenses the CHANGELOG entry, and says so where it has none.
+
+| Change | Row | Kind | Migration |
+| --- | --- | --- | --- |
+| `publisher.AvailabilityPublisher`, `NewAvailability`, `AvailabilityConfig`, `ErrNoAvailabilityLayout`, `ErrStatusItemAvailability` removed | HQ-P1-api-50 (decision 71) | removal | device availability through a second `StatePublisher`; `DeviceSlot`, `ParentSlot`, `SelfAvailabilityPayload` stay (CHANGELOG) |
+| the `catalog` package removed | HQ-P1-api-115 (decision 71) | removal | implement `model.Enricher` / `model.EntitySource` in the consumer (CHANGELOG) |
+| `model.Identity.Valid` needs a non-empty primary identifier | HQ-P1-api-162 | behaviour | give every device a non-empty first identifier (CHANGELOG) |
+| `model.Slot.Key` / `String` quote every segment | HQ-P1-data-160 | behaviour | do not persist or parse keys — they are map keys, not a format (CHANGELOG) |
+| `topic.Default` renders `""` for a slot without an address | HQ-P1-data-159 | behaviour | give the slot an address (CHANGELOG) |
+| `NewSmartHome` / `NewSmartHomeMultiLevel` refuse names no topic carries (`ErrInvalidName`) | HQ-P1-data-170 | behaviour | an instance name with a space must be changed (CHANGELOG) |
+| `WatchBirth` listens on `Config.BirthTopic` (default `homeassistant/status`) | HQ-P1-api-08 (decision 72) | behaviour | pass an operator-configured birth topic as `Config.BirthTopic` (CHANGELOG) |
+| `Runtime.Close` is final; `WatchBirth` after it is `ErrRuntimeClosed` | HQ-P1-api-09 | behaviour | none in CHANGELOG; a runtime is not watched again after `Close` |
+| `ErrDeviceCollision` in `PublishBundle` | HQ-P1-data-161 (decision 69) | behaviour | the migration is stated with its phase-2 refinement (decision 75, CHANGELOG) |
+| `PublishBundle` refuses a node id core ignores (`ErrUnpublishable`) | HQ-P1-disc-51 | behaviour | none in CHANGELOG; such a document was never read by core |
+| non-finite floats are no value (`null`, `None`, `ErrNonFiniteValue`); a typed nil status value is `ErrNilStatusValue` | HQ-P1-data-50, -51 | behaviour | none in CHANGELOG |
+| `SetValue.Number` reads decimals only | HQ-P1-cmd-12 | behaviour | none in CHANGELOG |
+| `payload.For` / `ForWith` resolve names as Go's promotion | HQ-P1-api-163, -164 | behaviour | none in CHANGELOG until phase 3 (HQ-P3-doc-60 adds it): a struct relying on the later field winning, or on two same-depth names, renames one |
+| `Inspect` judges more (`KindDocumentValue`, `KindKeyGroup`, `KindKeyValue`, lowercased classes, light/infrared variants, children as encoded); a nil components map encodes `{}` | HQ-P1-disc-101 – -106 | behaviour | `Contain` withholds what core refuses; nothing to change unless a component is withheld, which the log names |
+
+Additive: `discovery.InspectBody`, `discovery.ExpandBody`,
+`Config.BirthTopic`, `Config.BirthPayload`, `ErrRuntimeClosed`,
+`payload.Check`, `topic.MaxTopicLen`, the new finding kinds.
+
 ## Owner calls
 
 Decisions 68–73 (`decisions.md`). No further owner call is open for this

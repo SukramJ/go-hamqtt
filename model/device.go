@@ -25,7 +25,7 @@ import (
 )
 
 // Identifier is one namespaced name for a device. The namespace exists because
-// the six consuming projects identify devices six different ways — a serial, a
+// the consuming projects identify devices in different ways — a serial, a
 // vendor API id, a MAC, an appliance haId — and a bare string would make two
 // devices from different bridges collide in Home Assistant's registry the
 // moment their identifiers happened to match.
@@ -207,8 +207,8 @@ type Device struct {
 // devices model it (core 2026.11.0 for MQTT discovery).
 //
 // It has identifiers and a name and nothing else: Home Assistant's
-// MQTT_ENTITY_CHILD_DEVICE_INFO_SCHEMA (components/mqtt/schemas.py:141-148 at
-// core 2026.11.1) declares exactly those two keys, `identifiers` required
+// MQTT_ENTITY_CHILD_DEVICE_INFO_SCHEMA (components/mqtt/schemas.py:163-170 at
+// core 2026.11.3) declares exactly those two keys, `identifiers` required
 // with at least one entry. Manufacturer, model, versions and connections
 // belong to the parent.
 type ChildDevice struct {

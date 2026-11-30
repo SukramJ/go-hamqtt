@@ -180,6 +180,27 @@ func expiryProblem(v any) string {
 	}
 }
 
+// expireAfterProblem is cv.positive_int on `expire_after` (see
+// [positiveInt]).
+func expireAfterProblem(v any) string {
+	if !positiveInt(v) {
+		return "not a non-negative whole number of seconds"
+	}
+	return ""
+}
+
+// coreValueRules is the key→rule table of the value validators above that
+// a component (inspect_core.go) or a device document (document.go) applies
+// by key name. One table, so that a test can require a refusing and an
+// accepting case for every rule in it (HQ-P3-test-03): a rule no test sees
+// refuse can refuse everything or nothing and still pass the gate.
+var coreValueRules = map[string]func(any) string{
+	"qos":                     qosProblem,
+	"encoding":                encodingProblem,
+	"message_expiry_interval": expiryProblem,
+	"expire_after":            expireAfterProblem,
+}
+
 // copyExpandable copies exactly the maps [ExpandBody] and
 // [expandDocumentKeys] rewrite — the body, its `availability` entries,
 // `origin`, `device` and its `child_device`, each `child_devices` entry,

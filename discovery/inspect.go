@@ -464,7 +464,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 			sanitizeCheck(u)))
 	}
 	if u := b.Origin.URL; u != "" && !coreURL(u, true) {
-		// cv.configuration_url, as for the device (schemas.py:219).
+		// cv.configuration_url, as for the device (schemas.py:218).
 		in.doc(KindDocumentValue, "", SeverityError, []string{"origin.support_url"}, fmt.Sprintf(
 			"origin.support_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
 			sanitizeCheck(u)))

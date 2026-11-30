@@ -10,10 +10,14 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 GO            ?= go
-# Runs the pinned version (GOFUMPT_VERSION below, the one CI installs)
-# whatever gofumpt is on PATH; override with GOFUMPT=gofumpt.
+# Runs the pinned version (GOFUMPT_VERSION below) whatever gofumpt is on
+# PATH; override with GOFUMPT=gofumpt.
 GOFUMPT       ?= $(GO) run mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
-GOLANGCI_LINT ?= golangci-lint
+# golangci-lint and govulncheck run the pinned versions below the same way,
+# so `make lint` and `make vuln` report what CI reports whatever binary is
+# on PATH (HQ-P3-sup-64); override with GOLANGCI_LINT=golangci-lint.
+GOLANGCI_LINT ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+GOVULNCHECK   ?= $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 COVER_MIN     ?= 80
 MODULE        := sukramj.dev/go-hamqtt
 
@@ -23,10 +27,10 @@ export CGO_ENABLED := 0
 help: ## show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# Tool versions, pinned to match .github/workflows/ci.yml. A local gate is
-# only usable if it reports what CI reports, so the two lists must be bumped
-# together — raise both, run `make check`, and fix or justify whatever the
-# new release finds in the same change.
+# Tool versions, pinned here and nowhere else: CI calls these make targets
+# (.github/workflows/ci.yml), so a local gate reports what CI reports. Raise
+# a version, run `make check`, and fix or justify whatever the new release
+# finds in the same change.
 #
 # gofumpt is the sharpest case, twice over. It is a formatter, so an upstream
 # release rewraps untouched code; and `make generate` runs it over
@@ -34,9 +38,8 @@ help: ## show this help
 # different gofumpt regenerates a file CI rejects.
 GOFUMPT_VERSION       ?= v0.11.0
 GOLANGCI_LINT_VERSION ?= v2.14.0
-# govulncheck is pinned for the same reason (CI's vuln job installs this
-# version and runs `make vuln`). Pinning the binary does not freeze the
-# answer: the vulnerability database is read at run time.
+# govulncheck is pinned for the same reason. Pinning the binary does not
+# freeze the answer: the vulnerability database is read at run time.
 GOVULNCHECK_VERSION   ?= v1.8.0
 
 .PHONY: setup
@@ -95,19 +98,32 @@ tools: ## build hacheck + hadoctor into bin/ (never committed)
 tidy: ## sync go.mod
 	$(GO) mod tidy
 
+.PHONY: tidy-check
+tidy-check: ## fail when go.mod / go.sum are not tidy (CI gate)
+	$(GO) mod tidy -diff
+
 .PHONY: check
 check: vet fmt-check lint test ## the pre-commit / pre-push gate
 
 .PHONY: cover-check
-cover-check: ## fail when a package drops below COVER_MIN (script/ is build tooling, not library code, and is exempt)
-	@CGO_ENABLED=1 $(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./... >/dev/null
-	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '\
-	  /^total:/ { next } \
-	  /\/script\// { next } \
-	  { pkg=$$1; sub(/\/[^\/]*$$/, "", pkg); cov[pkg]+=$$3+0; n[pkg]++ } \
-	  END { bad=0; for (p in cov) { avg=cov[p]/n[p]; \
-	    if (avg < min) { printf "FAIL %s (%.1f%% < %d%%)\n", p, avg, min; bad=1 } \
-	    else printf "ok   %s (%.1f%% >= %d%%)\n", p, avg, min } exit bad }'
+# The test output goes to cover-test.log and is printed when a test fails:
+# discarding it left a red CI job with nothing but make's own error line
+# (HQ-P3-test-01). The floor is statement-weighted per package — covered
+# statements over all statements, the figure `go test -cover` prints —
+# so a one-line getter does not weigh as much as a long validator
+# (HQ-P3-test-02).
+cover-check: ## fail when a package drops below COVER_MIN statement coverage (script/ is build tooling, not library code, and is exempt)
+	@if ! CGO_ENABLED=1 $(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./... >cover-test.log 2>&1; then \
+	  cat cover-test.log; echo "cover-check: tests failed (log kept in cover-test.log)"; exit 1; \
+	fi
+	@awk -v min=$(COVER_MIN) '\
+	  /^mode:/ { next } \
+	  { split($$1, loc, ":"); pkg=loc[1]; sub(/\/[^\/]*$$/, "", pkg); \
+	    if (pkg ~ /\/script(\/|$$)/) next; \
+	    all[pkg]+=$$2; if ($$3+0 > 0) hit[pkg]+=$$2 } \
+	  END { bad=0; for (p in all) { pct=(all[p] ? 100*hit[p]/all[p] : 100); \
+	    if (pct < min) { printf "FAIL %s (%.1f%% < %d%%)\n", p, pct, min; bad=1 } \
+	    else printf "ok   %s (%.1f%% >= %d%%)\n", p, pct, min } exit bad }' coverage.out
 
 # Every Fuzz target of every package, FUZZTIME each, one after another (the
 # fuzz engine takes one package and one target per run). Discovered rather
@@ -135,9 +151,9 @@ fuzz-smoke: ## run every Fuzz target for FUZZTIME (default 10s) each
 
 .PHONY: vuln
 vuln: ## scan the module and its dependencies for known vulnerabilities
-	govulncheck ./...
+	$(GOVULNCHECK) ./...
 
 .PHONY: clean
 clean: ## remove build artefacts
-	rm -f coverage.out
+	rm -f coverage.out cover-test.log
 	rm -rf bin
