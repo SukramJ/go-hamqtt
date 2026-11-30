@@ -178,12 +178,45 @@ type declaration struct {
 }
 
 // formsSeen is the config topics one unique id was found on, per discovery
-// form. Both lists rather than two booleans because the report has to name
-// the topics an operator must retract, and "you have a conflict somewhere"
-// is not an actionable sentence.
+// form. Topics rather than two booleans because the report has to name the
+// topics an operator must retract, and "you have a conflict somewhere" is
+// not an actionable sentence — but only the first [maxLabels] of each, with
+// how many there are, so the text does not grow with the capture.
 type formsSeen struct {
-	entity []string
-	bundle []string
+	entity, bundle topicList
+}
+
+// topicList is the first [maxLabels] distinct topics added and how many
+// were added. Topics arrive grouped (one config at a time), so a topic
+// equal to the last one added is the same config again.
+type topicList struct {
+	first []string
+	last  string
+	n     int
+}
+
+func (l *topicList) add(topic string) {
+	if l.n > 0 && l.last == topic {
+		return
+	}
+	l.last = topic
+	l.n++
+	if len(l.first) < maxLabels {
+		l.first = append(l.first, topic)
+	}
+}
+
+// names lists the first topics, clipped, and how many it left out.
+func (l *topicList) names() string {
+	names := make([]string, len(l.first))
+	for i, t := range l.first {
+		names[i] = dump.Clip(t, maxLabel)
+	}
+	list := strings.Join(names, ", ")
+	if l.n > len(l.first) {
+		list += fmt.Sprintf(" and %d more", l.n-len(l.first))
+	}
+	return list
 }
 
 // entity is one declared thing and the topics it depends on.
@@ -390,6 +423,11 @@ func childName(child map[string]any, i int) string {
 // maxLabels bounds the entity labels a diagnosis about a shared topic
 // names; the count says how many it gates.
 const maxLabels = 3
+
+// maxText bounds the bytes of one diagnosis's text. A text quotes topics
+// from the capture, and one long topic would otherwise be one line of that
+// length.
+const maxText = 512
 
 // maxLabel bounds the bytes of one entity label in the report; see
 // [dump.Clip].
@@ -622,7 +660,8 @@ func report(w io.Writer, found []diagnosis) int {
 		}
 		// Labels and texts come from the capture, which anyone who can
 		// publish to the broker writes; see dump.Printable.
-		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(dump.Clip(d.entity, maxLabel)), dump.Printable(d.text))
+		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(dump.Clip(d.entity, maxLabel)),
+			dump.Printable(dump.Clip(d.text, maxText)))
 	}
 	if len(found) > maxReported {
 		fprintf(w, "… and %d more\n", len(found)-maxReported)
@@ -696,12 +735,8 @@ func (c *capture) noteUniqueID(d declaration, topic string, form dump.Form) {
 	// Each topic once: a document whose components share one unique id
 	// would otherwise list its own topic once per component.
 	if form == dump.FormBundle {
-		if n := len(seen.bundle); n == 0 || seen.bundle[n-1] != topic {
-			seen.bundle = append(seen.bundle, topic)
-		}
+		seen.bundle.add(topic)
 		return
 	}
-	if n := len(seen.entity); n == 0 || seen.entity[n-1] != topic {
-		seen.entity = append(seen.entity, topic)
-	}
+	seen.entity.add(topic)
 }

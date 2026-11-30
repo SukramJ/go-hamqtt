@@ -160,17 +160,17 @@ func diagnoseFormConflicts(c *capture) []diagnosis {
 	var out []diagnosis
 	for _, k := range keys {
 		forms := c.byUniqueID[k]
-		if len(forms.bundle) == 0 || len(forms.entity) == 0 {
+		if forms.bundle.n == 0 || forms.entity.n == 0 {
 			continue
 		}
 		out = append(out, diagnosis{
 			entity: k.uniqueID,
 			kind:   "form-conflict",
 			text: fmt.Sprintf("unique_id is retained in both discovery forms at once "+
-				"(%s and %s) — Home Assistant refuses the second one with a log line and "+
+				"(per-entity: %s; device document: %s) — Home Assistant refuses the second one with a log line and "+
 				"nothing else, so the entity silently keeps its old config; retract one "+
 				"before publishing the other",
-				strings.Join(forms.entity, ", "), strings.Join(forms.bundle, ", ")),
+				forms.entity.names(), forms.bundle.names()),
 		})
 	}
 	return out

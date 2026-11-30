@@ -285,6 +285,17 @@ func collect(topic, entity string, err error) []finding {
 // the summary still counts all of them.
 const maxPerEntity = 50
 
+// maxPerRecord bounds the findings printed for one record. The per-entity
+// cap alone left the number of entities of one document unbounded, and a
+// document can carry thousands of components; the summary still counts
+// every finding.
+const maxPerRecord = 200
+
+// maxText bounds the bytes of one finding's text. A text quotes keys and
+// values from the body, and one long value would otherwise be one line of
+// that length.
+const maxText = 512
+
 // maxLabel bounds the bytes of an entity label printed per line; see
 // [dump.Clip].
 const maxLabel = 120
@@ -298,11 +309,15 @@ type reporter struct {
 	blocking, advisory int
 }
 
-// record prints one record's findings, at most [maxPerEntity] per entity
-// followed by how many it left out, and counts all of them.
+// record prints one record's findings — at most [maxPerEntity] per entity
+// and [maxPerRecord] in all, each followed by how many it left out — and
+// counts all of them.
 func (r *reporter) record(findings []finding) {
+	// shown counts the findings of each entity that got a line; it holds
+	// at most maxPerRecord entities, however many the record has.
 	shown := map[string]int{}
 	var order []string
+	printed, hidden := 0, 0
 	for _, f := range findings {
 		if f.blocking {
 			r.blocking++
@@ -312,26 +327,37 @@ func (r *reporter) record(findings []finding) {
 		if r.quiet {
 			continue
 		}
-		n := shown[f.entity]
-		if n == 0 {
+		n, known := shown[f.entity]
+		switch {
+		case n >= maxPerEntity:
+			// Counted in the entity's own "… and N more".
+			shown[f.entity] = n + 1
+			continue
+		case printed >= maxPerRecord:
+			hidden++
+			continue
+		}
+		if !known {
 			order = append(order, f.entity)
 		}
 		shown[f.entity] = n + 1
-		if n >= maxPerEntity {
-			continue
-		}
+		printed++
 		mark := "~"
 		if f.blocking {
 			mark = "-"
 		}
 		// Both come from the capture, which anyone who can publish to the
 		// broker writes; see dump.Printable.
-		fprintf(r.w, "%s %s: %s\n", mark, dump.Printable(dump.Clip(f.entity, maxLabel)), dump.Printable(f.text))
+		fprintf(r.w, "%s %s: %s\n", mark, dump.Printable(dump.Clip(f.entity, maxLabel)),
+			dump.Printable(dump.Clip(f.text, maxText)))
 	}
 	for _, e := range order {
 		if n := shown[e]; n > maxPerEntity {
 			fprintf(r.w, "  %s: … and %d more\n", dump.Printable(dump.Clip(e, maxLabel)), n-maxPerEntity)
 		}
+	}
+	if hidden > 0 {
+		fprintf(r.w, "  … and %d more finding(s) in this record\n", hidden)
 	}
 }
 
