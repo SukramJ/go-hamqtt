@@ -13,11 +13,14 @@ package dump
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"sukramj.dev/go-hamqtt/discovery"
 )
 
 // Record is one retained message: a topic and whatever was on it.
@@ -40,7 +43,8 @@ func Read(r io.Reader, visit func(Record) error) error {
 	// a line that is perfectly valid.
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 
-	for line := 1; sc.Scan(); line++ {
+	line := 1
+	for ; sc.Scan(); line++ {
 		text := strings.TrimSpace(sc.Text())
 		if text == "" {
 			continue
@@ -53,7 +57,12 @@ func Read(r io.Reader, visit func(Record) error) error {
 			return fmt.Errorf("line %d (%s): %w", line, Printable(rec.Topic), err)
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		// The line the scanner stopped on, so an over-long record in a
+		// capture of thousands of lines can be found.
+		return fmt.Errorf("line %d: %w", line, err)
+	}
+	return nil
 }
 
 // Printable returns s with every rune that is not printable escaped in Go
@@ -106,7 +115,10 @@ func printableRune(s string, i int, r rune) bool {
 }
 
 // Object decodes a payload that should be a JSON object, returning nil for
-// an empty one.
+// an empty one — exactly the payloads [IsEmpty] calls a retraction — and an
+// error for everything else that is not an object, a blank string and the
+// text `null` inside a string included: only an empty payload retracts a
+// config, and such a payload is one Home Assistant cannot read as one.
 //
 // It accepts the object itself or a string containing it, because both are
 // what the sources produce: a broker capture gives strings, Home Assistant's
@@ -122,14 +134,22 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(s) == "" {
+		if s == "" {
 			return nil, nil
+		}
+		if strings.TrimSpace(s) == "" {
+			return nil, errors.New("config payload is blank, not empty")
 		}
 		raw = json.RawMessage(s)
 	}
 	var body map[string]any
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return nil, err
+	}
+	if body == nil {
+		// The text `null` inside a string: decodes without error to no
+		// map, and is not a retraction.
+		return nil, errors.New("config payload is null, not an object")
 	}
 	return body, nil
 }
@@ -184,7 +204,10 @@ func (t Topic) Label() string {
 
 // ParseTopic reads the discovery forms Home Assistant accepts: the
 // per-entity form with and without a node id, and the device document with
-// and without one.
+// and without one. A topic with an empty level where a form has an id is
+// not one of them; it parses as publisher.ParseConfigTopic does, which a
+// differential test holds it to. Whether Home Assistant reads the config at
+// all is [Topic.CoreReads].
 //
 // `device` is not ambiguous with a platform name — Home Assistant declares 32
 // and none is called that — so the first segment separates the two-segment
@@ -206,14 +229,43 @@ func ParseTopic(topic, prefix string) (Topic, bool) {
 		// core reads `device/<node_id>/<object_id>/config` as a device
 		// document too (components/mqtt/discovery.py:75-78, :854 at
 		// 2026.11.3).
+		if parts[1] == "" || parts[2] == "" {
+			return Topic{}, false
+		}
 		return Topic{Node: parts[1], Object: parts[2], Form: FormBundle}, true
 	case len(parts) == 3:
+		if parts[0] == "" || parts[1] == "" || parts[2] == "" {
+			return Topic{}, false
+		}
 		return Topic{Platform: parts[0], Node: parts[1], Object: parts[2], Form: FormEntity}, true
 	case len(parts) == 2 && parts[0] == "device":
+		if parts[1] == "" {
+			return Topic{}, false
+		}
 		return Topic{Node: parts[1], Form: FormBundle}, true
 	case len(parts) == 2:
+		if parts[0] == "" || parts[1] == "" {
+			return Topic{}, false
+		}
 		return Topic{Platform: parts[0], Object: parts[1], Form: FormEntity}, true
 	default:
 		return Topic{}, false
 	}
+}
+
+// CoreReads reports whether Home Assistant reads a config on this topic at
+// all: the platform of the per-entity form must be one it subscribes
+// discovery for ([discovery.IsSupportedComponent]), and every node and
+// object id must be one of its topic matcher's ids ([discovery.IsCoreID],
+// which cites the core lines). The same test as
+// publisher.ConfigTopic.CoreReads; a differential test holds the two to
+// one answer.
+func (t Topic) CoreReads() bool {
+	if t.Form == FormEntity && !discovery.IsSupportedComponent(t.Platform) {
+		return false
+	}
+	if t.Node != "" && !discovery.IsCoreID(t.Node) {
+		return false
+	}
+	return t.Object == "" || discovery.IsCoreID(t.Object)
 }

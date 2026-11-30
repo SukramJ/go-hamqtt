@@ -87,7 +87,7 @@ func TestObjectAcceptsBothShapes(t *testing.T) {
 	if err != nil || asString["a"] != float64(1) {
 		t.Fatalf("string form: %v %v", asString, err)
 	}
-	for _, empty := range []string{``, `null`, `""`, `"   "`} {
+	for _, empty := range []string{``, `null`, `""`} {
 		got, err := dump.Object(json.RawMessage(empty))
 		if err != nil || got != nil {
 			t.Errorf("%q: got %v %v, want nil", empty, got, err)
