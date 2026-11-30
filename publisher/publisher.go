@@ -420,6 +420,10 @@ type Runtime struct {
 	// document published beside it reach the broker in that order and the
 	// sweep's settle cannot drop what the publish records (HQ-P2-conc-100).
 	retracting map[string]chan struct{}
+	// retractFailed limits the sweep's per-topic failure warning: the
+	// topics are the broker's retained tree and the failures its answers,
+	// so a peer can make every retraction of a pass fail.
+	retractFailed noise
 	// superseded records the topics retracted to clear the way for the
 	// other discovery form. See [Runtime.PublishBundle].
 	superseded map[string]bool
