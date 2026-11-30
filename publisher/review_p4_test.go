@@ -178,3 +178,45 @@ func TestP4RawNamedScalarsRenderAsTheirKind(t *testing.T) {
 		}
 	}
 }
+
+// HQ-P4-disc-143: PublishComponent's ids and platform are topic segments.
+// A `/` in the node id published a five-level topic core never subscribes
+// and made the supersede step retract another document's
+// <prefix>/device/a/b/config; ids outside core's TOPIC_MATCHER, or a
+// platform core does not subscribe, published a config nobody reads.
+// Refused before anything is sent, as PublishBundle refuses its node id.
+func TestP4PublishComponentRefusesIllegalSegments(t *testing.T) {
+	t.Parallel()
+	ok := discovery.Component{Platform: "sensor"}
+	for _, c := range []struct {
+		node, object string
+		comp         discovery.Component
+	}{
+		{"a/b", "o", ok},
+		{"a b", "o", ok},
+		{"+", "o", ok},
+		{"n", "o/p", ok},
+		{"n", "#", ok},
+		{"n", "o", discovery.Component{Platform: "not_a_platform"}},
+	} {
+		f := newFake()
+		foreign := "homeassistant/device/a/b/config"
+		f.seed(foreign, []byte(`{"dev":{"ids":["x"]}}`))
+		f.reset()
+		sent, err := New(f, Config{}).PublishComponent(context.Background(), c.node, c.object, c.comp)
+		if sent || !errors.Is(err, discovery.ErrUnpublishable) {
+			t.Errorf("PublishComponent(%q, %q, %s) = %v, %v; want refused with ErrUnpublishable", c.node, c.object, c.comp.Platform, sent, err)
+		}
+		if ops := f.publishes(); len(ops) != 0 {
+			t.Errorf("PublishComponent(%q, %q): sent %v", c.node, c.object, ops)
+		}
+		if !f.holds(foreign) {
+			t.Errorf("PublishComponent(%q, %q) retracted %s", c.node, c.object, foreign)
+		}
+	}
+	// The legal form still publishes.
+	f := newFake()
+	if sent, err := New(f, Config{}).PublishComponent(context.Background(), "n", "o", ok); !sent || err != nil {
+		t.Errorf("legal PublishComponent = %v, %v", sent, err)
+	}
+}

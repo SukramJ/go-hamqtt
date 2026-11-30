@@ -1271,6 +1271,24 @@ func (r *Runtime) PublishComponent(
 	if comp.Platform == "" {
 		return false, errors.New("publisher: component has no platform")
 	}
+	// The ids and the platform are topic segments: as for a bundle's node
+	// id, Home Assistant ignores a config whose ids fall outside its
+	// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-615 at
+	// 2026.11.3) and never receives one under a platform it does not
+	// subscribe (SUPPORTED_COMPONENTS only, :833-857), and a
+	// `/` in the node id would make the supersede step below retract
+	// another document's topic. Refused before anything is sent
+	// (HQ-P4-disc-143).
+	for _, id := range [...]string{nodeID, objectID} {
+		if !coreID(id) {
+			return false, fmt.Errorf("publisher: component %q: %w: id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
+				peerText(id), discovery.ErrUnpublishable)
+		}
+	}
+	if !discovery.IsSupportedComponent(string(comp.Platform)) {
+		return false, fmt.Errorf("publisher: component platform %q: %w: not a discovery component Home Assistant subscribes",
+			peerText(string(comp.Platform)), discovery.ErrUnpublishable)
+	}
 	r.checkGeneration()
 	payload, err := comp.EntityJSON()
 	if err != nil {
