@@ -75,6 +75,8 @@ func fill(v reflect.Value) {
 		v.Set(s)
 	case reflect.String:
 		v.SetString("s")
+	default:
+		// Scalars hold nothing that could be shared.
 	}
 }
 
@@ -115,6 +117,8 @@ func aliased(a, b reflect.Value, path string) []string {
 		for i := range min(a.Len(), b.Len()) {
 			out = append(out, aliased(a.Index(i), b.Index(i), path+"[i]")...)
 		}
+	default:
+		// Scalars cannot alias.
 	}
 	return out
 }
@@ -144,7 +148,7 @@ func TestLocalizedMatchesTagsEitherWay(t *testing.T) {
 
 	l := model.Localized{Default: "Power", Lang: map[string]string{"DE": "Leistung", "fr": "Puissance"}}
 	for lang, want := range map[string]string{
-		"de": "Leistung", "DE ": "Leistung", "De": "Leistung", "de-AT": "Leistung",
+		"de": "Leistung", "DE" + " ": "Leistung", "De": "Leistung", "de-AT": "Leistung",
 		"fr": "Puissance", "FR": "Puissance", "fr_CA": "Puissance", "it": "Power", "": "Power",
 	} {
 		if got := l.In(lang); got != want {

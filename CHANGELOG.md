@@ -102,7 +102,12 @@ fine, because a change here moves them.
   overwrite the first device or ignore the second entity, silently. The
   usual cause is two device ids that slug to one string, or `UniqueID`
   joining its parts with `_` (`a_b`+`c` = `a`+`b_c`); `topic.SlugID` or a
-  naming override cures it. A retracted document releases its claims.
+  naming override cures it. The claims are reserved before the publish, so
+  two concurrent colliding documents cannot both pass; a document retracted
+  in any way (`Retract`, an empty `Publish`, the sweep, or the supersede
+  step of `PublishComponent`) releases them. An entity moving between
+  devices is refused while the first device's document still carries it:
+  republish or retract that document first.
 
 - `discovery.ExpandBody(body, document)` expands abbreviated keys and the
   `~` topic base as Home Assistant does before it reads a key (in a device
@@ -281,7 +286,8 @@ fine, because a change here moves them.
   a document's withheld components keep from the sweep are replaced only
   once the new document is published (the old and new sets are both spared
   until then), and are released when the document is retracted (`Retract`,
-  an empty `Publish` or the sweep). `Runtime.Retract` skips an empty topic,
+  an empty `Publish`, the sweep or `PublishComponent`'s supersede step).
+  `Runtime.Retract` skips an empty topic,
   as `StatePublisher.Evict` does.
 
 - **Behaviour:** a non-finite float (NaN, ±Inf) is "no value" in every
@@ -289,7 +295,8 @@ fine, because a change here moves them.
   and leave the previous value retained), `None` on a raw topic (it was
   `NaN`/`+Inf`, which Home Assistant's numeric sensor rejects per message),
   and `ErrNonFiniteValue` from `PublishStatus`/`PulseStatus`.
-  `RenderRawValue` and `Envelope.JSON` apply the same rule.
+  `RenderRawValue` and `Envelope.JSON` apply the same rule, to any float
+  kind (a named `float64` type, a pointer to one) as well.
 - **Behaviour:** a typed nil status value (a nil pointer in the interface)
   is `ErrNilStatusValue`, as a nil one is; it published `{"val":null}`.
 

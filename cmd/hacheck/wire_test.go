@@ -9,10 +9,10 @@ import (
 )
 
 // runCLI is cli over a capture string, returning exit code, stdout and stderr.
-func runCLI(t *testing.T, args []string, in string) (int, string, string) {
+func runCLI(t *testing.T, args []string, in string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut strings.Builder
-	code := cli(args, strings.NewReader(in), &out, &errOut)
+	code = cli(args, strings.NewReader(in), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 

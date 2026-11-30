@@ -435,8 +435,7 @@ func diagnose(c *capture) []diagnosis {
 	out := append([]diagnosis(nil), c.malformed...)
 	var deadState gatesByTopic
 	for _, e := range c.declared {
-		switch {
-		case e.avail == nil:
+		if e.avail == nil {
 			// Not fatal, and that is exactly why it survives: everything
 			// works until the bridge dies, and then Home Assistant keeps
 			// showing the last value as if it were current.

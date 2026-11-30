@@ -279,7 +279,7 @@ func TestInspectReadsEverySchemaKeyField(t *testing.T) {
 		"Inclusive": "constraints: KindKeyGroup",
 	}
 	typ := reflect.TypeFor[hacatalog.SchemaKey]()
-	var fields []string
+	fields := make([]string, 0, typ.NumField())
 	for i := range typ.NumField() {
 		fields = append(fields, typ.Field(i).Name)
 		if _, ok := read[typ.Field(i).Name]; !ok {
@@ -334,7 +334,7 @@ func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
 
 	body := map[string]any{"command_topic": "x/set", "icon": "power", "name": "Plug"}
 	got := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{})
-	var kinds []discovery.FindingKind
+	kinds := make([]discovery.FindingKind, 0, len(got))
 	for _, f := range got {
 		kinds = append(kinds, f.Kind)
 		if f.Scope != discovery.ScopeComponent || f.Component != "switch" {

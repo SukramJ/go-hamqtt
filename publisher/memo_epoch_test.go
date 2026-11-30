@@ -246,3 +246,63 @@ func TestADocumentCollidingWithAnotherDeviceIsRefused(t *testing.T) {
 		t.Errorf("after the first device was retracted: %v", err)
 	}
 }
+
+// TestConcurrentCollidingDocumentsCannotBothPass: the claims are reserved
+// before the publish, so of two concurrent documents sharing a unique id
+// exactly one reaches the broker (pre-merge M1).
+func TestConcurrentCollidingDocumentsCannotBothPass(t *testing.T) {
+	t.Parallel()
+	for range 200 {
+		f := newFake()
+		r := New(f, Config{})
+		a, b := testBundleFor("dev_a"), testBundleFor("dev_b")
+		c := b.Components["temperature"]
+		c.UniqueID = a.Components["temperature"].UniqueID
+		b.Components["temperature"] = c
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i, bundle := range []*discovery.Bundle{a, b} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[i] = r.PublishBundle(context.Background(), bundle)
+			}()
+		}
+		wg.Wait()
+		refused := 0
+		for _, err := range errs {
+			if errors.Is(err, ErrDeviceCollision) {
+				refused++
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if refused != 1 {
+			t.Fatalf("%d of two colliding documents refused, want exactly one", refused)
+		}
+	}
+}
+
+// TestASupersededDocumentReleasesItsClaims: PublishComponent retracts the
+// document through the supersede step, which must release what it kept and
+// claimed (pre-merge M2).
+func TestASupersededDocumentReleasesItsClaims(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFake()
+	r := New(f, Config{})
+	b := testBundleFor("dev_a")
+	if _, err := r.PublishBundle(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	for key, comp := range b.Components {
+		if _, err := r.PublishComponent(ctx, "dev_a", key, comp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := testBundleFor("dev_a")
+	moved.NodeID = "dev_a2"
+	if _, err := r.PublishBundle(ctx, moved); err != nil {
+		t.Fatalf("the superseded document still claims its unique ids: %v", err)
+	}
+}

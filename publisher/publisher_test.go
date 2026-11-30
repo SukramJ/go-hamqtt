@@ -35,7 +35,8 @@ func testBundleFor(node string) *discovery.Bundle {
 	b := testBundle()
 	b.NodeID = node
 	b.Device.Identifiers = []string{node}
-	for k, c := range b.Components {
+	for k := range b.Components {
+		c := b.Components[k]
 		c.UniqueID = node + "_" + c.UniqueID
 		b.Components[k] = c
 	}

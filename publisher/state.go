@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -80,15 +81,21 @@ func (e Envelope) JSON() ([]byte, error) {
 // payloadNone is Home Assistant's "no value" payload on a raw state topic.
 const payloadNone = "None"
 
-// nonFinite reports a float NaN or infinity.
+// nonFinite reports a float NaN or infinity — of any float kind, named
+// types (`type Celsius float64`) and pointers to them included.
 func nonFinite(v any) bool {
-	switch x := v.(type) {
-	case float64:
-		return math.IsNaN(x) || math.IsInf(x, 0)
-	case float32:
-		return math.IsNaN(float64(x)) || math.IsInf(float64(x), 0)
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return false
+		}
+		rv = rv.Elem()
 	}
-	return false
+	if k := rv.Kind(); k != reflect.Float32 && k != reflect.Float64 {
+		return false
+	}
+	f := rv.Float()
+	return math.IsNaN(f) || math.IsInf(f, 0)
 }
 
 // DefaultLatencyWindow is how many recent acknowledged state publishes

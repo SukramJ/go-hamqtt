@@ -52,3 +52,22 @@ func TestATypedNilStatusValueIsRefused(t *testing.T) {
 		t.Fatalf("%d publishes", n)
 	}
 }
+
+type celsius float64
+
+// TestNonFiniteOfANamedOrPointedFloat (pre-merge L1).
+func TestNonFiniteOfANamedOrPointedFloat(t *testing.T) {
+	t.Parallel()
+	nan := math.NaN()
+	for _, v := range []any{celsius(math.Inf(1)), &nan} {
+		if !nonFinite(v) {
+			t.Errorf("nonFinite(%T) = false", v)
+		}
+		if got, err := RenderRawValue(v); err != nil || string(got) != "None" {
+			t.Errorf("RenderRawValue(%T) = %q, %v", v, got, err)
+		}
+	}
+	if nonFinite((*float64)(nil)) || nonFinite(celsius(1)) {
+		t.Error("a nil pointer or a finite value reported non-finite")
+	}
+}

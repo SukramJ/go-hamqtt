@@ -144,7 +144,7 @@ type shapeUnknownKind struct {
 
 type shapeBadTags struct {
 	Name   string `payload:"infos"`
-	serial string `payload:"info"`
+	serial string `payload:"info"` //nolint:unused // the tag on an unexported field is what Check must report
 	Model  string `payload:"info,alt=model_id"`
 }
 

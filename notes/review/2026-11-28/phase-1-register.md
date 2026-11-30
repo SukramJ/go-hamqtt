@@ -124,4 +124,18 @@ phase.
 
 ## Pre-merge read
 
-(Filled in after the Opus pre-merge read.)
+An Opus read of the whole branch (read-only, targeted tests on a copy)
+found two mediums, three lows and a nit; all fixed before the pull request:
+
+| Finding | Fix | Guard |
+| --- | --- | --- |
+| M1 (medium): `ErrDeviceCollision`'s check and record were separate steps, so two concurrent colliding `PublishBundle` calls both passed (reproduced 12/200) | claims reserved under `mu` in a global unique-id index before the publish, settled on success, released on failure | `TestConcurrentCollidingDocumentsCannotBothPass` (200 rounds, `-race`) |
+| M2 (medium): the supersede step of `PublishComponent` retracted a document without releasing its owners and kept topics | `supersede` releases both | `TestASupersededDocumentReleasesItsClaims` |
+| L1 (low): `nonFinite` missed named float types and pointers | reflect on the float kind | `TestNonFiniteOfANamedOrPointedFloat` |
+| L2 (low): a `Close` during `WatchBirth`'s subscribe left the subscription | `WatchBirth` re-checks `closed` after subscribing and takes it down | — (narrow window; reasoning) |
+| L3 (low): an entity moving between devices is refused by publish order | documented on `ErrDeviceCollision` and in `CHANGELOG.md` | — |
+| nit: `coreString` printed a large integral `unique_id` with an exponent | plain digits up to 1e21 | — |
+
+The full gate also found twelve lint findings (exhaustive switches, gocritic,
+prealloc, one unused parameter, one intended unused test field), fixed in the
+same commit.

@@ -430,6 +430,11 @@ type Runtime struct {
 	// collides with it is refused (decision 69, HQ-P1-data-161). Guarded
 	// by mu; released when the document is retracted.
 	owners map[string]bundleOwner
+	// uniques indexes every (platform, unique id) a published or a
+	// reserved document holds to that document's topic. A PublishBundle
+	// reserves its claims before it publishes, so two concurrent calls for
+	// colliding devices cannot both pass the check. Guarded by mu.
+	uniques map[string]string
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -529,6 +534,7 @@ func New(tr Transport, cfg Config) *Runtime {
 		kept:       map[string][]string{},
 		keptCount:  map[string]int{},
 		owners:     map[string]bundleOwner{},
+		uniques:    map[string]string{},
 		smartHome:  smartHome,
 		connected:  discovery.ConnectedBroker,
 	}
@@ -638,7 +644,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		// A retracted document withholds nothing any more (HQ-P1-disc-50),
 		// and claims no device or unique id.
 		r.keepLocked(topic, nil)
-		delete(r.owners, topic)
+		r.releaseOwnerLocked(topic)
 	} else {
 		r.declared[topic] = cachedWrite{
 			payload: bytes.Clone(payload),
@@ -737,9 +743,17 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	topic := BundleConfigTopic(r.cfg.Prefix, b.NodeID)
 	withheld := WithheldTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)
 	owner := ownerOf(b)
-	if err := r.checkOwner(topic, owner); err != nil {
+	if err := r.reserveOwner(topic, owner); err != nil {
 		return false, err
 	}
+	published := false
+	defer func() {
+		if !published {
+			r.mu.Lock()
+			r.settleOwnerLocked(topic, owner, false)
+			r.mu.Unlock()
+		}
+	}()
 
 	// Checked before the retraction, not after: a repeat publish must not
 	// tear down the per-entity topics a second time, and on a steady-state
@@ -749,6 +763,10 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	r.mu.Unlock()
 	if declared && previous.gated && bytes.Equal(previous.payload, payload) {
 		r.keep(topic, withheld)
+		published = true
+		r.mu.Lock()
+		r.settleOwnerLocked(topic, owner, true)
+		r.mu.Unlock()
 		return false, nil
 	}
 
@@ -763,8 +781,9 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	sent, err := r.Publish(ctx, topic, payload)
 	if err == nil {
 		r.keep(topic, withheld)
+		published = true
 		r.mu.Lock()
-		r.owners[topic] = owner
+		r.settleOwnerLocked(topic, owner, true)
 		r.mu.Unlock()
 	}
 	return sent, err
@@ -779,7 +798,9 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // nothing in a single bundle can show it. The usual cause is two device
 // ids that slug to the same string ([topic.Slug] is not injective, and
 // UniqueID joins its parts with `_`); [topic.SlugID] or an override of
-// the naming is the cure.
+// the naming is the cure. An entity that legitimately moves from one device
+// to another is refused too while the first device's document still
+// carries it: republish or retract that document first.
 var ErrDeviceCollision = errors.New("publisher: device document collides with another device")
 
 // bundleOwner is what a published document claims.
@@ -795,35 +816,63 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 	} else if len(b.Device.Connections) > 0 {
 		o.device = b.Device.Connections[0][0] + ":" + b.Device.Connections[0][1]
 	}
-	for _, c := range b.Components {
-		if c.UniqueID != "" {
+	for key := range b.Components {
+		if c := b.Components[key]; c.UniqueID != "" {
 			o.uniques[string(c.Platform)+"\x00"+c.UniqueID] = true
 		}
 	}
 	return o
 }
 
-// checkOwner refuses a document whose node id or unique ids another
-// device's published document already holds.
-func (r *Runtime) checkOwner(topic string, o bundleOwner) error {
+// reserveOwner refuses a document whose node id or unique ids another
+// device's published or reserved document already holds, and otherwise
+// reserves its unique ids under mu, so a concurrent PublishBundle for a
+// colliding device is refused rather than racing this one to the broker.
+func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if prev, ok := r.owners[topic]; ok && prev.device != "" && o.device != "" && prev.device != o.device {
 		return fmt.Errorf("%w: %s is already the document of device %q, not %q",
 			ErrDeviceCollision, topic, prev.device, o.device)
 	}
-	for other, prev := range r.owners {
-		if other == topic {
-			continue
-		}
-		for key := range o.uniques {
-			if prev.uniques[key] {
-				platform, uid, _ := strings.Cut(key, "\x00")
-				return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
-			}
+	for key := range o.uniques {
+		if other, held := r.uniques[key]; held && other != topic {
+			platform, uid, _ := strings.Cut(key, "\x00")
+			return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
 		}
 	}
+	for key := range o.uniques {
+		r.uniques[key] = topic
+	}
 	return nil
+}
+
+// settleOwnerLocked ends a reservation: on success o becomes the topic's
+// owner and the unique ids only its previous document held are released;
+// on failure the ids only o reserved are released and the previous owner
+// stands.
+func (r *Runtime) settleOwnerLocked(topic string, o bundleOwner, ok bool) {
+	prev := r.owners[topic]
+	keepSet, dropSet := prev.uniques, o.uniques
+	if ok {
+		keepSet, dropSet = o.uniques, prev.uniques
+		r.owners[topic] = o
+	}
+	for key := range dropSet {
+		if !keepSet[key] && r.uniques[key] == topic {
+			delete(r.uniques, key)
+		}
+	}
+}
+
+// releaseOwnerLocked drops what a retracted document claimed.
+func (r *Runtime) releaseOwnerLocked(topic string) {
+	for key := range r.owners[topic].uniques {
+		if r.uniques[key] == topic {
+			delete(r.uniques, key)
+		}
+	}
+	delete(r.owners, topic)
 }
 
 // contain applies [Config.Contain] to b and reports what it did.
@@ -1028,6 +1077,10 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 		// payload to a topic the broker no longer retains.
 		delete(r.declared, t)
 		delete(r.announced, t)
+		// A document retracted for the other form withholds and claims
+		// nothing any more.
+		r.keepLocked(t, nil)
+		r.releaseOwnerLocked(t)
 		r.mu.Unlock()
 	}
 	return nil
@@ -1161,7 +1214,7 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		delete(r.declared, t)
 		delete(r.announced, t)
 		r.keepLocked(t, nil)
-		delete(r.owners, t)
+		r.releaseOwnerLocked(t)
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)

@@ -879,7 +879,7 @@ func (in *inspector) keys(key, platform string, body map[string]any, schema haca
 				fmt.Sprintf("%s: %q is required by platform %q", key, name, platform))
 		}
 	}
-	in.constraints(key, platform, body, allowed)
+	in.constraints(key, body, allowed)
 }
 
 // variant picks the key set of a dispatching platform (`light`, `infrared`)
@@ -927,7 +927,7 @@ func (in *inspector) variant(key, platform string, body map[string]any, schema h
 // constraints applies what go-ha-catalog records beyond presence — the
 // Exclusive and Inclusive groups and the Allowed lists — and the two common
 // value validators the catalog does not carry, `cv.icon` and `cv.url`.
-func (in *inspector) constraints(key, platform string, body map[string]any, allowed map[string]hacatalog.SchemaKey) {
+func (in *inspector) constraints(key string, body map[string]any, allowed map[string]hacatalog.SchemaKey) {
 	exclusive := map[string][]string{}
 	inclusive := map[string][]string{}
 	present := map[string]bool{}
@@ -1059,8 +1059,10 @@ func coreString(v any) (string, bool) {
 	case string:
 		return x, true
 	case float64:
-		if x == math.Trunc(x) && math.Abs(x) < 1e15 {
-			return strconv.FormatInt(int64(x), 10), true
+		// A JSON integer is a Python int and prints every digit; a
+		// fraction prints as Python's repr does for the common cases.
+		if x == math.Trunc(x) && math.Abs(x) < 1e21 {
+			return strconv.FormatFloat(x, 'f', -1, 64), true
 		}
 		return strconv.FormatFloat(x, 'g', -1, 64), true
 	case bool:

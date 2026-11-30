@@ -271,7 +271,21 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 			}
 		})
 	}
-	return r.tr.Subscribe(ctx, r.cfg.BirthTopic, r.qos, handler)
+	if err := r.tr.Subscribe(ctx, r.cfg.BirthTopic, r.qos, handler); err != nil {
+		return err
+	}
+	// A Close that ran while the subscribe was in flight unsubscribed
+	// before it existed; take it down here, or it would outlive Close.
+	r.mu.Lock()
+	closed := r.closed
+	r.mu.Unlock()
+	if closed {
+		tctx, cancel := teardownContext(ctx)
+		defer cancel()
+		_ = r.tr.Unsubscribe(tctx, r.cfg.BirthTopic)
+		return ErrRuntimeClosed
+	}
+	return nil
 }
 
 // Close stops accepting birth events, cancels a replay in flight, drops a
