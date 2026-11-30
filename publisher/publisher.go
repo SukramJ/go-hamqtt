@@ -1698,7 +1698,7 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 			// Stamped and marked as the sweep's retraction is, so a
 			// publish beside it waits and lands after it, and one already
 			// in flight settles ungated (HQ-P4-conc-140).
-			if err := r.sweepRetract(ctx, t, retract, done); err != nil {
+			if err := r.replayRetract(ctx, t, retract, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish %s: re-retract: %w", t, err))
 			}
 		}
@@ -1714,7 +1714,7 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 //
 // The re-retraction is stamped and the topic marked in [Runtime.retracting]
 // under the lock that decided it; settleReplay returns the stamp and the
-// mark for [Runtime.sweepRetract], which sends it and ends the mark. A
+// mark for [Runtime.replayRetract], which sends it and ends the mark. A
 // publish of the topic waits for the mark and lands after the empty
 // retained message; one already in flight sees its stamp superseded and
 // settles ungated, so its next identical publish goes out
@@ -1746,6 +1746,31 @@ func (r *Runtime) settleReplay(ctx context.Context, topic string, stamp uint64, 
 	entry.gated = r.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
 	r.declared[topic] = entry
 	return false, 0, nil
+}
+
+// replayRetract sends a birth replay's re-retraction of topic, stamped
+// stamp, and ends its mark done in a defer, as [Runtime.sweepRetract] does
+// for the sweep. Its settle differs from the sweep's: the sweep skips a
+// topic a publish has announced, the replay cannot, so a write already in
+// flight when the mark was set may record the topic — or be about to, with
+// its kept set and claims in place — before or after this settles. That
+// write keeps everything it records, with the gate open, since the order
+// the two reached the broker in is unknown; only a topic nobody is writing
+// is dropped (pre-merge PM-01, PM-04).
+func (r *Runtime) replayRetract(ctx context.Context, topic string, stamp uint64, done chan struct{}) (err error) {
+	defer func() {
+		r.mu.Lock()
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
+		} else if err == nil && r.announced[topic] == 0 {
+			r.settleRetractionLocked(topic, stamp)
+		}
+		delete(r.retracting, topic)
+		close(done)
+		r.mu.Unlock()
+	}()
+	return r.tr.Publish(ctx, topic, nil, r.qos, true)
 }
 
 // stampLocked marks the start of a write on a config topic and returns its

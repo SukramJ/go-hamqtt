@@ -629,10 +629,12 @@ fine, because a change here moves them.
   a NaN or an infinity, never for a cycle, and now also for one in
   `Observation.Ext`, where it was encoding/json's error.
 - **Behaviour:** on a raw-encoded topic a value of a named scalar type
-  (`type Mode string`, `type Celsius float64`) renders as its kind does:
+  (`type Mode string`, `type Celsius float64`; the value, not a pointer to
+  it) renders as its kind does:
   a named string unquoted, a named float in decimal (`1000000000000000000000`,
   not `1e+21`). A type that implements `json.Marshaler` or
-  `encoding.TextMarshaler` keeps its own encoding. Migration: a template
+  `encoding.TextMarshaler` keeps its own encoding, and so does
+  `json.Number`. Migration: a template
   that removed the quotes of such a value no longer needs to.
 - **Behaviour:** `Runtime.PublishComponent` refuses a node or object id
   outside `[a-zA-Z0-9_-]` and a platform Home Assistant does not subscribe

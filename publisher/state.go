@@ -348,6 +348,9 @@ type StatePublisher struct {
 	// it reach the broker in that order (HQ-P4-conc-140), as
 	// [Runtime]'s retracting mark orders the sweep's retraction.
 	reEvicting map[string]chan struct{}
+	// reEvictWait is a test seam: called, when set, just before a publish
+	// waits for a re-eviction's mark (as [Runtime]'s retractWait).
+	reEvictWait func(topic string)
 	// epoch counts resets (HQ-P2-conc-102): a write in flight across a
 	// [StatePublisher.Reset] may have gone to the connection the reset is
 	// about, so it settles ungated, as the runtime's memo writes do.
@@ -995,7 +998,11 @@ func (p *StatePublisher) awaitReEvictLocked(ctx context.Context, topic string) e
 		if !busy {
 			return nil
 		}
+		hook := p.reEvictWait
 		p.mu.Unlock()
+		if hook != nil {
+			hook(topic)
+		}
 		select {
 		case <-done:
 		case <-ctx.Done():
@@ -1299,7 +1306,9 @@ func RenderRawValue(v any) ([]byte, error) {
 // its own encoding and is left to the marshal.
 func renderNamedScalar(v any) ([]byte, bool) {
 	switch v.(type) {
-	case json.Marshaler, encoding.TextMarshaler:
+	case json.Marshaler, encoding.TextMarshaler, json.Number:
+		// json.Number is encoding/json's own: the marshal checks it is a
+		// number (pre-merge PM-05).
 		return nil, false
 	}
 	rv := reflect.ValueOf(v)

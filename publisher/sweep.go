@@ -369,6 +369,13 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// beside the retraction reaches the broker after it, and the settle
 		// below cannot drop what that publish records (HQ-P2-conc-100).
 		r.mu.Lock()
+		// A birth replay's re-retraction of t marks it too
+		// ([Runtime.settleReplay]); one mark per topic, so this one waits
+		// for it (pre-merge PM-03).
+		if err := r.awaitRetractionLocked(ctx, t); err != nil {
+			r.mu.Unlock()
+			break
+		}
 		if r.claimsLocked(t) {
 			r.mu.Unlock()
 			continue
@@ -573,10 +580,9 @@ func configFilters(prefix string) []string {
 	return []string{p + "+/+/config", p + "+/+/+/config"}
 }
 
-// sweepRetract sends the sweep's retraction of t — or a birth replay's
-// re-retraction, marked the same way ([Runtime.settleReplay]) — and ends
-// its in-flight mark in a defer, so a transport that panics cannot leave
-// every later publish of t waiting on the mark.
+// sweepRetract sends the sweep's retraction of t and ends its in-flight
+// mark in a defer, so a transport that panics cannot leave every later
+// publish of t waiting on the mark.
 func (r *Runtime) sweepRetract(ctx context.Context, t string, stamp uint64, done chan struct{}) (err error) {
 	returned := false
 	defer func() {

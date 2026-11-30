@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -231,6 +232,9 @@ type p4Plane struct {
 	publish            func(context.Context, []byte) (bool, error)
 	retract, republish func(context.Context) error
 	h                  *hookTransport
+	// onWait sets the plane's test seam that runs when a publish waits
+	// for a re-retraction's mark.
+	onWait func(func(string))
 }
 
 func p4Planes() []func() p4Plane {
@@ -244,6 +248,7 @@ func p4Planes() []func() p4Plane {
 				publish:   func(ctx context.Context, b []byte) (bool, error) { return r.Publish(ctx, topic, b) },
 				retract:   func(ctx context.Context) error { return r.Retract(ctx, topic) },
 				republish: func(ctx context.Context) error { _, err := r.Republish(ctx); return err },
+				onWait:    func(f func(string)) { r.retractWait = f },
 			}
 		},
 		func() p4Plane {
@@ -255,6 +260,7 @@ func p4Planes() []func() p4Plane {
 				publish:   func(ctx context.Context, b []byte) (bool, error) { return p.Publish(ctx, topic, b) },
 				retract:   func(ctx context.Context) error { return p.Evict(ctx, topic) },
 				republish: func(ctx context.Context) error { _, err := p.Republish(ctx); return err },
+				onWait:    func(f func(string)) { p.reEvictWait = f },
 			}
 		},
 	}
@@ -315,6 +321,14 @@ func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
 		if empties != 1 {
 			t.Fatalf("%s fixture: %d re-retractions, want 1", pl.name, empties)
 		}
+		// The in-flight publish keeps its entry (pre-merge PM-01): the next
+		// birth replay puts it back.
+		if err := pl.republish(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := pl.h.retainedText(pl.topic); got != string(pl.newP) {
+			t.Errorf("%s, publish in flight: the next replay left %q, want %q", pl.name, got, pl.newP)
+		}
 		if _, err := pl.publish(ctx, pl.newP); err != nil {
 			t.Fatal(err)
 		}
@@ -341,7 +355,17 @@ func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
 				pl.h.before = func(topic string, payload []byte) {
 					if topic == pl.topic && len(payload) == 0 {
 						pl.h.before = nil
+						// The mark is set: the publish must wait for it
+						// (pre-merge PM-02), which the seam reports.
+						waiting := make(chan struct{})
+						var once sync.Once
+						pl.onWait(func(string) { once.Do(func() { close(waiting) }) })
 						go func() { _, err := pl.publish(ctx, pl.newP); beside <- err }()
+						select {
+						case <-waiting:
+						case <-time.After(2 * time.Second):
+							t.Errorf("%s: a publish beside the re-retraction did not wait for it", pl.name)
+						}
 					}
 				}
 			}

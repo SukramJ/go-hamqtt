@@ -14,11 +14,6 @@ import (
 // deeper is refused rather than walked.
 const maxNonFiniteDepth = 64
 
-// errValueCycle is the walk's answer for a value that contains itself,
-// which encoding/json refuses as well; it is not [ErrNonFiniteValue],
-// because the value's trouble is its shape, not a float (HQ-P4-data-141).
-var errValueCycle = errors.New("publisher: value contains a cycle")
-
 // walkKey identifies a map, slice or pointer on the walk's current path,
 // as encoding/json's cycle check does: the same pointer with the same
 // length is the same value.
@@ -140,10 +135,9 @@ func (w *nfWalk) null(rv reflect.Value, depth int) (any, error) {
 	if !w.has(rv, depth) {
 		return rv.Interface(), nil
 	}
-	k, ok := w.enter(rv)
-	if !ok {
-		return nil, errValueCycle
-	}
+	// has returned true, so rv is not on the path (has answers false for
+	// a revisit) and enter records it.
+	k, _ := w.enter(rv)
 	defer w.leave(k)
 	switch rv.Kind() {
 	case reflect.Interface, reflect.Pointer:
