@@ -240,6 +240,22 @@ fine, because a change here moves them.
   three topics per form in a form conflict, with a count of the rest.
 - README: the broker ACL table names `Config.BirthTopic`
   (`homeassistant/status` by default) as the birth topic.
+- **Behaviour:** `Runtime.Sweep` no longer clears or forgets a document
+  published beside its retraction: a `Publish` or `PublishBundle` of a
+  topic the sweep is retracting waits for that retraction (one round
+  trip), and the document keeps its declared state, its claims and the
+  per-entity configs it keeps. A retraction (`Retract`, an empty
+  `Publish`, the supersede step, the sweep) forgets a config only while no
+  newer write of the same topic has started, and the claims of a published
+  device document survive a failed publish or a retraction of the same
+  topic that finishes beside it.
+- A `Sweep` or a supersede snapshot that gives up waiting for the snapshot
+  slot leaves no goroutine behind.
+- The router's and the maintenance handler's per-message diagnostics are
+  limited per kind at debug level as at warn level.
+- The supersede snapshot keeps a fixed-size hash per retained config, at
+  most 65 536 of them per connection; past that the connection takes the
+  blind supersede round and warns once.
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
   past the soft depth: `publisher.command.backlog` is logged when the depth
