@@ -5,6 +5,7 @@ package publisher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -144,5 +145,36 @@ func TestP4NonFiniteExtensionIsNamed(t *testing.T) {
 	_, err := st.PublishStatus(context.Background(), "a/status", Observation{Value: 1, Ext: map[string]any{"x": math.Inf(1)}})
 	if !errors.Is(err, ErrNonFiniteValue) {
 		t.Errorf("err = %v, want ErrNonFiniteValue", err)
+	}
+}
+
+type p4Mode string
+
+type p4Celsius float64
+
+type p4Quoted string
+
+func (q p4Quoted) MarshalJSON() ([]byte, error) { return []byte(`"q:` + string(q) + `"`), nil }
+
+// HQ-P4-data-142: a named scalar renders on a raw topic as its underlying
+// kind does — a named string was JSON-quoted, a named float came out in
+// exponent form — while a type with its own encoding keeps it.
+func TestP4RawNamedScalarsRenderAsTheirKind(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		v    any
+		want string
+	}{
+		{p4Mode("heat"), "heat"},
+		{p4Celsius(1e21), "1000000000000000000000"},
+		{p4Celsius(21.5), "21.5"},
+		{int8(-3), "-3"},
+		{p4Quoted("x"), `"q:x"`},
+		{json.Number("1.50"), "1.50"},
+	} {
+		got, err := RenderRawValue(c.v)
+		if err != nil || string(got) != c.want {
+			t.Errorf("RenderRawValue(%T %v) = %q, %v; want %q", c.v, c.v, got, err, c.want)
+		}
 	}
 }

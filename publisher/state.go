@@ -7,6 +7,7 @@ package publisher
 import (
 	"bytes"
 	"context"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1208,9 +1209,43 @@ func RenderRawValue(v any) ([]byte, error) {
 	case float64:
 		return []byte(strconv.FormatFloat(x, 'f', -1, 64)), nil
 	}
+	if b, ok := renderNamedScalar(v); ok {
+		return b, nil
+	}
 	b, err := marshalNoValue(v)
 	if err != nil {
 		return nil, fmt.Errorf("publisher: render raw value: %w", err)
 	}
 	return b, nil
+}
+
+// renderNamedScalar renders a value of a named scalar type (`type Mode
+// string`, `type Celsius float64`) as its underlying kind renders in
+// [RenderRawValue], so the spelling on a raw topic does not depend on
+// whether the bridge declared a type: a named string was published
+// JSON-quoted and a named float in exponent form (HQ-P4-data-142). A type
+// that encodes itself — json.Marshaler or encoding.TextMarshaler — keeps
+// its own encoding and is left to the marshal.
+func renderNamedScalar(v any) ([]byte, bool) {
+	switch v.(type) {
+	case json.Marshaler, encoding.TextMarshaler:
+		return nil, false
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.String:
+		return []byte(rv.String()), true
+	case reflect.Bool:
+		return []byte(strconv.FormatBool(rv.Bool())), true
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return []byte(strconv.FormatInt(rv.Int(), 10)), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return []byte(strconv.FormatUint(rv.Uint(), 10)), true
+	case reflect.Float32:
+		return []byte(strconv.FormatFloat(rv.Float(), 'f', -1, 32)), true
+	case reflect.Float64:
+		return []byte(strconv.FormatFloat(rv.Float(), 'f', -1, 64)), true
+	default:
+		return nil, false
+	}
 }
