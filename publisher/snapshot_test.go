@@ -5,6 +5,10 @@ package publisher
 
 import (
 	"context"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
 	"sync/atomic"
 	"testing"
@@ -174,5 +178,83 @@ func TestSnapshotUnsubscribesUnderAnEndedContext(t *testing.T) {
 	_, _ = r.Sweep(ctx, SweepRequest{Owns: ownsAll, ReportOnly: true})
 	if live := b.live(); len(live) != 0 {
 		t.Fatalf("still subscribed after the window: %v", live)
+	}
+}
+
+// Live (non-retained) configs inside the supersede window are not evidence
+// that the broker retains anything, as in the sweep (HQ-P1-peer-50).
+func TestSupersedeSnapshotCountsOnlyRetainedConfigs(t *testing.T) {
+	t.Parallel()
+	valve := "homeassistant/number/ccu_abc/valve/config"
+	tr := &subHookTransport{fakeTransport: newFake()}
+	tr.onSubscribe = func(ctx context.Context, filter string, _ Handler) error {
+		if !MatchFilter(filter, valve) {
+			return nil
+		}
+		for i := range 50 {
+			_ = tr.Publish(ctx, fmt.Sprintf("homeassistant/number/x/o%d/config", i), []byte("{}"), 0, false)
+		}
+		return tr.Publish(ctx, valve, []byte("{}"), 0, false)
+	}
+	r := New(tr, Config{SupersedeObserved: true, SweepWindow: time.Millisecond, Logger: slog.New(slog.DiscardHandler)})
+	if _, err := r.PublishBundle(context.Background(), testBundle()); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	n := len(r.observed)
+	r.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("observed holds %d topics from live publishes, want 0", n)
+	}
+	if got := tr.retractions(); len(got) != 0 {
+		t.Fatalf("retracted %v, which the broker never retained", got)
+	}
+}
+
+// Every snapshot collector reads the retain flag: a collector that ignores
+// it counts live publishes as the broker's retained state. Pinned on the
+// source so a third collector cannot be added without it.
+func TestEverySnapshotCollectorReadsTheRetainFlag(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	found := 0
+	for _, name := range []string{"sweep.go", "publisher.go"} {
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+				return true
+			}
+			id, ok := as.Lhs[0].(*ast.Ident)
+			lit, isLit := as.Rhs[0].(*ast.FuncLit)
+			if !ok || !isLit || id.Name != "collect" {
+				return true
+			}
+			found++
+			params := lit.Type.Params.List
+			last := params[len(params)-1]
+			if len(last.Names) == 0 || last.Names[len(last.Names)-1].Name == "_" {
+				t.Errorf("%s: a snapshot collector ignores its retained parameter", fset.Position(lit.Pos()))
+				return true
+			}
+			flag := last.Names[len(last.Names)-1].Name
+			used := false
+			ast.Inspect(lit.Body, func(n ast.Node) bool {
+				if i, ok := n.(*ast.Ident); ok && i.Name == flag {
+					used = true
+				}
+				return !used
+			})
+			if !used {
+				t.Errorf("%s: a snapshot collector never reads %q", fset.Position(lit.Pos()), flag)
+			}
+			return true
+		})
+	}
+	if found != 2 {
+		t.Fatalf("found %d snapshot collectors, want 2 (Sweep and the supersede snapshot)", found)
 	}
 }

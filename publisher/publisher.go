@@ -894,8 +894,11 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 
 	var mu sync.Mutex
 	seen := map[string]bool{}
-	collect := func(topic string, payload []byte, _ bool) {
-		if len(payload) == 0 {
+	collect := func(topic string, payload []byte, retained bool) {
+		// Only the subscribe-time replay says what the broker retains; a
+		// live publish inside the window says nothing about it, as in
+		// [Runtime.Sweep]'s collector.
+		if !retained || len(payload) == 0 {
 			return
 		}
 		if _, ok := ParseConfigTopic(r.cfg.Prefix, topic); !ok {
