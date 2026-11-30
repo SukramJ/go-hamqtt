@@ -93,8 +93,24 @@ func FuzzJoin(f *testing.F) {
 	f.Add("$SYS", "a/b", "c+#")
 	f.Add("", "\x1b[2J", " ￾")
 	f.Add("\xff\xfe", "\x00", "\u009b")
+	f.Add("a", "b/c", "d") // a separator inside a segment, not at its edge
 	f.Fuzz(func(t *testing.T, a, b, c string) {
 		got := topic.Join(a, b, c)
+		// Shape: one level per segment that is not empty once sanitised,
+		// so a segment can never add a level of its own — and no more bytes
+		// than a topic name may have.
+		want := 0
+		for _, p := range []string{a, b, c} {
+			if topic.Safe(p) != "" {
+				want++
+			}
+		}
+		if len(got) > topic.MaxTopicLen {
+			t.Fatalf("Join(%q, %q, %q) = %d bytes, past the limit", a, b, c, len(got))
+		}
+		if got != "" && strings.Count(got, "/")+1 != want {
+			t.Fatalf("Join(%q, %q, %q) = %q: %d levels from %d segments", a, b, c, got, strings.Count(got, "/")+1, want)
+		}
 		if !utf8.ValidString(got) {
 			t.Fatalf("Join(%q, %q, %q) = %q: invalid UTF-8", a, b, c, got)
 		}
