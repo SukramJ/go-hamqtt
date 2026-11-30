@@ -31,7 +31,7 @@ const topicBase = "~"
 // tables are go-ha-catalog's ([hacatalog.MQTT].Abbreviations,
 // DeviceAbbreviations, OriginAbbreviations). The topic base follows
 // `:267-288`: for an entity config on the body, for a document on each
-// component, never on the document's own level (core applies it to the
+// component, child devices' components included, never on the document's own level (core applies it to the
 // per-component configs it builds, `:735-736`, and `~` is not a shared
 // option).
 //
@@ -56,16 +56,31 @@ func ExpandBody(body map[string]any, document bool) map[string]any {
 		}
 		return out
 	}
-	if comps, ok := out["components"].(map[string]any); ok {
-		for _, c := range comps {
-			if comp, ok := c.(map[string]any); ok {
-				if _, ok := comp[topicBase]; ok {
-					replaceTopicBase(comp)
-				}
-			}
+	// Core flattens the components of the document and of every child
+	// device into one list and replaces the topic base on each
+	// (`discovery.py:636-652`, `:735-736` at 2026.11.3).
+	baseEach(out)
+	for _, c := range ensureList(out["child_devices"]) {
+		if child, ok := c.(map[string]any); ok {
+			baseEach(child)
 		}
 	}
 	return out
+}
+
+// baseEach replaces the topic base in each component of p's `components`.
+func baseEach(p map[string]any) {
+	comps, ok := p["components"].(map[string]any)
+	if !ok {
+		return
+	}
+	for _, c := range comps {
+		if comp, ok := c.(map[string]any); ok {
+			if _, ok := comp[topicBase]; ok {
+				replaceTopicBase(comp)
+			}
+		}
+	}
 }
 
 // expandAll is core's _replace_all_abbreviations.

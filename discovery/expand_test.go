@@ -83,4 +83,12 @@ func TestExpandBodyTopicBase(t *testing.T) {
 	if doc["~"] != "base" {
 		t.Errorf("document level ~ is kept as core keeps it: %v", doc["~"])
 	}
+
+	child := ExpandBody(map[string]any{
+		"child_devices": []any{map[string]any{"ids": []any{"c1"}, "cmps": map[string]any{"x": map[string]any{"p": "sensor", "~": "kid", "stat_t": "~/s"}}}},
+	}, true)
+	kids := child["child_devices"].([]any)[0].(map[string]any)["components"].(map[string]any)
+	if s := kids["x"].(map[string]any)["state_topic"]; s != "kid/s" {
+		t.Errorf("a child device's component keeps its ~: %v", s)
+	}
 }
