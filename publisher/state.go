@@ -288,6 +288,20 @@ type StatePublisher struct {
 	// what the dedup gate compares and where `lc` comes from. Guarded by mu
 	// and kept in step with published. See [StatePublisher.PublishStatus].
 	status map[string]statusMemo
+	// writes stamps each topic with the clock value of the last write that
+	// started on it — a publish, an eviction, a reset or a replay's send,
+	// stamped before the transport call. A writer that records its result
+	// closes the dedup gate only while its own stamp is still the latest:
+	// otherwise another write ran beside it, the two may have reached the
+	// broker in either order, and the cache cannot prove what the broker
+	// holds (HQ-P1-conc-50), so the entry stays ungated and the next publish
+	// of the current value goes out. clock only grows, so a stamp
+	// removed and taken again never repeats an old value. An eviction keeps
+	// its stamp (a replay must tell it from a Forget), so the map holds one
+	// counter per topic the caller ever wrote, as the runtime's claimed set
+	// does.
+	writes map[string]uint64
+	clock  uint64
 
 	latMu   sync.Mutex
 	samples []time.Duration
@@ -350,6 +364,7 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 		log:       logger,
 		published: map[string]cachedWrite{},
 		status:    map[string]statusMemo{},
+		writes:    map[string]uint64{},
 	}
 }
 
@@ -427,10 +442,12 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 
 	p.mu.Lock()
 	previous := p.published[topic]
-	p.mu.Unlock()
 	if previous.gated && bytes.Equal(previous.payload, payload) {
+		p.mu.Unlock()
 		return false, nil
 	}
+	stamp := p.stampLocked(topic)
+	p.mu.Unlock()
 
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
@@ -451,7 +468,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// on top of that costs index membership, and each of these maps is also
 	// its plane's topic list, republish worklist and ownership set.
 	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: true}
+	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp}
 	// Bytes written past the status-object path describe nothing the value
 	// memory could compare against.
 	delete(p.status, topic)
@@ -645,6 +662,9 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 			errs = append(errs, err)
 			continue
 		}
+		p.mu.Lock()
+		p.stampLocked(t)
+		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
@@ -719,6 +739,9 @@ func (p *StatePublisher) EvictPrefix(ctx context.Context, prefix string) (int, e
 			errs = append(errs, err)
 			continue
 		}
+		p.mu.Lock()
+		p.stampLocked(t)
+		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
@@ -772,10 +795,8 @@ func hasFoldedPrefix(t, prefix string) bool {
 func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 	p.mu.Lock()
 	topics := make([]string, 0, len(p.published))
-	snapshot := make(map[string][]byte, len(p.published))
-	for t, v := range p.published {
+	for t := range p.published {
 		topics = append(topics, t)
-		snapshot[t] = v.payload
 	}
 	p.mu.Unlock()
 	sort.Strings(topics)
@@ -791,13 +812,65 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, err)
 			continue
 		}
-		if err := p.send(ctx, t, snapshot[t], p.qos, true); err != nil {
+		// The entry is read just before its send, not from a snapshot taken
+		// at the start of the walk: a value published or evicted since then
+		// is what the broker must end up with.
+		p.mu.Lock()
+		entry, ok := p.published[t]
+		var stamp uint64
+		if ok {
+			stamp = p.stampLocked(t)
+		}
+		p.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if err := p.send(ctx, t, entry.payload, p.qos, true); err != nil {
+			// Nothing reached the broker, so nothing to reconcile: the gate
+			// stays as it was and a racing write keeps its own outcome.
 			errs = append(errs, fmt.Errorf("publisher: republish state %s: %w", t, err))
 			continue
+		}
+		if p.settleReplay(t, stamp, entry.payload) {
+			// Evicted while the replay was in flight: the replay's write may
+			// have landed after the retraction and restored the value, so
+			// the retraction goes out once more (HQ-P1-conc-200).
+			if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
+				errs = append(errs, fmt.Errorf("publisher: republish state %s: re-evict: %w", t, err))
+			}
 		}
 		sent++
 	}
 	return sent, errors.Join(errs...)
+}
+
+// settleReplay reconciles one replayed entry with the writes that may have
+// run beside it, and reports whether an eviction raced the replay and has to
+// be sent again. The gate closes only when no other write started since the
+// replay's and the entry still holds the bytes sent: the broker then holds
+// exactly the cached bytes (HQ-P1-err-53). An entry evicted meanwhile is
+// retracted once more, since the replay's write may have landed after the
+// retraction (HQ-P1-conc-200); a [StatePublisher.Forget] removes the stamp
+// with the entry, and forgetting is not evicting.
+func (p *StatePublisher) settleReplay(topic string, stamp uint64, sent []byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.published[topic]
+	if !ok {
+		_, evicted := p.writes[topic]
+		return evicted
+	}
+	entry.gated = p.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
+	p.published[topic] = entry
+	return false
+}
+
+// stampLocked marks the start of a write on topic and returns its stamp.
+// p.mu is held.
+func (p *StatePublisher) stampLocked(topic string) uint64 {
+	p.clock++
+	p.writes[topic] = p.clock
+	return p.clock
 }
 
 // Forget drops topics from the dedup index without publishing anything.
@@ -817,6 +890,7 @@ func (p *StatePublisher) Forget(topics ...string) {
 	for _, t := range topics {
 		delete(p.published, t)
 		delete(p.status, t)
+		delete(p.writes, t)
 	}
 }
 
@@ -843,6 +917,8 @@ func (p *StatePublisher) Reset() {
 	for t, e := range p.published {
 		e.gated = false
 		p.published[t] = e
+		// A replay in flight must not close the gate this opens.
+		p.stampLocked(t)
 	}
 }
 
