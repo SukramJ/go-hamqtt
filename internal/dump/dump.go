@@ -349,8 +349,9 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 // Home Assistant takes `migr_discvry` when it is truthy, validates the rest
 // against a schema of that one optional key, and on success clears the
 // payload and migrates instead of configuring
-// (components/mqtt/discovery.py:125-140 at 2026.12.0b2). A payload with any
-// other key fails that schema and is read as a config.
+// (components/mqtt/discovery.py:94-96, :125-139 at 2026.11.3). The schema
+// compares the value with Python's `== True`, so the number 1 passes too. A
+// payload with any other key fails that schema and is read as a config.
 func IsMigrationRequest(body map[string]any) bool {
 	v, ok := body["migrate_discovery"]
 	n := len(body)
@@ -363,7 +364,7 @@ func IsMigrationRequest(body map[string]any) bool {
 			v, ok = a, true
 		}
 	}
-	return ok && n == 1 && v == true
+	return ok && n == 1 && (v == true || v == float64(1))
 }
 
 // truthy is Python's truth value of a decoded JSON value.
