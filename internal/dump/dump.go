@@ -343,6 +343,49 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 	return body, nil
 }
 
+// IsMigrationRequest reports whether a decoded config is Home Assistant's
+// discovery migration request rather than an entity config: nothing but
+// `migrate_discovery: true`, the key possibly abbreviated `migr_discvry`.
+// Home Assistant takes `migr_discvry` when it is truthy, validates the rest
+// against a schema of that one optional key, and on success clears the
+// payload and migrates instead of configuring
+// (components/mqtt/discovery.py:125-140 at 2026.12.0b2). A payload with any
+// other key fails that schema and is read as a config.
+func IsMigrationRequest(body map[string]any) bool {
+	v, ok := body["migrate_discovery"]
+	n := len(body)
+	if a, has := body["migr_discvry"]; has {
+		n-- // popped whatever its value
+		if truthy(a) {
+			if !ok {
+				n++
+			}
+			v, ok = a, true
+		}
+	}
+	return ok && n == 1 && v == true
+}
+
+// truthy is Python's truth value of a decoded JSON value.
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case string:
+		return x != ""
+	case []any:
+		return len(x) > 0
+	case map[string]any:
+		return len(x) > 0
+	default:
+		return true
+	}
+}
+
 // IsEmpty reports whether a payload carries nothing — an MQTT retraction.
 func IsEmpty(raw json.RawMessage) bool {
 	trimmed := strings.TrimSpace(string(raw))

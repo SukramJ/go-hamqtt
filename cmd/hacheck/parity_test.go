@@ -34,3 +34,29 @@ func TestAConfigHomeAssistantCannotParseIsBlocking(t *testing.T) {
 		}
 	}
 }
+
+// TestARetainedMigrationRequestIsAdvisory: Home Assistant reads a config
+// payload of only `{"migrate_discovery": true}` (or its abbreviation) as a
+// request to migrate the entity on that topic, not as an entity
+// (components/mqtt/discovery.py:125-140). The tool checked it as an entity
+// and failed it for having no unique_id.
+func TestARetainedMigrationRequestIsAdvisory(t *testing.T) {
+	t.Parallel()
+
+	for _, payload := range []string{`{"migrate_discovery":true}`, `{"migr_discvry":true}`, `"{\"migrate_discovery\":true}"`} {
+		code, out, errOut := runCLI(t, nil, `{"topic":"homeassistant/sensor/n/o/config","payload":`+payload+"}\n")
+		if code != 0 {
+			t.Errorf("%s: exit %d, want 0; stderr %q", payload, code, errOut)
+		}
+		if !strings.Contains(out, "~ n/o: retained discovery migration request") ||
+			!strings.Contains(out, "0 blocking, 1 advisory") {
+			t.Errorf("%s: report:\n%s", payload, out)
+		}
+	}
+	// A payload with more than the request is not one: Home Assistant
+	// validates it as a config, and so does the tool.
+	code, out, _ := runCLI(t, nil, `{"topic":"homeassistant/sensor/n/o/config","payload":{"migrate_discovery":true,"name":"x"}}`+"\n")
+	if code != 1 || strings.Contains(out, "migration request") {
+		t.Errorf("request plus a key: exit %d, report:\n%s", code, out)
+	}
+}

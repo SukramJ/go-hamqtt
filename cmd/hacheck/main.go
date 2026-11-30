@@ -139,6 +139,15 @@ func scan(in io.Reader, prefix string, emit func([]finding)) (int, error) {
 			}})
 			return nil
 		}
+		if dump.IsMigrationRequest(body) {
+			// Not an entity config, so there is nothing to validate; said
+			// rather than skipped so a request left retained is visible.
+			emit([]finding{{
+				topic: rec.Topic, entity: topic.Label(),
+				text: "retained discovery migration request (migrate_discovery), not an entity config",
+			}})
+			return nil
+		}
 		// Abbreviated keys and the `~` topic base are legal on the wire and
 		// expanded before Home Assistant reads a key; everything below reads
 		// keys literally.
