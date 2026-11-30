@@ -891,6 +891,11 @@ func (r *Runtime) keepLocked(bundleTopic string, topics []string) {
 
 // Kept lists the per-entity config topics the runtime currently keeps away
 // from the sweep because containment withheld their component, sorted.
+//
+// A diagnostic: an operator's dump, or a test, asking why a sweep spared a
+// config. It is the union of what the documents last published withhold
+// (both the old and the new set while a document publish is in flight),
+// and a retracted document releases its share.
 func (r *Runtime) Kept() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
