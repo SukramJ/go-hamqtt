@@ -213,7 +213,8 @@ func TestInspectNeverLosesABlockingComponentOfValidate(t *testing.T) {
 		}
 		findings := discovery.Inspect(b, discovery.InspectOptions{})
 		for _, key := range b.Keys() {
-			// check_unique_id exempts these two (mqtt/schemas.py:202).
+			// check_unique_id exempts these two (mqtt/schemas.py:266-271, :269,
+			// at core 2026.11.3).
 			if p := b.Components[key].Platform; p == hacatalog.PlatformTag || p == hacatalog.PlatformDeviceAutomation {
 				continue
 			}
