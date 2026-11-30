@@ -280,6 +280,7 @@ func TestConcurrentCollidingDocumentsCannotBothPass(t *testing.T) {
 		if refused != 1 {
 			t.Fatalf("%d of two colliding documents refused, want exactly one", refused)
 		}
+		checkClaimIndex(t, r)
 	}
 }
 

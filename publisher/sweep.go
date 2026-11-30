@@ -265,7 +265,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 	if !r.acquireSweepSlot(ctx) {
 		return SweepResult{}, fmt.Errorf("publisher: waiting for the snapshot slot: %w", ctx.Err())
 	}
-	defer r.sweepMu.Unlock()
+	defer r.releaseSweepSlot()
 
 	var (
 		mu        sync.Mutex
@@ -363,22 +363,37 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// seconds, and a publisher that claimed one of them in the meantime
 		// has made it live again. Retracting it would delete an entity that
 		// exists.
-		if r.claims(t) {
+		//
+		// The re-check, the stamp and the in-flight mark are one step under
+		// mu, and a publish of t waits for the mark: a document published
+		// beside the retraction reaches the broker after it, and the settle
+		// below cannot drop what that publish records (HQ-P2-conc-100).
+		r.mu.Lock()
+		if r.claimsLocked(t) {
+			r.mu.Unlock()
 			continue
 		}
-		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+		stamp := r.stampLocked(t)
+		done := make(chan struct{})
+		r.retracting[t] = done
+		r.mu.Unlock()
+		err := r.tr.Publish(ctx, t, nil, r.qos, true)
+		r.mu.Lock()
+		if err == nil {
+			// Dropped from the declared set too, so a later publish of the
+			// same topic is not dedup-suppressed against the payload just
+			// cleared.
+			r.settleRetractionLocked(t, stamp)
+		}
+		delete(r.retracting, t)
+		close(done)
+		r.mu.Unlock()
+		if err != nil {
 			r.log.Warn("publisher.sweep.retract_failed",
 				peerAttr("topic", t),
 				slog.String("err", err.Error()))
 			continue
 		}
-		// Dropped from the declared set too, so a later publish of the same
-		// topic is not dedup-suppressed against the payload just cleared.
-		r.mu.Lock()
-		delete(r.declared, t)
-		r.keepLocked(t, nil)
-		r.releaseOwnerLocked(t)
-		r.mu.Unlock()
 		result.Retracted = append(result.Retracted, t)
 	}
 
@@ -422,8 +437,13 @@ func (r *Runtime) hasClaimed(topic string) bool {
 func (r *Runtime) claims(topic string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.claimsLocked(topic)
+}
+
+// claimsLocked is [Runtime.claims] for a caller that holds mu.
+func (r *Runtime) claimsLocked(topic string) bool {
 	_, declared := r.declared[topic]
-	return declared || r.announced[topic] || r.keptCount[topic] > 0
+	return declared || r.announced[topic] > 0 || r.keptCount[topic] > 0
 }
 
 // snapshot installs filters for the length of window, feeds every delivery
@@ -516,28 +536,30 @@ func (r *Runtime) teardownSnapshot(ctx context.Context, filters []string) {
 // keeps back from the window for the teardown and the retractions.
 const snapshotReserve = 2 * time.Second
 
-// acquireSweepSlot takes the snapshot lock, giving up if ctx ends first.
+// acquireSweepSlot takes the snapshot slot, giving up if ctx ends first.
 // Reported rather than waited out unconditionally, so a shutdown during a
 // long boot pass does not block on a window it will never use.
+//
+// The slot is a one-place channel rather than a mutex so that giving up
+// costs nothing: a waiter whose context ends simply stops waiting, and no
+// goroutine is left behind to take and hand back a lock it no longer wants
+// (HQ-P2-bound-105).
 func (r *Runtime) acquireSweepSlot(ctx context.Context) bool {
-	done := make(chan struct{})
-	go func() {
-		r.sweepMu.Lock()
-		close(done)
-	}()
 	select {
-	case <-done:
+	case r.sweepSlot <- struct{}{}:
+		return true
+	default:
+	}
+	select {
+	case r.sweepSlot <- struct{}{}:
 		return true
 	case <-ctx.Done():
-		// The goroutine still holds or will take the lock; hand it back as
-		// soon as it does, rather than leaking the slot forever.
-		go func() {
-			<-done
-			r.sweepMu.Unlock()
-		}()
 		return false
 	}
 }
+
+// releaseSweepSlot hands the snapshot slot back.
+func (r *Runtime) releaseSweepSlot() { <-r.sweepSlot }
 
 // configFilters are the two filters a snapshot window subscribes: together
 // they match every topic shape [ParseConfigTopic] accepts (three and four
