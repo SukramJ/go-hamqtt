@@ -474,6 +474,12 @@ type childDeviceWire struct {
 // rather than a silent move onto the parent.
 func (b Bundle) MarshalJSON() ([]byte, error) {
 	wire := bundleWire{Device: b.Device, Origin: b.Origin, Components: b.Components, QoS: b.QoS}
+	if wire.Components == nil {
+		// `null` is not an object, and DEVICE_DISCOVERY_SCHEMA refuses the
+		// whole document over it (core `components/mqtt/schemas.py:300-302`
+		// at 2026.11.3); an empty object is the same intent, accepted.
+		wire.Components = map[string]Component{}
+	}
 	if len(b.ChildDevices) == 0 && len(b.ChildOf) == 0 {
 		return json.Marshal(wire)
 	}

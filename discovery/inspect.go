@@ -6,12 +6,14 @@ package discovery
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
@@ -141,6 +143,16 @@ const (
 	// an empty `components` object (schemas.py:217-219); the document then
 	// does nothing. [Validate] calls this an issue; Home Assistant does not.
 	KindNoComponents FindingKind = "no_components"
+	// KindDocumentValue: document, error. A value of the device block, the
+	// origin or the document itself that DEVICE_DISCOVERY_SCHEMA validates
+	// by value: `configuration_url` and `origin.support_url` must be a URL
+	// with scheme http, https (and homeassistant for `configuration_url`),
+	// no control character and no whitespace in the host (core
+	// `components/mqtt/schemas.py:189`, `:218`,
+	// `helpers/config_validation.py:177-179`, `:826-852` at 2026.11.3), and
+	// the document's `qos` must be 0, 1 or 2 (`schemas.py:308`). One
+	// failing value drops the whole document (`discovery.py:363-373`).
+	KindDocumentValue FindingKind = "document_value"
 	// KindUnencodable: document, error, attributed to a component. The
 	// component cannot be encoded as JSON, so neither can the document it
 	// sits in — nothing reaches Home Assistant at all.
@@ -396,6 +408,20 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 	if len(b.Device.Identifiers) == 0 && len(b.Device.Connections) == 0 {
 		in.doc(KindDeviceIdentity, "", SeverityError, []string{"device.identifiers", "device.connections"},
 			"device needs at least one identifier or connection")
+	}
+	if u := b.Device.ConfigurationURL; u != "" && !coreURL(u, true) {
+		in.doc(KindDocumentValue, "", SeverityError, []string{"device.configuration_url"}, fmt.Sprintf(
+			"device.configuration_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
+			sanitizeCheck(u)))
+	}
+	if u := b.Origin.URL; u != "" && !coreURL(u, false) {
+		in.doc(KindDocumentValue, "", SeverityError, []string{"origin.support_url"}, fmt.Sprintf(
+			"origin.support_url %q is not a URL Home Assistant accepts (scheme http or https); it refuses the whole document",
+			sanitizeCheck(u)))
+	}
+	if b.QoS != nil && (*b.QoS < 0 || *b.QoS > 2) {
+		in.doc(KindDocumentValue, "", SeverityError, []string{"qos"}, fmt.Sprintf(
+			"qos %d is not 0, 1 or 2; Home Assistant refuses the whole document", *b.QoS))
 	}
 	if b.Device.ChildDevice != nil {
 		in.doc(KindChildDevice, "", SeverityError, []string{"device.child_device"},
@@ -905,4 +931,41 @@ func nonEmpty(values []string) []string {
 		}
 	}
 	return out
+}
+
+// coreURL mirrors core's cv.url / cv.configuration_url
+// (`helpers/config_validation.py:826-852` at 2026.11.3): the value is
+// trimmed, holds no control character, parses with a scheme from the
+// allowed set, has no whitespace in its host and a port that parses.
+// configuration adds the homeassistant scheme.
+func coreURL(raw string, configuration bool) bool {
+	s := strings.TrimSpace(raw)
+	for i := range len(s) {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return false
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+	case "homeassistant":
+		if !configuration {
+			return false
+		}
+	default:
+		return false
+	}
+	if strings.IndexFunc(u.Hostname(), unicode.IsSpace) >= 0 {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || n > 65535 {
+			return false
+		}
+	}
+	return true
 }
