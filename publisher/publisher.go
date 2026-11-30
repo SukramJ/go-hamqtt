@@ -353,6 +353,14 @@ type Runtime struct {
 	// its whole fleet to answer a question the runtime already knows the
 	// answer to.
 	declared map[string]cachedWrite
+	// writes and clock stamp the writes on a config topic as
+	// [StatePublisher]'s do: a publish, a retraction, a supersede, a reset
+	// and a replay's send each stamp before the transport call, and a write
+	// closes the dedup gate only while its stamp is still the latest
+	// (HQ-P1-conc-50). A retraction keeps its stamp, so a replay can tell a
+	// config retracted beside it and retract it once more (HQ-P1-conc-200).
+	writes map[string]uint64
+	clock  uint64
 	// announced marks a topic whose publish is in flight. The broker fans a
 	// message out to its subscribers — the sweep's own snapshot
 	// subscription included — before Publish returns, so a claim taken only
@@ -465,6 +473,7 @@ func New(tr Transport, cfg Config) *Runtime {
 		qos:        resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
 		log:        logger,
 		declared:   map[string]cachedWrite{},
+		writes:     map[string]uint64{},
 		announced:  map[string]bool{},
 		superseded: map[string]bool{},
 		claimed:    map[string]bool{},
@@ -532,22 +541,22 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 
 	r.mu.Lock()
 	previous, declared := r.declared[topic]
-	r.mu.Unlock()
 	if declared && previous.gated && bytes.Equal(previous.payload, payload) {
+		r.mu.Unlock()
 		return false, nil
 	}
 	if retraction && !declared {
 		// Nothing this process declared, nothing to clear. A retraction of
 		// a topic the broker may still hold is [Runtime.Retract]'s job, and
 		// it says so explicitly rather than arriving here by accident.
+		r.mu.Unlock()
 		return false, nil
 	}
-
+	stamp := r.stampLocked(topic)
 	if !retraction {
-		r.mu.Lock()
 		r.announced[topic] = true
-		r.mu.Unlock()
 	}
+	r.mu.Unlock()
 
 	if err := r.tr.Publish(ctx, topic, payload, r.qos, true); err != nil {
 		// The claim is dropped again on failure. Leaving it standing would
@@ -572,7 +581,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		delete(r.declared, topic)
 		delete(r.announced, topic)
 	} else {
-		r.declared[topic] = cachedWrite{payload: bytes.Clone(payload), gated: true}
+		r.declared[topic] = cachedWrite{payload: bytes.Clone(payload), gated: r.writes[topic] == stamp}
 		// Grow-only, and deliberately not cleared by the retraction branch
 		// above: having published a topic is a fact about this process that
 		// a later retraction does not undo, and a retraction that did not
@@ -819,6 +828,9 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 			r.superseded[t] = true
 			done = true
 		}
+		if !done {
+			r.stampLocked(t)
+		}
 		r.mu.Unlock()
 		if done {
 			continue
@@ -938,6 +950,9 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 			errs = append(errs, err)
 			break
 		}
+		r.mu.Lock()
+		r.stampLocked(t)
+		r.mu.Unlock()
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
 			continue
@@ -995,6 +1010,8 @@ func (r *Runtime) resetLocked() {
 	for t, e := range r.declared {
 		e.gated = false
 		r.declared[t] = e
+		// A replay in flight must not close the gate this opens.
+		r.stampLocked(t)
 	}
 	r.superseded = map[string]bool{}
 	// A snapshot describes the broker as one connection saw it.
@@ -1080,16 +1097,11 @@ func (r *Runtime) checkGeneration() {
 func (r *Runtime) Republish(ctx context.Context) (int, error) {
 	r.checkGeneration()
 	r.mu.Lock()
-	snapshot := make(map[string][]byte, len(r.declared))
-	for t, e := range r.declared {
-		snapshot[t] = e.payload
-	}
-	r.mu.Unlock()
-
-	topics := make([]string, 0, len(snapshot))
-	for t := range snapshot {
+	topics := make([]string, 0, len(r.declared))
+	for t := range r.declared {
 		topics = append(topics, t)
 	}
+	r.mu.Unlock()
 	sort.Strings(topics)
 
 	var errs []error
@@ -1099,13 +1111,59 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, err)
 			break
 		}
-		if err := r.tr.Publish(ctx, t, snapshot[t], r.qos, true); err != nil {
+		// Read just before the send, not from a snapshot of the walk's
+		// start: a config published or retracted since is what the broker
+		// must end up with.
+		r.mu.Lock()
+		entry, ok := r.declared[t]
+		var stamp uint64
+		if ok {
+			stamp = r.stampLocked(t)
+		}
+		r.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if err := r.tr.Publish(ctx, t, entry.payload, r.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: republish %s: %w", t, err))
 			continue
+		}
+		if r.settleReplay(t, stamp, entry.payload) {
+			if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+				errs = append(errs, fmt.Errorf("publisher: republish %s: re-retract: %w", t, err))
+			}
 		}
 		sent++
 	}
 	return sent, errors.Join(errs...)
+}
+
+// settleReplay is [StatePublisher.settleReplay] for config topics: the gate
+// closes only when no other write started since the replay's and the entry
+// still holds the bytes sent (HQ-P1-err-53); a config retracted beside the
+// replay is reported so it is retracted once more (HQ-P1-conc-200).
+func (r *Runtime) settleReplay(topic string, stamp uint64, sent []byte) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.declared[topic]
+	if !ok {
+		// Every path that drops a declared topic is a retraction and
+		// stamps first, so a missing entry means one ran beside the replay
+		// and may have reached the broker before the replay's write.
+		_, retracted := r.writes[topic]
+		return retracted
+	}
+	entry.gated = r.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
+	r.declared[topic] = entry
+	return false
+}
+
+// stampLocked marks the start of a write on a config topic and returns its
+// stamp. r.mu is held.
+func (r *Runtime) stampLocked(topic string) uint64 {
+	r.clock++
+	r.writes[topic] = r.clock
+	return r.clock
 }
 
 // SupersededTopics returns the per-entity config topics a bundle replaces, in

@@ -162,3 +162,85 @@ func assertConverges(t *testing.T, f *fakeTransport, topic string, want []byte, 
 		t.Fatalf("broker holds %q after the re-publish, want %q", got, want)
 	}
 }
+
+// The same class on the config plane: Runtime.Republish on Home Assistant's
+// birth must not leave the gate closed over a config the broker lacks, and
+// must not restore a config retracted beside it.
+func TestRuntimeRepublishNeverGatesBytesTheBrokerLacks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const name = "homeassistant/sensor/n/o/config"
+	oldP, newP := []byte(`{"v":1}`), []byte(`{"v":2}`)
+
+	setup := func(t *testing.T) (*fakeTransport, *hookTransport, *Runtime) {
+		t.Helper()
+		f := newFake()
+		h := &hookTransport{fakeTransport: f}
+		r := New(h, Config{})
+		if _, err := r.Publish(ctx, name, oldP); err != nil {
+			t.Fatal(err)
+		}
+		return f, h, r
+	}
+
+	t.Run("live write lands before the replay's send", func(t *testing.T) {
+		t.Parallel()
+		f, h, r := setup(t)
+		var once sync.Once
+		h.before = func(tp string, payload []byte) {
+			if tp == name && bytes.Equal(payload, oldP) {
+				once.Do(func() {
+					if _, err := r.Publish(ctx, name, newP); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+		}
+		if _, err := r.Republish(ctx); err != nil {
+			t.Fatal(err)
+		}
+		h.before = nil
+		assertConverges(t, f, name, newP, func() (bool, error) { return r.Publish(ctx, name, newP) })
+	})
+
+	t.Run("live write in flight when the replay reads", func(t *testing.T) {
+		t.Parallel()
+		f, h, r := setup(t)
+		var once sync.Once
+		h.after = func(tp string, payload []byte) {
+			if tp == name && bytes.Equal(payload, newP) {
+				once.Do(func() {
+					if _, err := r.Republish(ctx); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+		}
+		if _, err := r.Publish(ctx, name, newP); err != nil {
+			t.Fatal(err)
+		}
+		h.after = nil
+		assertConverges(t, f, name, newP, func() (bool, error) { return r.Publish(ctx, name, newP) })
+	})
+
+	t.Run("retraction during the replay stays retracted", func(t *testing.T) {
+		t.Parallel()
+		f, h, r := setup(t)
+		var once sync.Once
+		h.before = func(tp string, payload []byte) {
+			if tp == name && bytes.Equal(payload, oldP) {
+				once.Do(func() {
+					if err := r.Retract(ctx, name); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+		}
+		if _, err := r.Republish(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := f.retainedText(name); ok && got != "" {
+			t.Fatalf("the replay restored a retracted config: broker holds %q (HQ-P1-conc-200)", got)
+		}
+	})
+}
