@@ -268,3 +268,27 @@ func TestSplitV311IsSplitWithoutTheClaims(t *testing.T) {
 		t.Fatalf("publish arrived as %q", c.topic)
 	}
 }
+
+// TestSharedSubscriptionsCarryNoNoLocal: MQTT 5.0 forbids No Local on a
+// shared subscription [MQTT-3.8.3-4] and go-mqtt refuses to encode it, so a
+// `$share/` route never started on this adapter (HQ-P1-api-07).
+func TestSharedSubscriptionsCarryNoNoLocal(t *testing.T) {
+	t.Parallel()
+	c := &fakeClient{}
+	tr := Transport(c)
+	ctx := context.Background()
+	h := func(string, []byte, bool) {}
+
+	if err := tr.(publisher.NoLocalSubscriber).SubscribeNoLocal(ctx, "$share/g/a/+/set", 1, h); err != nil {
+		t.Fatal(err)
+	}
+	if c.opts != 0 {
+		t.Errorf("SubscribeNoLocal on a shared filter carried %d options, want 0", c.opts)
+	}
+	if err := tr.(publisher.AttributingSubscriber).SubscribeAttributed(ctx, "$share/g/a/+/set", 1, 7, h); err != nil {
+		t.Fatal(err)
+	}
+	if c.opts != 1 {
+		t.Errorf("SubscribeAttributed on a shared filter carried %d options, want 1 (identifier only)", c.opts)
+	}
+}

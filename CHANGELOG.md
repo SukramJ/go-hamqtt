@@ -235,6 +235,12 @@ fine, because a change here moves them.
   §5.3 says: Go's hex floats (`0x1p4`) and digit underscores (`1_000`) are
   `ErrSetConversion`.
 
+- **Behaviour:** a shared-subscription command route (`$share/<group>/…`)
+  is subscribed without No Local — by the router and by `gomqtt`'s
+  `SubscribeNoLocal` and `SubscribeAttributed` — because MQTT 5.0 forbids
+  No Local there and go-mqtt refuses to encode it, so such a router never
+  started. `CheckDisjoint` is that route's only echo guard.
+
 ### Removed
 
 - **Breaking:** `publisher.AvailabilityPublisher`, `NewAvailability`,

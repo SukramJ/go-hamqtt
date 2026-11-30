@@ -1218,7 +1218,10 @@ func (r *CommandRouter) assignSubscriptionIDsLocked() ([]routeSub, error) {
 // [AttributingSubscriber] and nothing else — a failure there is not retried
 // unattributed, because the routes were accepted on the promise that it
 // works. Otherwise the No Local form is preferred when the transport offers
-// it (see [NoLocalSubscriber]), and a plain Subscribe is the floor.
+// it (see [NoLocalSubscriber]), and a plain Subscribe is the floor — and
+// the only form for a shared subscription (`$share/<group>/<filter>`),
+// where MQTT 5.0 forbids No Local [MQTT-3.8.3-4]: such a route relies on
+// [CommandRouter.CheckDisjoint] alone against echoes.
 func (r *CommandRouter) subscribe(ctx context.Context, s routeSub) error {
 	// The subscribe context deliberately does not reach the handler: a
 	// command's context derives from [CommandConfig.Lifecycle], because
@@ -1237,6 +1240,12 @@ func (r *CommandRouter) subscribe(ctx context.Context, s routeSub) error {
 				"promise it would be honoured: %w", ErrAttributionUnavailable, s.subID, err)
 		}
 		return nil
+	}
+	if _, shared := splitShared(s.filter); shared {
+		// No Local on a shared subscription is a protocol error
+		// [MQTT-3.8.3-4], and go-mqtt refuses to encode it; such a route
+		// has CheckDisjoint as its only echo guard.
+		return r.tr.Subscribe(ctx, s.filter, r.qos, handler)
 	}
 	if nl, ok := r.tr.(NoLocalSubscriber); ok {
 		return nl.SubscribeNoLocal(ctx, s.filter, r.qos, handler)
