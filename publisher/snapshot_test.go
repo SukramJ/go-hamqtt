@@ -300,3 +300,21 @@ func TestEverySnapshotCollectorReadsTheRetainFlag(t *testing.T) {
 		t.Fatalf("found %d snapshot collectors, want 2 (Sweep and the supersede snapshot)", found)
 	}
 }
+
+// The birth handler runs on the transport's read loop for every payload on
+// the birth topic, up to the packet limit; comparing it with six bytes must
+// not copy it (HQ-P1-bound-13). Not parallel: an allocation count.
+func TestBirthHandlerDoesNotCopyThePayload(t *testing.T) {
+	tr := &subHookTransport{fakeTransport: newFake()}
+	var h Handler
+	tr.onSubscribe = func(_ context.Context, _ string, got Handler) error { h = got; return nil }
+	r := New(tr, Config{Logger: slog.New(slog.DiscardHandler)})
+	defer r.Close()
+	if err := r.WatchBirth(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	topic, payload := BirthTopic(""), []byte(" offline "+strings.Repeat("x", 4096))
+	if n := testing.AllocsPerRun(100, func() { h(topic, payload, false) }); n != 0 {
+		t.Fatalf("birth handler allocates %.0f times per non-birth payload, want 0", n)
+	}
+}
