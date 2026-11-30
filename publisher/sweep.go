@@ -377,6 +377,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		r.mu.Lock()
 		delete(r.declared, t)
 		r.keepLocked(t, nil)
+		delete(r.owners, t)
 		r.mu.Unlock()
 		result.Retracted = append(result.Retracted, t)
 	}

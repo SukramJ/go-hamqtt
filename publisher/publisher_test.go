@@ -28,6 +28,20 @@ func testBundle() *discovery.Bundle {
 	}
 }
 
+// testBundleFor is testBundle as another device: its node id, and unique
+// ids of its own — two devices sharing a unique id collide
+// (ErrDeviceCollision).
+func testBundleFor(node string) *discovery.Bundle {
+	b := testBundle()
+	b.NodeID = node
+	b.Device.Identifiers = []string{node}
+	for k, c := range b.Components {
+		c.UniqueID = node + "_" + c.UniqueID
+		b.Components[k] = c
+	}
+	return b
+}
+
 // TestPublishDedup pins the gate the boot snapshot depends on: a
 // byte-identical republish must not reach the broker at all, because a
 // steady-state restart re-renders every entity and would otherwise write

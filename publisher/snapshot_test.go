@@ -227,8 +227,7 @@ func TestSupersedeSnapshotFailureIsRememberedForTheConnection(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	})
 	for _, node := range []string{"ccu_abc", "ccu_def", "ccu_ghi"} {
-		b := testBundle()
-		b.NodeID = node
+		b := testBundleFor(node)
 		if _, err := r.PublishBundle(ctx, b); err != nil {
 			t.Fatal(err)
 		}

@@ -12,6 +12,8 @@ import (
 	hacatalog "sukramj.dev/go-ha-catalog"
 
 	"sukramj.dev/go-hamqtt/discovery"
+	"sukramj.dev/go-hamqtt/model"
+	"sukramj.dev/go-hamqtt/topic"
 )
 
 // constraintCases are the probes of HQ-P1-disc-102, -104, -105, -108 and
@@ -355,5 +357,27 @@ func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
 	errs := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{}).Errors()
 	if len(errs) != 1 || errs[0].Kind != discovery.KindUniqueIDMissing {
 		t.Errorf("want unique_id required beside child_device, got:\n%s", dumpFindings(errs))
+	}
+}
+
+// TestRenderListsNoZeroIdentifier: an identifier without a value names
+// nothing; listed it reads "alt:" and keys every such device on one string
+// (HQ-P1-api-162, render side).
+func TestRenderListsNoZeroIdentifier(t *testing.T) {
+	t.Parallel()
+	dev := &model.Device{
+		Identity: model.Identity{IDs: []model.Identifier{{Namespace: "serial", Value: "X1"}, {Namespace: "alt"}}},
+		Name:     model.L("Plug"),
+	}
+	e := &model.Basic{
+		EntityKey: "power", EntityPlatform: hacatalog.PlatformSensor,
+		Binds: []model.Binding{{Role: model.RoleState, Slot: model.S(dev.UID(), "", model.BucketValues, "power"), Mode: model.Read}},
+	}
+	b, err := discovery.Render(discovery.StdContext{Layout: topic.Default{Root: "x"}, Namespace: "x"}, dev, []model.Entity{e}, discovery.Origin{Name: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(b.Device.Identifiers, []string{"serial:X1"}) {
+		t.Errorf("identifiers = %q", b.Device.Identifiers)
 	}
 }

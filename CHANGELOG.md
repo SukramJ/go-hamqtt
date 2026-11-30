@@ -95,6 +95,15 @@ fine, because a change here moves them.
 - `publisher.ErrNonFiniteValue`: a NaN or infinity published as a status
   object.
 
+- `publisher.ErrDeviceCollision`: `Runtime.PublishBundle` refuses a
+  document whose node id is already another device's document (another
+  first identifier), or that carries a (platform, `unique_id`) pair
+  another device's published document carries. Home Assistant would
+  overwrite the first device or ignore the second entity, silently. The
+  usual cause is two device ids that slug to one string, or `UniqueID`
+  joining its parts with `_` (`a_b`+`c` = `a`+`b_c`); `topic.SlugID` or a
+  naming override cures it. A retracted document releases its claims.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -267,6 +276,10 @@ fine, because a change here moves them.
   `RenderRawValue` and `Envelope.JSON` apply the same rule.
 - **Behaviour:** a typed nil status value (a nil pointer in the interface)
   is `ErrNilStatusValue`, as a nil one is; it published `{"val":null}`.
+
+- **Behaviour:** `discovery.Render` leaves an identifier without a value
+  out of the device block (and a child device's); it was listed as
+  `<namespace>:`.
 
 ### Removed
 

@@ -519,8 +519,12 @@ func deviceInfo(dev *model.Device, lang string) DeviceInfo {
 		SuggestedArea:    dev.SuggestedArea,
 		ConfigurationURL: dev.ConfigURL,
 	}
+	// A zero identifier (no value) names nothing: listed, it would read
+	// `serial:` and key every such device on one string (HQ-P1-api-162).
 	for _, id := range dev.Identity.IDs {
-		info.Identifiers = append(info.Identifiers, id.String())
+		if id.Value != "" {
+			info.Identifiers = append(info.Identifiers, id.String())
+		}
 	}
 	for _, c := range dev.Identity.Connections {
 		info.Connections = append(info.Connections, [2]string{c.Type, c.Value})
@@ -534,7 +538,9 @@ func deviceInfo(dev *model.Device, lang string) DeviceInfo {
 			Name:        dev.Child.Name.In(lang),
 		}
 		for _, id := range dev.Child.IDs {
-			child.Identifiers = append(child.Identifiers, id.String())
+			if id.Value != "" {
+				child.Identifiers = append(child.Identifiers, id.String())
+			}
 		}
 		info.ChildDevice = child
 	}

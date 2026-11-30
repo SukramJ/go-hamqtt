@@ -205,3 +205,44 @@ func TestRetractSkipsAnEmptyTopic(t *testing.T) {
 		t.Fatalf("%d publishes for empty topics", n)
 	}
 }
+
+// TestADocumentCollidingWithAnotherDeviceIsRefused is decision 69's check
+// (HQ-P1-data-161): UniqueID joins its parts with `_`, so ("a_b", "c") and
+// ("a", "b_c") meet, and two device ids can slug to one node id.
+func TestADocumentCollidingWithAnotherDeviceIsRefused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFake()
+	r := New(f, Config{})
+	if _, err := r.PublishBundle(ctx, testBundleFor("dev_a")); err != nil {
+		t.Fatal(err)
+	}
+
+	sameNode := testBundleFor("dev_a")
+	sameNode.Device.Identifiers = []string{"another device"}
+	if _, err := r.PublishBundle(ctx, sameNode); !errors.Is(err, ErrDeviceCollision) {
+		t.Errorf("same node id, other device: err = %v", err)
+	}
+
+	sameUnique := testBundleFor("dev_b")
+	c := sameUnique.Components["temperature"]
+	c.UniqueID = "dev_a_u1"
+	sameUnique.Components["temperature"] = c
+	if _, err := r.PublishBundle(ctx, sameUnique); !errors.Is(err, ErrDeviceCollision) {
+		t.Errorf("same unique id on another device: err = %v", err)
+	}
+
+	// The same device again is an update, not a collision; and a retracted
+	// document releases what it held.
+	again := testBundleFor("dev_a")
+	again.Device.Name = "renamed"
+	if _, err := r.PublishBundle(ctx, again); err != nil {
+		t.Errorf("republish of the same device: %v", err)
+	}
+	if err := r.Retract(ctx, BundleConfigTopic("", "dev_a")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PublishBundle(ctx, sameUnique); err != nil {
+		t.Errorf("after the first device was retracted: %v", err)
+	}
+}

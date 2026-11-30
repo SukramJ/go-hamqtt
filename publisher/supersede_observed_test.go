@@ -77,8 +77,7 @@ func TestSupersedeObservedSnapshotsOncePerConnection(t *testing.T) {
 	f := newFake()
 	r := New(f, observedConfig())
 
-	first, second := testBundle(), testBundle()
-	second.NodeID = "ccu_def"
+	first, second := testBundle(), testBundleFor("ccu_def")
 	if _, err := r.PublishBundle(ctx, first); err != nil {
 		t.Fatal(err)
 	}

@@ -424,6 +424,12 @@ type Runtime struct {
 	// See [WithheldTopics].
 	kept      map[string][]string
 	keptCount map[string]int
+	// owners maps a published device document's topic to the identity it
+	// carries — the device's first identifier and the (platform, unique
+	// id) pairs of its components — so a second device's document that
+	// collides with it is refused (decision 69, HQ-P1-data-161). Guarded
+	// by mu; released when the document is retracted.
+	owners map[string]bundleOwner
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -522,6 +528,7 @@ func New(tr Transport, cfg Config) *Runtime {
 		claimed:    map[string]bool{},
 		kept:       map[string][]string{},
 		keptCount:  map[string]int{},
+		owners:     map[string]bundleOwner{},
 		smartHome:  smartHome,
 		connected:  discovery.ConnectedBroker,
 	}
@@ -628,8 +635,10 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	if retraction {
 		delete(r.declared, topic)
 		delete(r.announced, topic)
-		// A retracted document withholds nothing any more (HQ-P1-disc-50).
+		// A retracted document withholds nothing any more (HQ-P1-disc-50),
+		// and claims no device or unique id.
 		r.keepLocked(topic, nil)
+		delete(r.owners, topic)
 	} else {
 		r.declared[topic] = cachedWrite{
 			payload: bytes.Clone(payload),
@@ -727,6 +736,10 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	// written with a trailing slash addresses the same tree the parser reads.
 	topic := BundleConfigTopic(r.cfg.Prefix, b.NodeID)
 	withheld := WithheldTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)
+	owner := ownerOf(b)
+	if err := r.checkOwner(topic, owner); err != nil {
+		return false, err
+	}
 
 	// Checked before the retraction, not after: a repeat publish must not
 	// tear down the per-entity topics a second time, and on a steady-state
@@ -750,8 +763,67 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	sent, err := r.Publish(ctx, topic, payload)
 	if err == nil {
 		r.keep(topic, withheld)
+		r.mu.Lock()
+		r.owners[topic] = owner
+		r.mu.Unlock()
 	}
 	return sent, err
+}
+
+// ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
+// document would collide with another device's document this runtime
+// published: the same node id for a device with another first identifier,
+// or a (platform, unique_id) pair another device's document already
+// carries. Home Assistant would overwrite the first device's document, or
+// ignore the second entity as a duplicate — silently either way, and
+// nothing in a single bundle can show it. The usual cause is two device
+// ids that slug to the same string ([topic.Slug] is not injective, and
+// UniqueID joins its parts with `_`); [topic.SlugID] or an override of
+// the naming is the cure.
+var ErrDeviceCollision = errors.New("publisher: device document collides with another device")
+
+// bundleOwner is what a published document claims.
+type bundleOwner struct {
+	device  string
+	uniques map[string]bool
+}
+
+func ownerOf(b *discovery.Bundle) bundleOwner {
+	o := bundleOwner{uniques: map[string]bool{}}
+	if len(b.Device.Identifiers) > 0 {
+		o.device = b.Device.Identifiers[0]
+	} else if len(b.Device.Connections) > 0 {
+		o.device = b.Device.Connections[0][0] + ":" + b.Device.Connections[0][1]
+	}
+	for _, c := range b.Components {
+		if c.UniqueID != "" {
+			o.uniques[string(c.Platform)+"\x00"+c.UniqueID] = true
+		}
+	}
+	return o
+}
+
+// checkOwner refuses a document whose node id or unique ids another
+// device's published document already holds.
+func (r *Runtime) checkOwner(topic string, o bundleOwner) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if prev, ok := r.owners[topic]; ok && prev.device != "" && o.device != "" && prev.device != o.device {
+		return fmt.Errorf("%w: %s is already the document of device %q, not %q",
+			ErrDeviceCollision, topic, prev.device, o.device)
+	}
+	for other, prev := range r.owners {
+		if other == topic {
+			continue
+		}
+		for key := range o.uniques {
+			if prev.uniques[key] {
+				platform, uid, _ := strings.Cut(key, "\x00")
+				return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
+			}
+		}
+	}
+	return nil
 }
 
 // contain applies [Config.Contain] to b and reports what it did.
@@ -1084,6 +1156,7 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		delete(r.declared, t)
 		delete(r.announced, t)
 		r.keepLocked(t, nil)
+		delete(r.owners, t)
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)
