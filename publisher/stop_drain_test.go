@@ -51,6 +51,7 @@ func TestStopDrainsOnABudget(t *testing.T) {
 	}
 
 	t.Run("flood", func(t *testing.T) {
+		t.Parallel()
 		ran, dropped, took := run(t, CommandConfig{}, 1024)
 		if took > DefaultCommandStopDrain+100*time.Millisecond {
 			t.Errorf("Stop took %v, want at most the %v budget and one handler", took, DefaultCommandStopDrain)
@@ -60,12 +61,14 @@ func TestStopDrainsOnABudget(t *testing.T) {
 		}
 	})
 	t.Run("ordinary stop finishes what it accepted", func(t *testing.T) {
+		t.Parallel()
 		ran, dropped, _ := run(t, CommandConfig{}, 20)
 		if ran != 20 || dropped != 0 {
 			t.Errorf("ran %d, discarded %d; want all 20 run with an ended caller context", ran, dropped)
 		}
 	})
 	t.Run("negative budget drains everything", func(t *testing.T) {
+		t.Parallel()
 		ran, dropped, _ := run(t, CommandConfig{StopDrain: -1}, 200)
 		if ran != 200 || dropped != 0 {
 			t.Errorf("ran %d, discarded %d; want all 200", ran, dropped)

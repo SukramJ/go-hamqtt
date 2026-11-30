@@ -17,8 +17,8 @@ import (
 func TestADiagnosisIsBounded(t *testing.T) {
 	t.Parallel()
 
-	var in []string
 	const n = 50
+	in := make([]string, 0, n+3)
 	for i := range n {
 		in = append(in, fmt.Sprintf(`{"topic":"homeassistant/sensor/n/o%d/config","payload":`+
 			`{"unique_id":"u","state_topic":"s","availability_topic":"a"}}`, i))

@@ -41,21 +41,22 @@ func FuzzTopLevelMemberMatchesAMapDecode(f *testing.F) {
 // by a map of every key: before the fix a 1 MiB object of distinct keys
 // allocated about 14 MiB per call.
 func TestParseSetDoesNotDecodeEveryKey(t *testing.T) {
-	var b bytes.Buffer
-	b.WriteByte('{')
+	var buf bytes.Buffer
+	buf.WriteByte('{')
 	for i := range 60000 {
 		if i > 0 {
-			b.WriteByte(',')
+			buf.WriteByte(',')
 		}
-		b.WriteString(`"k` + strconv.Itoa(i) + `":1`)
+		buf.WriteString(`"k` + strconv.Itoa(i) + `":1`)
 	}
-	b.WriteString(`,"val":"on"}`)
-	payload := b.Bytes()
-	res := testing.Benchmark(func(tb *testing.B) {
-		tb.ReportAllocs()
-		for range tb.N {
+	buf.WriteString(`,"val":"on"}`)
+	payload := buf.Bytes()
+	res := testing.Benchmark(func(b *testing.B) {
+		b.Helper()
+		b.ReportAllocs()
+		for range b.N {
 			if v, err := ParseSet(payload); err != nil || v.Text != "on" {
-				tb.Fatalf("ParseSet = %+v, %v", v, err)
+				b.Fatalf("ParseSet = %+v, %v", v, err)
 			}
 		}
 	})

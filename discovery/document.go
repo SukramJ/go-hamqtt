@@ -98,7 +98,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 				}
 				sort.Strings(inherited)
 				if device != nil {
-					d := copyJSON(device).(map[string]any)
+					d, _ := copyJSON(device).(map[string]any)
 					if childBlock != nil {
 						d["child_device"] = childBlock
 					}
@@ -199,19 +199,16 @@ func (in *inspector) documentFrame(doc map[string]any) bool {
 	}
 	unknown := func(where string, block map[string]any, allowed map[string]bool) {
 		for _, k := range sortedKeys(block) {
-			if !allowed[k] {
-				name := k
-				if where != "" {
-					name = where + "." + k
-				}
-				level := "top level"
-				if where != "" {
-					level = where + " block"
-				}
-				in.doc(KindUnknownKey, "", SeverityError, []string{name}, fmt.Sprintf(
-					"%s is not a key of a device document's %s; Home Assistant refuses the whole document",
-					quoteValue(name), level))
+			if allowed[k] {
+				continue
 			}
+			name, level := k, "top level"
+			if where != "" {
+				name, level = where+"."+k, where+" block"
+			}
+			in.doc(KindUnknownKey, "", SeverityError, []string{name}, fmt.Sprintf(
+				"%s is not a key of a device document's %s; Home Assistant refuses the whole document",
+				quoteValue(name), level))
 		}
 	}
 	top := map[string]bool{}

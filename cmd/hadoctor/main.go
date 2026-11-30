@@ -359,7 +359,8 @@ func (c *capture) settle() {
 		// every component that inherits it.
 		var frameList *availList
 		frameBuilt := false
-		for _, d := range cfg.decls {
+		for i := range cfg.decls {
+			d := &cfg.decls[i]
 			c.entities++
 			c.noteUniqueID(d, topic, cfg.form)
 			e := entity{label: d.label, state: d.state, commands: d.commands, reads: d.reads}
@@ -685,7 +686,7 @@ func (c *capture) noteMarker(rec dump.Record) {
 }
 
 // noteUniqueID records which discovery form an entity was retained in.
-func (c *capture) noteUniqueID(d declaration, topic string, form dump.Form) {
+func (c *capture) noteUniqueID(d *declaration, topic string, form dump.Form) {
 	if d.uniqueID == "" {
 		return
 	}

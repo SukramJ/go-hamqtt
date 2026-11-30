@@ -156,6 +156,9 @@ func hasNonFinite(rv reflect.Value, depth int) bool {
 				return true
 			}
 		}
+	default:
+		// Scalars other than floats, strings, channels and functions hold
+		// no float.
 	}
 	return false
 }
