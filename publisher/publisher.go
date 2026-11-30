@@ -241,6 +241,20 @@ type Config struct {
 	// value means none.
 	BirthCooldown time.Duration
 
+	// BirthTopic is where [Runtime.WatchBirth] listens for Home Assistant's
+	// birth message. Empty means [DefaultBirthTopic], `homeassistant/status`:
+	// core builds its default birth topic from the constant default prefix,
+	// not from the configured discovery prefix
+	// (components/mqtt/const.py:284-285, :365-370 at 2026.11.3), so a
+	// runtime with another [Config.Prefix] still hears the default birth.
+	// Set it to what the operator configured as the birth topic in the MQTT
+	// integration's options, when that differs.
+	BirthTopic string
+
+	// BirthPayload is the birth message's payload. Empty means
+	// [BirthPayload], `online` — core's default, also operator-configurable.
+	BirthPayload string
+
 	// Contain, when set, makes [Runtime.PublishBundle] publish
 	// [discovery.Contain]'s result instead of the bundle it was handed: a
 	// component Home Assistant would refuse is withheld and reported, the
@@ -423,6 +437,10 @@ type Runtime struct {
 	connected int
 
 	birth *dispatcher
+	// birthWatched records that WatchBirth subscribed, so Close takes the
+	// subscription down; closed makes Close final. Both guarded by mu.
+	birthWatched bool
+	closed       bool
 }
 
 // New builds a runtime over tr. A nil transport is a programming error and
@@ -440,6 +458,12 @@ func New(tr Transport, cfg Config) *Runtime {
 		cfg.BirthCooldown = DefaultBirthCooldown
 	case cfg.BirthCooldown < 0:
 		cfg.BirthCooldown = 0
+	}
+	if cfg.BirthTopic == "" {
+		cfg.BirthTopic = DefaultBirthTopic
+	}
+	if cfg.BirthPayload == "" {
+		cfg.BirthPayload = BirthPayload
 	}
 	if cfg.SweepWindow <= 0 {
 		cfg.SweepWindow = DefaultSweepWindow

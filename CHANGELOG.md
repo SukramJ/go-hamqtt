@@ -86,6 +86,12 @@ fine, because a change here moves them.
   `ValidateBody` is unchanged and documents that it applies the device
   form's `unique_id` rule.
 
+- `Config.BirthTopic` and `Config.BirthPayload` (defaults
+  `publisher.DefaultBirthTopic`, `homeassistant/status`, and `online`):
+  where and on what `WatchBirth` hears Home Assistant's birth. Set them to
+  what the operator configured in the MQTT integration's options.
+- `publisher.ErrRuntimeClosed`: `WatchBirth` after `Close`.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -212,6 +218,22 @@ fine, because a change here moves them.
   golden file pins `Validate`'s verdict over its test corpus, so a catalog
   bump shows what it moves. `Inspect` derives the non-entity platforms
   from the catalog instead of a hand table.
+
+- **Behaviour:** `WatchBirth` listens on `Config.BirthTopic`, by default
+  `homeassistant/status` whatever `Config.Prefix` is — Home Assistant
+  derives its default birth topic from the constant default prefix, not
+  from the configured discovery prefix. A runtime with a non-default
+  prefix watched `<prefix>/status` and never heard the default birth.
+  Migration: a consumer whose operator configured a birth topic passes it
+  as `Config.BirthTopic`; `BirthTopic(prefix)` stays and documents that it
+  is the birth topic only under the default prefix.
+- **Behaviour:** `Runtime.Close` is final: it takes the birth subscription
+  down (best effort, on a bounded context of its own), and `WatchBirth`
+  afterwards returns `ErrRuntimeClosed` instead of subscribing a watch
+  that drops every birth.
+- **Behaviour:** `SetValue.Number` reads decimal numbers only, as spec
+  §5.3 says: Go's hex floats (`0x1p4`) and digit underscores (`1_000`) are
+  `ErrSetConversion`.
 
 ### Removed
 

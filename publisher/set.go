@@ -117,8 +117,11 @@ func (v SetValue) Number(minimum, maximum, step float64) (float64, error) {
 	if v.Structured() {
 		return 0, fmt.Errorf("%w: structured value is not a number", ErrSetConversion)
 	}
+	// Decimal only, as spec §5.3 says: ParseFloat also reads Go's hex
+	// floats ("0x1p4") and digit underscores ("1_000").
+	decimal := v.Text != "" && strings.Trim(v.Text, "0123456789+-.eE") == ""
 	x, err := strconv.ParseFloat(v.Text, 64)
-	if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+	if !decimal || err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
 		return 0, fmt.Errorf("%w: %q is not a number", ErrSetConversion, v.Text)
 	}
 	if step > 0 {

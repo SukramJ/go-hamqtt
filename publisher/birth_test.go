@@ -229,11 +229,73 @@ func TestCloseIsSafeTwiceAndWithoutAWatch(t *testing.T) {
 	t.Parallel()
 	r := New(newFake(), Config{})
 	r.Close()
+	if err := r.WatchBirth(context.Background()); !errors.Is(err, ErrRuntimeClosed) {
+		t.Fatalf("WatchBirth after Close = %v, want ErrRuntimeClosed", err)
+	}
+	r.Close()
+	r.Close()
+}
+
+// TestCloseTakesTheBirthSubscriptionDown: Close is final and leaves no
+// handler registered on the client that a reconnect would resubscribe
+// (HQ-P1-api-09).
+func TestCloseTakesTheBirthSubscriptionDown(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	r := New(f, Config{})
 	if err := r.WatchBirth(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	r.Close()
 	r.Close()
+	if n := f.count("unsubscribe"); n != 1 {
+		t.Fatalf("Close unsubscribed %d times, want once", n)
+	}
+}
+
+// TestBirthTopicIsHomeAssistantsNotThePrefix: core's default birth topic is
+// homeassistant/status whatever the discovery prefix, and both topic and
+// payload are configurable (HQ-P1-api-08).
+func TestBirthTopicIsHomeAssistantsNotThePrefix(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name           string
+		cfg            Config
+		topic, payload string
+	}{
+		{"non-default prefix hears the default birth", Config{Prefix: "ha"}, "homeassistant/status", "online"},
+		{"configured birth", Config{Prefix: "ha", BirthTopic: "hass/up", BirthPayload: "ready"}, "hass/up", "ready"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake()
+			done := make(chan int, 4)
+			tc.cfg.OnResync = func(n int, _ error) { done <- n }
+			tc.cfg.BirthCooldown = -1 // a second replay would show at once
+			r := New(f, tc.cfg)
+			defer r.Close()
+			ctx := context.Background()
+			if err := r.WatchBirth(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Publish(ctx, "ha/status", []byte("online"), 1, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Publish(ctx, tc.topic, []byte(tc.payload), 1, false); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("no resync after %s on %s", tc.payload, tc.topic)
+			}
+			select {
+			case <-done:
+				t.Fatal("a second resync: the prefix's status topic triggered one too")
+			case <-time.After(50 * time.Millisecond):
+			}
+		})
+	}
 }
 
 // TestDispatcherCollapsesABurst pins the queueing policy. Every job is a

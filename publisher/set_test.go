@@ -255,3 +255,19 @@ func TestRouterHandleSet(t *testing.T) {
 		t.Errorf("plain route saw %q, want the bytes untouched", plain)
 	}
 }
+
+// TestNumberReadsDecimalsOnly: ParseFloat's Go syntax is not the decimal
+// number spec §5.3 names (HQ-P1-cmd-12).
+func TestNumberReadsDecimalsOnly(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"0x1p4", "1_000", "0X10", " 1"} {
+		if _, err := (SetValue{Text: text}).Number(0, 100000, 0); !errors.Is(err, ErrSetConversion) {
+			t.Errorf("Number(%q) = %v, want ErrSetConversion", text, err)
+		}
+	}
+	for text, want := range map[string]float64{"16": 16, "-2.5": -2.5, "1e3": 1000, "+4": 4} {
+		if got, err := (SetValue{Text: text}).Number(-10, 10000, 0); err != nil || got != want {
+			t.Errorf("Number(%q) = %v, %v; want %v", text, got, err, want)
+		}
+	}
+}
