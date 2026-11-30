@@ -201,8 +201,9 @@ type Config struct {
 	// of on every topic the legacy forms name.
 	//
 	// The blind round is not free: Home Assistant checks the discovery
-	// topic before it looks at the payload (core
-	// components/mqtt/entity.py:1153-1187), so every empty retraction that
+	// topic before it looks at the payload (core 2026.11.3
+	// components/mqtt/entity.py:1355-1390, the entity update path; the
+	// empty-payload branch follows at :1393), so every empty retraction that
 	// reaches an entity already owned by a device document is logged as
 	// `Received a conflicting MQTT discovery message` — and the round
 	// repeats on every connection. Measured on 2026-10-12: 79 such
@@ -336,6 +337,18 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // publish blocks on a broker acknowledgement, and holding the claim lock
 // across it would stall every other publisher and the sweep behind one slow
 // PUBACK.
+//
+// One further contract, and it is the caller's, as on [StatePublisher]: a
+// given config topic must be published by one goroutine at a time. Two
+// concurrent publishes of different payloads to one retained topic already
+// leave the broker's retained value undefined — the transport applies one
+// and acknowledges the other first — and the dedup cache cannot be more
+// definite than the wire: it may end up holding the payload the broker did
+// not keep, and then skip that payload the next time it is offered. The
+// runtime's own replay ([Runtime.Republish], and the birth resync that calls
+// it) is not a second caller in this sense; it stamps its writes so that a
+// publish racing it keeps its dedup gate open. Every consumer in the family
+// drives a config topic from one source.
 type Runtime struct {
 	tr  Transport
 	cfg Config
