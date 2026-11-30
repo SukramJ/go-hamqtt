@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package publisher is the publish loop the consuming projects would
 // otherwise each write again: the deduplicated retained publish (compared

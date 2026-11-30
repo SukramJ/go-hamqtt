@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package model is the semantic layer every consumer talks to: what a device
 // is, what its datapoints are, and what they mean. It knows nothing about MQTT

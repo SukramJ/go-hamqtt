@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package discovery renders a device and its entities into Home Assistant's
 // MQTT discovery format, and validates the result before anyone publishes it.

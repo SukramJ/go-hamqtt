@@ -1,5 +1,7 @@
 # go-hamqtt
 
+<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+
 The shared data model, Home Assistant MQTT discovery layer and publisher
 runtime for the `go-*2mqtt` family: what a device is, what its datapoints
 mean, how that becomes a discovery bundle Home Assistant accepts — and how it

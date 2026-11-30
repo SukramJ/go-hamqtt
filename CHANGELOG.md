@@ -1,5 +1,7 @@
 # Changelog
 
+<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
@@ -538,6 +540,26 @@ fine, because a change here moves them.
   records what was sent, not what Home Assistant applied: core 2026.11.3
   drops the rest of a device document while one of its components is still
   being added, and a birth replay (`Republish`) cures it.
+- Every Home Assistant core citation is read at core 2026.11.3, the
+  snapshot go-ha-catalog v0.5.0 carries; each citing file carries a pin
+  note, and `TestCoreCitationsArePinned` turns red when the catalog's
+  snapshot moves. `make cite-check CORE=<core export>` resolves every
+  citation in a core export and lists each cited range whose lines changed
+  against the committed fingerprints (`script/citecheck/citations.tsv`).
+- `make cover-check` keeps the test output in `cover-test.log` and prints
+  it when a test fails; the floor is statement-weighted per package (the
+  figure `go test -cover` prints) instead of the average of the functions'
+  percentages.
+- CI calls the make targets, so the Makefile is the one place tool versions
+  are pinned; `make lint` and `make vuln` run the pinned golangci-lint and
+  govulncheck through `go run`. New `make tidy-check` in the lint job. A
+  failing fuzz smoke run keeps its crashers as a workflow artifact.
+- `hadoctor`: `no-availability`, `orphan-availability` and
+  `migration-request` are advisory (exit 0), as the code always had them;
+  the README and the package doc said otherwise.
+- `topic.Slug`'s `ae`/`oe`/`ue`/`ss` expansion is this module's convention:
+  Home Assistant's own slugify (python-slugify 9.1.3) writes `Größe` as
+  `grosse`. `Slug` is unchanged.
 - README's table of what Home Assistant refuses is re-read at core
   2026.11.3: the whole-document refusals now include the `origin` block,
   the document-level shared options, child devices and duplicate component

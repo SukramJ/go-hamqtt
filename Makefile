@@ -71,6 +71,11 @@ generate-check: ## fail when the generated file is stale (CI gate)
 	$(GOFUMPT) -w discovery/gen_fields.go
 	git diff --exit-code -- discovery/gen_fields.go
 
+.PHONY: cite-check
+cite-check: ## check core citations against a core export: make cite-check CORE=<dir holding homeassistant/> (not in CI: it needs core)
+	@test -n "$(CORE)" || { echo "cite-check: set CORE to an unpacked 'git archive <tag> homeassistant' of home-assistant/core"; exit 2; }
+	$(GO) run ./script/citecheck -core "$(CORE)"
+
 .PHONY: vet
 vet: ## run go vet
 	$(GO) vet ./...

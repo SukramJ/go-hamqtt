@@ -112,7 +112,10 @@ change that makes `model` depend on `topic` breaks the whole premise.
   go-ha-catalog v0.5.0 carries (`hacatalog.SnapshotVersion`; review
   decision 59). Every core citation names that version, in its sentence or
   in its file's pin note, and `TestCoreCitationsArePinned` turns red when
-  the catalog's snapshot moves: a catalog bump re-reads every citation.
+  the catalog's snapshot moves: a catalog bump re-reads every citation,
+  with `make cite-check CORE=<core export>` listing every cited range whose
+  lines changed (`script/citecheck/citations.tsv`; `-update` after the
+  re-read).
 - **`UniqueID`'s namespace must be a constant of the bridge.** One reference
   bridge derived it from the configurable MQTT root, so changing the root
   orphaned every entity at once — and the cleanup sweep could no longer
