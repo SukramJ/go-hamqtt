@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"sukramj.dev/go-hamqtt/internal/dump"
 )
 
 // This file holds the checks the runtime layer made possible.
@@ -187,13 +189,19 @@ func diagnoseFormConflicts(c *capture) []diagnosis {
 // and no reading of them is correct.
 func diagnoseCommandEchoes(c *capture) []diagnosis {
 	reads := map[string]string{}
+	walked := map[*availList]bool{}
 	for _, e := range c.declared {
 		for _, rt := range e.reads {
 			if _, taken := reads[rt]; !taken {
 				reads[rt] = e.label
 			}
 		}
-		for _, at := range e.availability {
+		// A shared list is walked once, for the first entity it gates.
+		if e.avail == nil || walked[e.avail] {
+			continue
+		}
+		walked[e.avail] = true
+		for _, at := range e.avail.topics {
 			if _, taken := reads[at]; !taken {
 				reads[at] = e.label
 			}
@@ -212,7 +220,7 @@ func diagnoseCommandEchoes(c *capture) []diagnosis {
 				kind:   "command-echo",
 				text: fmt.Sprintf("command topic %q is also read by %q — the broker delivers "+
 					"the consumer's own publishes back to it, so every report on that topic "+
-					"issues the command again", ct, victim),
+					"issues the command again", ct, dump.Clip(victim, maxLabel)),
 			})
 		}
 	}
@@ -247,8 +255,11 @@ func diagnoseCommandEchoes(c *capture) []diagnosis {
 func diagnoseOrphanAvailability(c *capture) []diagnosis {
 	referenced := map[string]bool{}
 	roots := map[string]bool{}
-	for _, e := range c.declared {
-		for _, at := range e.availability {
+	for _, l := range c.lists {
+		if l.gates == 0 {
+			continue
+		}
+		for _, at := range l.topics {
 			referenced[at] = true
 			roots[firstSegment(at)] = true
 		}

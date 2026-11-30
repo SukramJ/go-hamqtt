@@ -104,6 +104,11 @@ type capture struct {
 	// tells a full capture from a discovery-only one.
 	nonDiscovery int
 	declared     []entity
+	// lists are the distinct availability lists the entities point at. A
+	// document's frame list is one entry however many components inherit
+	// it, which is what keeps every pass over availability linear in the
+	// capture rather than in entities times topics.
+	lists []*availList
 	// malformed are the config topics whose payload is not a JSON object,
 	// or that Home Assistant never reads, each already phrased as a finding. Reported rather than returned as
 	// an error: one such record must not end the run and hide every config
@@ -133,8 +138,9 @@ type formsSeen struct {
 // entity is one declared thing and the topics it depends on.
 type entity struct {
 	label string
-	// availability are the topics that gate it. Empty means it declared none.
-	availability []string
+	// avail is the availability list that gates it, shared with every other
+	// entity that inherits the same frame list. Nil means it declared none.
+	avail *availList
 	// state is the topic it reads its value from, empty for a write-only
 	// platform.
 	state string
@@ -194,6 +200,17 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		// Assistant reads a topic; everything below reads keys literally.
 		body = discovery.ExpandBody(body, topic.Form == dump.FormBundle)
 		if topic.Form == dump.FormBundle {
+			// The frame's list is built once per document and shared by
+			// every component that inherits it.
+			var frameList *availList
+			frameBuilt := false
+			frame := func() *availList {
+				if !frameBuilt {
+					frameBuilt = true
+					frameList = c.newList(availabilityTopics(body))
+				}
+				return frameList
+			}
 			for _, bc := range bundleComponents(topic.Node, body) {
 				comp, ok := bc.value.(map[string]any)
 				if !ok || len(comp) <= 1 {
@@ -202,13 +219,13 @@ func load(in io.Reader, prefix string) (*capture, error) {
 				}
 				c.entities++
 				c.noteUniqueID(comp, rec.Topic, dump.FormBundle)
-				c.declared = append(c.declared, read(bc.label, comp, body))
+				c.declare(bc.label, comp, frame)
 			}
 			return nil
 		}
 		c.entities++
 		c.noteUniqueID(body, rec.Topic, dump.FormEntity)
-		c.declared = append(c.declared, read(topic.Label(), body, nil))
+		c.declare(topic.Label(), body, nil)
 		return nil
 	})
 	if err != nil {
@@ -267,27 +284,73 @@ func childName(child map[string]any, i int) string {
 	return strconv.Itoa(i)
 }
 
-// read pulls the topics one entity depends on out of its body.
+// maxLabels bounds the entity labels a diagnosis about a shared topic
+// names; the count says how many it gates.
+const maxLabels = 3
+
+// maxLabel bounds the bytes of one entity label in the report; see
+// [dump.Clip].
+const maxLabel = 120
+
+// maxReported bounds the diagnoses printed. Whatever fan-out a capture
+// holds, the report stays readable and its cost bounded; the counts per
+// kind and the exit code still cover every diagnosis.
+const maxReported = 10000
+
+// availList is one availability list and the entities it gates.
+type availList struct {
+	topics []string
+	// gates is how many entities point at the list, labels the first
+	// [maxLabels] of them.
+	gates  int
+	labels []string
+}
+
+// newList records a distinct availability list, or returns nil for none.
+func (c *capture) newList(topics []string) *availList {
+	if len(topics) == 0 {
+		return nil
+	}
+	l := &availList{topics: topics}
+	c.lists = append(c.lists, l)
+	return l
+}
+
+// declare pulls the topics one entity depends on out of its body.
 //
-// `frame` is the bundle's top level, where a document may put an
+// `frame` yields the bundle's top-level list, where a document may put an
 // availability list that applies to every component — a component inheriting
-// one is not an entity without availability.
-func read(label string, body, frame map[string]any) entity {
+// one is not an entity without availability. Nil for a per-entity config.
+func (c *capture) declare(label string, body map[string]any, frame func() *availList) {
 	e := entity{label: label}
 	e.state, _ = body["state_topic"].(string)
 	e.commands = commandTopicsOf(body)
 	e.reads = readTopicsOf(body)
-	e.availability = availabilityTopics(body)
-	if len(e.availability) == 0 && frame != nil {
-		e.availability = availabilityTopics(frame)
+	e.avail = c.newList(availabilityTopics(body))
+	if e.avail == nil && frame != nil {
+		e.avail = frame()
 	}
-	return e
+	if e.avail != nil {
+		e.avail.gates++
+		if len(e.avail.labels) < maxLabels {
+			e.avail.labels = append(e.avail.labels, label)
+		}
+	}
+	c.declared = append(c.declared, e)
 }
 
+// availabilityTopics reads both shapes, each topic once.
 func availabilityTopics(body map[string]any) []string {
 	var out []string
-	if t, ok := body["availability_topic"].(string); ok && t != "" {
-		out = append(out, t)
+	seen := map[string]bool{}
+	add := func(t string) {
+		if t != "" && !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	if t, ok := body["availability_topic"].(string); ok {
+		add(t)
 	}
 	list, _ := body["availability"].([]any)
 	for _, item := range list {
@@ -295,11 +358,70 @@ func availabilityTopics(body map[string]any) []string {
 		if !ok {
 			continue
 		}
-		if t, ok := entry["topic"].(string); ok && t != "" {
-			out = append(out, t)
+		if t, ok := entry["topic"].(string); ok {
+			add(t)
 		}
 	}
 	return out
+}
+
+// gate collects the entities behind one topic: how many, and the first
+// [maxLabels] of their labels.
+type gate struct {
+	count  int
+	labels []string
+}
+
+func (g *gate) add(count int, labels ...string) {
+	g.count += count
+	for _, l := range labels {
+		if len(g.labels) == maxLabels {
+			break
+		}
+		g.labels = append(g.labels, l)
+	}
+}
+
+// names lists the first labels, clipped, with "…" when there are more.
+func (g *gate) names() string {
+	names := make([]string, len(g.labels))
+	for i, l := range g.labels {
+		names[i] = dump.Clip(l, maxLabel)
+	}
+	list := strings.Join(names, ", ")
+	if g.count > len(g.labels) {
+		list += ", …"
+	}
+	return list
+}
+
+// gatedText is the dead-availability text for one topic.
+func gatedText(topic string, g *gate) string {
+	if g.count == 1 {
+		return fmt.Sprintf("availability topic %q carries nothing, so the entity is "+
+			"unavailable forever and nothing says why", topic)
+	}
+	return fmt.Sprintf("availability topic %q carries nothing, so the %d entities it gates "+
+		"(%s) are unavailable forever and nothing says why", topic, g.count, g.names())
+}
+
+// gatesByTopic groups gates per topic, in first-seen order.
+type gatesByTopic struct {
+	byTopic map[string]*gate
+	order   []string
+}
+
+func (g *gatesByTopic) at(topic string) *gate {
+	if g.byTopic == nil {
+		g.byTopic = map[string]*gate{}
+	}
+	x := g.byTopic[topic]
+	if x == nil {
+		x = &gate{}
+		g.byTopic[topic] = x
+		g.order = append(g.order, topic)
+	}
+	return x
 }
 
 // diagnosis is one problem with one entity, in the operator's terms.
@@ -311,9 +433,10 @@ type diagnosis struct {
 
 func diagnose(c *capture) []diagnosis {
 	out := append([]diagnosis(nil), c.malformed...)
+	var deadState gatesByTopic
 	for _, e := range c.declared {
 		switch {
-		case len(e.availability) == 0:
+		case e.avail == nil:
 			// Not fatal, and that is exactly why it survives: everything
 			// works until the bridge dies, and then Home Assistant keeps
 			// showing the last value as if it were current.
@@ -322,23 +445,39 @@ func diagnose(c *capture) []diagnosis {
 				"declares no availability, so it never goes unavailable — if the bridge stops, " +
 					"Home Assistant keeps showing its last value as current",
 			})
-		default:
-			for _, topic := range e.availability {
-				if !c.published[topic] {
-					out = append(out, diagnosis{
-						e.label, "dead-availability",
-						fmt.Sprintf("availability topic %q carries nothing, so the entity is "+
-							"unavailable forever and nothing says why", topic),
-					})
-				}
-			}
 		}
 		if e.state != "" && !c.published[e.state] {
-			out = append(out, diagnosis{
-				e.label, "dead-state",
-				fmt.Sprintf("state topic %q carries nothing", e.state),
-			})
+			deadState.at(e.state).add(1, e.label)
 		}
+	}
+	// One diagnosis per distinct dead topic, walked over the distinct
+	// lists: an entity per topic would grow with entities times topics for
+	// a document whose components all inherit one frame list.
+	var deadAvail gatesByTopic
+	for _, l := range c.lists {
+		if l.gates == 0 {
+			continue
+		}
+		for _, t := range l.topics {
+			if !c.published[t] {
+				deadAvail.at(t).add(l.gates, l.labels...)
+			}
+		}
+	}
+	for _, t := range deadAvail.order {
+		g := deadAvail.byTopic[t]
+		out = append(out, diagnosis{
+			g.labels[0], "dead-availability",
+			gatedText(t, g),
+		})
+	}
+	for _, t := range deadState.order {
+		g := deadState.byTopic[t]
+		text := fmt.Sprintf("state topic %q carries nothing", t)
+		if g.count > 1 {
+			text += fmt.Sprintf("; %d entities read it (%s)", g.count, g.names())
+		}
+		out = append(out, diagnosis{g.labels[0], "dead-state", text})
 	}
 	out = append(out, diagnoseRuntime(c)...)
 	sort.SliceStable(out, func(i, j int) bool {
@@ -383,11 +522,17 @@ func rank(kind string) int {
 
 func report(w io.Writer, found []diagnosis) int {
 	byKind := map[string]int{}
-	for _, d := range found {
+	for i, d := range found {
 		byKind[d.kind]++
+		if i >= maxReported {
+			continue
+		}
 		// Labels and texts come from the capture, which anyone who can
 		// publish to the broker writes; see dump.Printable.
-		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(d.entity), dump.Printable(d.text))
+		fprintf(w, "- [%s] %s: %s\n", d.kind, dump.Printable(dump.Clip(d.entity, maxLabel)), dump.Printable(d.text))
+	}
+	if len(found) > maxReported {
+		fprintf(w, "… and %d more\n", len(found)-maxReported)
 	}
 	if len(found) > 0 {
 		fprintf(w, "\n")
@@ -453,9 +598,15 @@ func (c *capture) noteUniqueID(body map[string]any, topic string, form dump.Form
 		seen = &formsSeen{}
 		c.byUniqueID[id] = seen
 	}
+	// Each topic once: a document whose components share one unique id
+	// would otherwise list its own topic once per component.
 	if form == dump.FormBundle {
-		seen.bundle = append(seen.bundle, topic)
+		if n := len(seen.bundle); n == 0 || seen.bundle[n-1] != topic {
+			seen.bundle = append(seen.bundle, topic)
+		}
 		return
 	}
-	seen.entity = append(seen.entity, topic)
+	if n := len(seen.entity); n == 0 || seen.entity[n-1] != topic {
+		seen.entity = append(seen.entity, topic)
+	}
 }
