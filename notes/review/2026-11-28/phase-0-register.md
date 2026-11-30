@@ -35,7 +35,7 @@ of the guard), unless the row says otherwise.
 | HQ-P0-test-04 (note) | fixed `ea84136`: the restart test counts the synchronous `Supervised` call; the stop-drains test uses `synctest.Wait` | the two tests themselves |
 | HQ-P0-err-05 (note) | fixed `0978b9b` (`set.go`), `c220f52` (`bundle.go`, `validate.go`): the unreachable error returns are a commented `_ =`; the `Fields` re-read stays (reachable for a non-object encoding) | — (coverage) |
 | HQ-P0-test-06 (note) | fixed `0f84cf3`: CI jobs `fuzz-smoke`, `vuln`, `cover-check`; required-check `PATCH` with the full list is an owner call (below) | the jobs |
-| HQ-P0-bound-20 (medium) | fixed `0978b9b` (decision 61): `CommandConfig.MaxQueued` / `MaxQueuedBytes` per worker (1 024 jobs / 4 MiB), refused and counted (`CommandRouter.Dropped`), one warning per overflow and one at its end, backlog logged on crossings; `Stop` still drains | `TestCommandQueueIsBoundedAndCounts`, `TestCommandQueueByteBound`, `TestCommandOverflowEndIsReported`, `TestCommandPoolClampsItsCountsAndLogsBacklog` |
+| HQ-P0-bound-20 (medium) | fixed `0978b9b` (decision 61): `CommandConfig.MaxQueued` / `MaxQueuedBytes` per worker (1 024 jobs / 4 MiB), refused and counted (`CommandRouter.Dropped`), one warning per overflow and one at its end (ending at half the bounds, pre-merge finding), backlog logged on crossings; `Stop` still drains | `TestCommandQueueIsBoundedAndCounts`, `TestCommandQueueByteBound`, `TestCommandOverflowEndIsReported`, `TestCommandPoolClampsItsCountsAndLogsBacklog` |
 | HQ-P0-bound-21 (low) | fixed `0978b9b`: one split per delivery bounded by the longest route (`splitLevels`); `e17b6b6`: `ParseConfigTopic` and `dump.ParseTopic` count separators first | `TestRouteResolutionSplitsOncePerDelivery`, `TestParseConfigTopicDeviceForms` (allocations) |
 | HQ-P0-bound-22 (low) | fixed `0978b9b`: `peerText` (256 bytes, rune boundary, length) at every peer topic and payload attribute; `unroutable`, `rejected`, `maintenance.unknown` limited (10, then 1 in 1 000) | `TestPeerTextIsBounded`, `TestRejectedSetLogIsLimited` |
 | HQ-P0-bound-23 (low) | fixed `82aecec` (decision 64): `Config.BirthCooldown` (10 s), a burst folds into one trailing replay | `TestDispatcherCooldownFoldsBirths` |
@@ -84,3 +84,18 @@ of the guard), unless the row says otherwise.
   `MaxQueued` / `MaxQueuedBytes` defaults; `Dropped` is a metric candidate.
 - `Slug` decision (phase 1, decision 65): loom's `slug == "x"` scope check
   moves with any hashed fallback (`phase-0-slug-measure.md`).
+
+## Pre-merge read
+
+One Opus reviewer over `70a4632..06cecbb`, read-only with probes: no high.
+Medium: the overflow warning flapped with handler throughput (proved: 201
+starts, 200 ends for 200 handled) — fixed, the overflow ends only at half
+the bounds (`TestCommandOverflowDoesNotFlap`). Low: the birth dispatcher
+took a pending job after `Close` (fixed: re-checked at pickup);
+`restart_refused` unlimited (fixed: noise-limited); the threat model's
+**hold** rows become public at push, not merge (accepted, decision 66;
+preamble says so). Notes: `peerText` on pure continuation bytes logs only
+the length (harmless, kept); `cover-check` hides test output on failure
+(pre-existing, phase 3); `Safe` doc said "whitespace" (fixed: ASCII space).
+Verified by probe: `splitLevels`/`captureLevels` equal the old full split
+(300 000 random cases), `ConfigTopic.Topic` round trip exact.

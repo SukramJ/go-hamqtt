@@ -443,3 +443,33 @@ func TestParseConfigTopicDeviceForms(t *testing.T) {
 		t.Errorf("a deep topic costs %.0f allocations; it must be refused before splitting", allocs)
 	}
 }
+
+// TestCommandOverflowDoesNotFlap: under a steady flood a full queue gains
+// one slot per handled command. Accepting into that slot must not end the
+// overflow, or every handled command would log an end and a new start.
+func TestCommandOverflowDoesNotFlap(t *testing.T) {
+	t.Parallel()
+	var dropped atomic.Uint64
+	q := newCommandQueue(1, 4, 0, &dropped)
+	for range 4 {
+		q.push(func() {}, 0)
+	}
+	if res := q.push(func() {}, 0); !res.overflow {
+		t.Fatal("the first refusal must start the overflow")
+	}
+	for range 3 {
+		q.pop()
+		if res := q.push(func() {}, 0); !res.accepted || res.overflowEnded != 0 {
+			t.Fatalf("accepted at the bound %+v; the overflow must not end above half", res)
+		}
+		if res := q.push(func() {}, 0); res.accepted || res.overflow {
+			t.Fatalf("refusal %+v; one overflow must not be reported again", res)
+		}
+	}
+	for range 3 {
+		q.pop()
+	}
+	if res := q.push(func() {}, 0); res.overflowEnded != 4 {
+		t.Errorf("overflowEnded = %d at half the bound, want 4", res.overflowEnded)
+	}
+}

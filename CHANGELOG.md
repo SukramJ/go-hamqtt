@@ -38,9 +38,10 @@ fine, because a change here moves them.
   `DefaultCommandMaxQueuedBytes` = 4 MiB of topic and payload per worker; a
   negative value means no bound). A command that finds its worker's queue
   full is refused and counted; `CommandRouter.Dropped` reports the count.
-  The first refusal of an overflow logs `publisher.command.overflow`, the
-  accepted command that ends it `publisher.command.overflow_ended` with the
-  number refused. `Stop` still drains every accepted command.
+  The first refusal of an overflow logs `publisher.command.overflow`; the
+  overflow ends, logging `publisher.command.overflow_ended` with the number
+  refused, with the first command accepted while the queue is at or below
+  half its bounds. `Stop` still drains every accepted command.
 - `Config.BirthCooldown` (default `DefaultBirthCooldown`, 10 s; negative
   means none): the least time between two birth-triggered replays. Births
   inside it, or while a replay runs, fold into one trailing replay at its

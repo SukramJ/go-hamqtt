@@ -59,7 +59,10 @@ type commandQueue struct {
 	// per episode rather than once per job.
 	backlogged bool
 	// overflowing is set by the first refused job of an overflow and
-	// cleared by the next accepted one; overflowDropped counts the run.
+	// cleared by the first job accepted at or below half the bounds, so a
+	// queue that hovers at its bound under a steady flood reports one
+	// overflow rather than one per handled command; overflowDropped counts
+	// the run.
 	overflowing     bool
 	overflowDropped uint64
 	// dropped counts every refused job of the router, across restarts.
@@ -104,6 +107,12 @@ func (q *commandQueue) full(size int) bool {
 	return q.maxBytes > 0 && q.bytes+size > q.maxBytes
 }
 
+// belowHalf reports whether the queue is at or below half of each bound.
+func (q *commandQueue) belowHalf() bool {
+	return (q.maxJobs <= 0 || len(q.jobs) <= q.maxJobs/2) &&
+		(q.maxBytes <= 0 || q.bytes <= q.maxBytes/2)
+}
+
 func (q *commandQueue) push(job func(), size int) pushResult {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -118,7 +127,7 @@ func (q *commandQueue) push(job func(), size int) pushResult {
 		return res
 	}
 	res := pushResult{accepted: true}
-	if q.overflowing {
+	if q.overflowing && q.belowHalf() {
 		res.overflowEnded = q.overflowDropped
 		q.overflowing, q.overflowDropped = false, 0
 	}

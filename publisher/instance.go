@@ -141,6 +141,8 @@ type Instance struct {
 	shutdown sync.Once
 	// unknown limits the warning for an unknown maintenance command.
 	unknown noise
+	// refused limits the warning for a restart inside the latch.
+	refused noise
 }
 
 // instanceEnv is what `info` and the stats read from the process, separate
@@ -359,10 +361,13 @@ func (i *Instance) restart(cmd Command) {
 		return
 	}
 	if age := i.now().Sub(i.cfg.Started); age < i.cfg.RestartLatch {
-		i.log.Warn("publisher.maintenance.restart_refused",
-			slog.String("topic", cmd.Topic),
-			slog.String("reason", "within the restart latch after the start"),
-			slog.Duration("latch", i.cfg.RestartLatch))
+		// Limited: a publisher can repeat it at line rate for the latch.
+		if n, ok := i.refused.tick(); ok {
+			i.log.Warn("publisher.maintenance.restart_refused",
+				slog.String("topic", cmd.Topic),
+				slog.String("reason", "within the restart latch after the start"),
+				slog.Duration("latch", i.cfg.RestartLatch), slog.Uint64("count", n))
+		}
 		return
 	}
 	fired := false

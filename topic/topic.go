@@ -144,7 +144,7 @@ func joinLevels(parts []string) string {
 
 // Safe replaces with `_` what would change a topic segment's shape or make
 // the topic one a broker refuses: the level separator and the two wildcards,
-// whitespace, every control character (C0, DEL and C1, U+0000 included),
+// the ASCII space, every control character (C0, DEL and C1, U+0000 included),
 // the Unicode non-characters (U+FDD0–U+FDEF and U+xxFFFE/U+xxFFFF in every
 // plane) and the line and paragraph separators U+2028/U+2029. Ill-formed
 // UTF-8 becomes U+FFFD.

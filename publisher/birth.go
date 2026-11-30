@@ -345,6 +345,14 @@ func (d *dispatcher) run() {
 			continue
 		}
 		d.mu.Lock()
+		if d.closed {
+			// Closed during the wait: the trailing replay is dropped,
+			// not run on a cancelled context.
+			d.pending = nil
+			d.running = false
+			d.mu.Unlock()
+			return
+		}
 		job := d.pending
 		d.pending = nil
 		d.lastStart = d.now()

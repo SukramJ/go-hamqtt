@@ -392,8 +392,8 @@ type CommandConfig struct {
 	// MaxQueued bounds how many accepted commands may wait on one worker.
 	// A command that finds its worker's queue full is refused and counted
 	// ([CommandRouter.Dropped]); the first refusal of an overflow logs a
-	// warning, the accepted command that ends it logs how many were
-	// refused. Zero means [DefaultCommandMaxQueued]; a negative value
+	// warning, and the first command accepted with the queue back at or
+	// below half its bounds ends it and logs how many were refused. Zero means [DefaultCommandMaxQueued]; a negative value
 	// means no bound.
 	//
 	// Refusing is the only safe answer of a full queue. Blocking would

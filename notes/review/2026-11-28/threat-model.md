@@ -1,8 +1,11 @@
 # Threat model, phase 0 — go-hamqtt
 
-Held (`held/` is in the main checkout's `.git/info/exclude`, line 7).
-Rows marked **hold** stay unpublished until the pull request that fixes
-them merges; the rest may be committed as
+**Published whole with the phase-0 fix pull request (decision 66).** Every
+row marked **hold** below is fixed in that pull request
+(`phase-0-register.md`); the marks are kept as written. The original
+preamble: held (`held/` is in the main checkout's `.git/info/exclude`,
+line 7); rows marked **hold** stay unpublished until the pull request that
+fixes them merges; the rest may be committed as
 `notes/review/2026-11-28/threat-model.md` with the phase 0 pull request.
 Commit subjects, `CHANGELOG.md` and migration notes describe a held fix by
 its behaviour, never by the attack (`decisions.md`, "Lessons carried in").
