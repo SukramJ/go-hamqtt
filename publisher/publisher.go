@@ -1155,8 +1155,10 @@ func SupersededTopics(prefix string, b *discovery.Bundle, forms ...LegacyTopicFu
 	if len(forms) == 0 {
 		forms = []LegacyTopicFunc{LegacyTopicWithNodeID}
 	}
-	seen := make(map[string]bool, len(b.Components)*len(forms))
-	out := make([]string, 0, len(b.Components)*len(forms))
+	// No capacity hint: the product of two caller-sized lengths is what a
+	// size hint must not be computed from, and append grows as needed.
+	seen := map[string]bool{}
+	var out []string
 	for _, key := range b.Keys() {
 		comp := b.Components[key]
 		if comp.Platform == "" {

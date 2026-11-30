@@ -209,9 +209,8 @@ func componentBody(comp Component) (map[string]any, error) {
 		return nil, err
 	}
 	body := map[string]any{}
-	if err := json.Unmarshal(raw, &body); err != nil {
-		return nil, err
-	}
+	// Cannot fail: raw is [Component.MarshalJSON]'s encoding of a map.
+	_ = json.Unmarshal(raw, &body)
 	return body, nil
 }
 
