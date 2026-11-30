@@ -296,6 +296,11 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 // [ErrRuntimeClosed]. Safe on a runtime that never watched, and safe to
 // call twice — a shutdown path that is reached from two places is the
 // normal case, not a bug to punish with a panic on a closed channel.
+//
+// The unsubscribe is by filter, as a transport keys subscriptions: a
+// Runtime rebuilt per connection closes the old one before the new one
+// calls [Runtime.WatchBirth], or the old Close takes the new subscription
+// down.
 func (r *Runtime) Close() {
 	r.mu.Lock()
 	d := r.birth

@@ -119,7 +119,9 @@ type Transport interface {
 // every superseded per-entity config is retracted again on the new
 // connection, and the dedup gate is opened so a config the broker may never
 // have received is written again. Nothing is forgotten that a replay would
-// need — the payloads stay, and so does [Runtime.Claimed].
+// need — the payloads stay, and so does [Runtime.Claimed]. A
+// [StatePublisher] over the same transport ([StateFor] or
+// [NewStatePublisher]) does the same with [StatePublisher.Reset].
 type Generational interface {
 	Transport
 	// ConnectionGeneration identifies the connection the transport is on.
@@ -331,7 +333,14 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //     arrived at independently — a `func() *publisher.Runtime` factory called
 //     from the connect hook rather than a long-lived instance — and it is the
 //     recommended shape, because it covers every field this type may grow
-//     later without anyone having to enumerate them.
+//     later without anyone having to enumerate them. Retire the old
+//     Runtime before the new one watches: [Runtime.Close] takes the birth
+//     subscription down by its filter, and a transport keys subscriptions
+//     by filter, so closing the old one after the new one's
+//     [Runtime.WatchBirth] unsubscribes the new one's (HQ-P2-conc-104).
+//     Cancel the old Runtime's [Runtime.Sweep] the same way: each Runtime
+//     has its own sweep slot, so an old window still open would not be
+//     serialised against the new one's (HQ-P2-doc-108).
 //   - Implement [Generational] on the transport, and the Runtime drops the
 //     per-connection half of its memory itself, on the first call after the
 //     connection changed. [Runtime.Reset] is the same thing by hand, for a

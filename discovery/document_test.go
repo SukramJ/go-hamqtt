@@ -232,3 +232,16 @@ func TestExpandBodySharesWhatItDoesNotRewrite(t *testing.T) {
 		t.Errorf("ExpandBody modified an availability entry of its input: %v", e)
 	}
 }
+
+// A numeric `~` is rendered as core's f-string renders it where a decoded
+// JSON value can tell (HQ-P2-disc-61): Python prints 1e+20 and 1.5e-05,
+// where Go's plain formatting gave every digit.
+func TestNumericTopicBaseFollowsPython(t *testing.T) {
+	t.Parallel()
+	for base, want := range map[float64]string{1e20: "1e+20/s", 1.5e-05: "1.5e-05/s", 2.5: "2.5/s", 7: "7/s"} {
+		out := discovery.ExpandBody(map[string]any{"~": base, "state_topic": "~/s"}, false)
+		if out["state_topic"] != want {
+			t.Errorf("~ %v: state_topic %v, want %s", base, out["state_topic"], want)
+		}
+	}
+}
