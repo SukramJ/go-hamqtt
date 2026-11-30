@@ -43,6 +43,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"log/slog"
 	"maps"
 	"slices"
@@ -415,11 +416,18 @@ type Runtime struct {
 	superseded map[string]bool
 	// observed is the set of config topics the broker retained when this
 	// connection's snapshot was taken, and observedTaken whether one has
-	// been. Taken with a nil set means the snapshot failed and this
-	// connection retracts blindly. Only consulted with
-	// [Config.SupersedeObserved].
-	observed      map[string]bool
+	// been. Taken with a nil set means the snapshot failed, or saw more
+	// than maxObservedConfigs, and this connection retracts blindly. Only
+	// consulted with [Config.SupersedeObserved].
+	//
+	// The set holds a 64-bit hash of each topic under observedSeed, not
+	// the topic: it lives for the connection and answers one question, and
+	// a retained topic may be up to 64 KiB long whoever retained it. A
+	// collision answers "retained" for a topic that is not, which costs
+	// one retraction of nothing — the blind round's answer for that topic.
+	observed      map[uint64]struct{}
 	observedTaken bool
+	observedSeed  maphash.Seed
 	// epoch counts resets, so a snapshot whose window spanned one is not
 	// stored as the new connection's.
 	epoch uint64
@@ -548,24 +556,25 @@ func New(tr Transport, cfg Config) *Runtime {
 		slog.Bool("stated", len(cfg.LegacyEntityTopics) > 0))
 
 	return &Runtime{
-		tr:         tr,
-		sweepSlot:  make(chan struct{}, 1),
-		cfg:        cfg,
-		qos:        resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
-		log:        logger,
-		declared:   map[string]cachedWrite{},
-		writes:     map[string]uint64{},
-		announced:  map[string]int{},
-		retracting: map[string]chan struct{}{},
-		uniqueRefs: map[string]int{},
-		superseded: map[string]bool{},
-		claimed:    map[string]bool{},
-		kept:       map[string][]string{},
-		keptCount:  map[string]int{},
-		owners:     map[string]bundleOwner{},
-		uniques:    map[string]string{},
-		smartHome:  smartHome,
-		connected:  discovery.ConnectedBroker,
+		tr:           tr,
+		sweepSlot:    make(chan struct{}, 1),
+		cfg:          cfg,
+		qos:          resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
+		log:          logger,
+		declared:     map[string]cachedWrite{},
+		writes:       map[string]uint64{},
+		announced:    map[string]int{},
+		retracting:   map[string]chan struct{}{},
+		uniqueRefs:   map[string]int{},
+		observedSeed: maphash.MakeSeed(),
+		superseded:   map[string]bool{},
+		claimed:      map[string]bool{},
+		kept:         map[string][]string{},
+		keptCount:    map[string]int{},
+		owners:       map[string]bundleOwner{},
+		uniques:      map[string]string{},
+		smartHome:    smartHome,
+		connected:    discovery.ConnectedBroker,
 	}
 }
 
@@ -1251,7 +1260,7 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 		r.mu.Lock()
 		done := r.superseded[t]
 		_, mine := r.declared[t]
-		if !done && held != nil && !held[t] && !mine && strings.HasPrefix(t, prefix) {
+		if !done && held != nil && !r.observedHolds(held, t) && !mine && strings.HasPrefix(t, prefix) {
 			r.superseded[t] = true
 			done = true
 		}
@@ -1296,7 +1305,7 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 // The snapshot is taken once per connection, on the first supersede step
 // that has work to do, and shares the sweep's slot: two windows on the same
 // filter would unsubscribe each other.
-func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[string]bool, error) {
+func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uint64]struct{}, error) {
 	if !r.cfg.SupersedeObserved {
 		return nil, nil
 	}
@@ -1330,7 +1339,8 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	}
 
 	var mu sync.Mutex
-	seen := map[string]bool{}
+	seen := map[uint64]struct{}{}
+	overflow := false
 	collect := func(topic string, payload []byte, retained bool) {
 		// Only the subscribe-time replay says what the broker retains; a
 		// live publish inside the window says nothing about it, as in
@@ -1341,8 +1351,13 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		if _, ok := ParseConfigTopic(r.cfg.Prefix, topic); !ok {
 			return
 		}
+		h := maphash.String(r.observedSeed, topic)
 		mu.Lock()
-		seen[topic] = true
+		if _, dup := seen[h]; !dup && len(seen) >= maxObservedConfigs {
+			overflow = true
+		} else {
+			seen[h] = struct{}{}
+		}
 		mu.Unlock()
 	}
 	if err := r.snapshot(ctx, configFilters(r.cfg.Prefix), r.cfg.SweepWindow, collect); err != nil {
@@ -1365,8 +1380,15 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	}
 
 	mu.Lock()
-	held = seen
+	held, over := seen, overflow
 	mu.Unlock()
+	if over {
+		// More retained configs than the memo keeps: the blind round, as
+		// for a failed snapshot, and said once for the connection.
+		held = nil
+		r.log.Warn("publisher.supersede.snapshot_too_large",
+			slog.Int("max_configs", maxObservedConfigs))
+	}
 	r.mu.Lock()
 	// A reconnect during the window reset the memos; this snapshot then
 	// describes the old connection and is used for this call only.
@@ -1374,9 +1396,22 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		r.observed, r.observedTaken = held, true
 	}
 	r.mu.Unlock()
-	r.log.Info("publisher.supersede.snapshot",
-		slog.Int("retained_configs", len(held)))
+	if !over {
+		r.log.Info("publisher.supersede.snapshot",
+			slog.Int("retained_configs", len(held)))
+	}
 	return held, nil
+}
+
+// maxObservedConfigs bounds the supersede snapshot memo. Beyond it the
+// connection retracts blindly, which is always correct and only costs
+// messages.
+const maxObservedConfigs = 1 << 16
+
+// observedHolds reports whether the snapshot held saw topic retained.
+func (r *Runtime) observedHolds(held map[uint64]struct{}, topic string) bool {
+	_, ok := held[maphash.String(r.observedSeed, topic)]
+	return ok
 }
 
 // Retract clears retained configs and forgets them.
