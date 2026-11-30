@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command citecheck checks this module's Home Assistant core citations
 // against an export of the core version they are pinned at.
@@ -49,7 +50,10 @@ import (
 const table = "script/citecheck/citations.tsv"
 
 var (
-	citation = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_/.]*\.py):(\d+)(?:-(\d+))?`)
+	// A citation names its file, or follows one on the same or the previous
+	// line: "schemas.py:300-302, :325-328", or a comment line that starts
+	// ":604-611 at …".
+	citation = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_/.]*\.py)|(?:^|[\s(,])(?://\s*)?):(\d+)(?:-(\d+))?\b`)
 	version  = regexp.MustCompile(`(?m)^(MAJOR_VERSION|MINOR_VERSION)(?::\s*Final)?\s*=\s*([0-9]+)\s*$|^PATCH_VERSION(?::\s*Final)?\s*=\s*"([^"]+)"\s*$`)
 )
 
@@ -201,15 +205,28 @@ func collect(index map[string][]string, ha string) ([]row, []string, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		lastFile, lastAt := "", -2
 		for i, line := range lines {
 			for _, m := range citation.FindAllStringSubmatch(line, -1) {
-				key := m[0]
+				file := m[1]
+				switch {
+				case file != "":
+					lastFile, lastAt = file, i
+				case lastFile != "" && lastAt >= i-1:
+					file, lastAt = lastFile, i
+				default:
+					continue
+				}
+				key := file + ":" + m[2]
+				if m[3] != "" {
+					key += "-" + m[3]
+				}
 				if seen[key] {
 					continue
 				}
 				seen[key] = true
 				where := fmt.Sprintf("%s:%d: %s", src, i+1, key)
-				p, err := resolve(index, m[1])
+				p, err := resolve(index, file)
 				if err != nil {
 					problems = append(problems, where+": "+err.Error())
 					continue

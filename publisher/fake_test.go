@@ -99,7 +99,9 @@ func (f *fakeTransport) flush() {
 }
 
 // r3iFanout is the live delivery go-mqtt and a broker produce, shared by
-// both fakes of this package: the broker sends one copy per matching
+// both fakes of this package — of a transport without No Local: the
+// runtime's own publishes are echoed to its subscriptions, which
+// publisher/gomqtt suppresses on every non-shared filter: the broker sends one copy per matching
 // subscription, and go-mqtt hands every identifier-less copy to every
 // matching handler (go-mqtt v1.9.0 pump.go:863-960, measured there against
 // Mosquitto 2.1.2). So n overlapping subscriptions mean n×n handler calls.
@@ -149,7 +151,9 @@ func (f *fakeTransport) Publish(_ context.Context, topic string, payload []byte,
 	// By default fanned out before Publish returns. A broker may deliver
 	// the echo before or after the PUBACK; this is the earlier of the two
 	// orders, and the one that makes the in-flight claim in
-	// Runtime.announced necessary. asyncDelivery gives the later one.
+	// Runtime.announced necessary against another publisher (over
+	// publisher/gomqtt, No Local keeps the runtime's own echo away).
+	// asyncDelivery gives the later one.
 	//
 	// A live publish reaches a subscriber with RETAIN 0 whatever flag it
 	// was sent with: a broker forwards it so unless the subscription asked

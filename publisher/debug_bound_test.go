@@ -98,6 +98,14 @@ func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 			if !ok {
 				return true
 			}
+			// A logger derived with a peer attribute logs it on every
+			// record without a peerAttr of its own: the derivation is
+			// what is flagged (HQ-P3 pre-merge PM-02).
+			if (sel.Sel.Name == "With" || sel.Sel.Name == "WithGroup") && r3iAnyPeerAttr(call.Args) {
+				t.Errorf("%s: %s binds a peer string to a logger; log it per record under a limiter instead",
+					fset.Position(call.Pos()), sel.Sel.Name)
+				return true
+			}
 			at, isLog := r3iLogMsgArg[sel.Sel.Name]
 			if !isLog || len(call.Args) <= at || !carriesPeerAttr(call) {
 				return true
@@ -163,8 +171,12 @@ var warnBounded = map[string]bool{
 }
 
 func carriesPeerAttr(call *ast.CallExpr) bool {
+	return r3iAnyPeerAttr(call.Args[1:])
+}
+
+func r3iAnyPeerAttr(args []ast.Expr) bool {
 	found := false
-	for _, a := range call.Args[1:] {
+	for _, a := range args {
 		ast.Inspect(a, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "peerAttr" {
@@ -177,12 +189,13 @@ func carriesPeerAttr(call *ast.CallExpr) bool {
 	return found
 }
 
-// limited reports whether an enclosing if statement ticks a limiter in its
-// init or condition.
+// limited reports whether the record sits in the body of an if statement
+// that ticks a limiter in its init or condition. The else branch is the
+// tick's refusal and does not count (HQ-P3 pre-merge PM-02).
 func limited(stack []ast.Node) bool {
 	for i := len(stack) - 1; i >= 0; i-- {
 		ifs, ok := stack[i].(*ast.IfStmt)
-		if !ok {
+		if !ok || i+1 >= len(stack) || stack[i+1] != ast.Node(ifs.Body) {
 			continue
 		}
 		ticks := false

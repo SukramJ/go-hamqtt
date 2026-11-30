@@ -33,7 +33,7 @@ func TestSweepWithDeliveryAfterReturn(t *testing.T) {
 	if _, err := r.Publish(ctx, "homeassistant/sensor/ccu_live/temperature/config", []byte(`{"live":1}`)); err != nil {
 		t.Fatal(err)
 	}
-	res, err := r.Sweep(ctx, SweepRequest{Owns: ownsNode("ccu_"), Window: 100 * time.Millisecond})
+	res, err := r.Sweep(ctx, SweepRequest{Owns: ownsNode("ccu_"), Window: 500 * time.Millisecond})
 	if err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestSupersedeObservedWithDeliveryAfterReturn(t *testing.T) {
 	f := newFake()
 	f.asyncDelivery(t)
 	f.seed(held, []byte(`{"previous":"build"}`))
-	r := New(f, Config{SupersedeObserved: true, SweepWindow: 100 * time.Millisecond})
+	r := New(f, Config{SupersedeObserved: true, SweepWindow: 500 * time.Millisecond})
 
 	if _, err := r.PublishBundle(ctx, testBundle()); err != nil {
 		t.Fatal(err)

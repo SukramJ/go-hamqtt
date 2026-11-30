@@ -33,6 +33,7 @@ var r3iAllowedImports = map[string][]string{
 	"cmd/hacheck":      {r3iModule + "discovery", r3iModule + "internal/dump", "sukramj.dev/go-ha-catalog"},
 	"cmd/hadoctor":     {r3iModule + "discovery", r3iModule + "internal/dump"},
 	"script/genfields": {"sukramj.dev/go-ha-catalog"},
+	"script/citecheck": {"sukramj.dev/go-ha-catalog"},
 }
 
 // The cut was enforced only by Go's import-cycle rule, and only as long as

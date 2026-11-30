@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -19,6 +20,10 @@ var (
 	// A Home Assistant core citation: `<file>.py:<line>`, the form every
 	// reference in this module takes.
 	coreCitation = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_/.]*\.py:\d+`)
+	// A follow-on range of the file named just before it, on the same line
+	// or the previous one: "schemas.py:300-302, :325-328", or a comment line
+	// that starts with ":604-611 at …".
+	coreFollowOn = regexp.MustCompile(`(?:^|[\s(,])(?://\s*)?:\d+(?:-\d+)?\b`)
 	// A file's pin note: "core citations: 2026.11.3", in whatever comment
 	// syntax the file has, with an optional qualifier before the colon.
 	citationPin = regexp.MustCompile(`core citations[^:\n]*: (\d{4}\.\d+\.\d+)`)
@@ -41,6 +46,13 @@ var (
 func TestCoreCitationsArePinned(t *testing.T) {
 	t.Parallel()
 	want := hacatalog.SnapshotVersion
+	// In a consumer that selects a newer go-ha-catalog than this module
+	// requires, the snapshot moved under citations this module has not
+	// re-read yet; that is this module's next re-read, not the consumer's
+	// failure (HQ-P3 pre-merge PM-10).
+	if sel, req := r3cSelectedCatalog(), r3cRequiredCatalog(t); sel != "" && req != "" && sel != req {
+		t.Skipf("go-ha-catalog %s selected, this module requires %s", sel, req)
+	}
 	root := ".."
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -71,10 +83,11 @@ func TestCoreCitationsArePinned(t *testing.T) {
 						rel, i+1, m[1], want)
 				}
 			}
-			if !coreCitation.MatchString(line) {
+			if coreCitation.MatchString(line) {
+				cites++
+			} else if !coreFollowOn.MatchString(line) {
 				continue
 			}
-			cites++
 			for _, v := range coreVersion.FindAllString(line, -1) {
 				if v != want {
 					t.Errorf("%s:%d: a core citation beside version %s; this module reads core %s", rel, i+1, v, want)
@@ -116,4 +129,40 @@ func citationLines(path string, changelog bool) ([]string, error) {
 		out = append(out, line)
 	}
 	return out, sc.Err()
+}
+
+// r3cSelectedCatalog is the go-ha-catalog version the test binary was
+// built with, "" when the build carries no module information.
+func r3cSelectedCatalog() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, d := range bi.Deps {
+		if d.Path == "sukramj.dev/go-ha-catalog" {
+			if d.Replace != nil {
+				return d.Replace.Version
+			}
+			return d.Version
+		}
+	}
+	return ""
+}
+
+// r3cRequiredCatalog is the go-ha-catalog version this module's go.mod
+// requires, "" when go.mod is not beside the package (a module cache copy
+// carries it; a vendored tree may not).
+func r3cRequiredCatalog(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "go.mod"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[len(f)-2] == "sukramj.dev/go-ha-catalog" {
+			return f[len(f)-1]
+		}
+	}
+	return ""
 }

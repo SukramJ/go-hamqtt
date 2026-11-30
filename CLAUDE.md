@@ -276,9 +276,9 @@ doubling.
   on: `/clear`, the model to switch to (`/model`), and the first message
   to send, which names the files to read.
 - **The pipeline's guards before the pull request, not after.** The local
-  guard set is `make check` (vet, fmt-check, lint, race tests) and
-  `make generate-check`, which together run what the lint and test jobs of
-  `.github/workflows/ci.yml` run, plus `make cover-check`, `make vuln` and
+  guard set is `make check` (vet, fmt-check, lint, race tests),
+  `make generate-check` and `make tidy-check`, which together run what the
+  lint and test jobs of `.github/workflows/ci.yml` run, plus `make cover-check`, `make vuln` and
   `make fuzz-smoke`, the other CI jobs. A red pipeline costs a round of
   coordinator turns.
 - **Agents read what the brief names.** An implementing agent gets the

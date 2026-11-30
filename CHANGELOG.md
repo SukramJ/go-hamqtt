@@ -528,7 +528,6 @@ fine, because a change here moves them.
   three, caps the report at 10 000 diagnoses, treats a topic retracted
   after its last value as unpublished and reports an over-long capture
   line with its number. Work and output are linear in the capture.
-
 - **Behaviour:** the sweep's warning for a retraction that fails,
   `publisher.sweep.retract_failed`, is rate-limited as the router's
   peer-driven lines are (the first ten, then one in a thousand, each with
