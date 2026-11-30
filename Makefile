@@ -99,15 +99,24 @@ tidy: ## sync go.mod
 check: vet fmt-check lint test ## the pre-commit / pre-push gate
 
 .PHONY: cover-check
-cover-check: ## fail when a package drops below COVER_MIN (script/ is build tooling, not library code, and is exempt)
-	@CGO_ENABLED=1 $(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./... >/dev/null
-	@$(GO) tool cover -func=coverage.out | awk -v min=$(COVER_MIN) '\
-	  /^total:/ { next } \
-	  /\/script\// { next } \
-	  { pkg=$$1; sub(/\/[^\/]*$$/, "", pkg); cov[pkg]+=$$3+0; n[pkg]++ } \
-	  END { bad=0; for (p in cov) { avg=cov[p]/n[p]; \
-	    if (avg < min) { printf "FAIL %s (%.1f%% < %d%%)\n", p, avg, min; bad=1 } \
-	    else printf "ok   %s (%.1f%% >= %d%%)\n", p, avg, min } exit bad }'
+# The test output goes to cover-test.log and is printed when a test fails:
+# discarding it left a red CI job with nothing but make's own error line
+# (HQ-P3-test-01). The floor is statement-weighted per package — covered
+# statements over all statements, the figure `go test -cover` prints —
+# so a one-line getter does not weigh as much as a long validator
+# (HQ-P3-test-02).
+cover-check: ## fail when a package drops below COVER_MIN statement coverage (script/ is build tooling, not library code, and is exempt)
+	@if ! CGO_ENABLED=1 $(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./... >cover-test.log 2>&1; then \
+	  cat cover-test.log; echo "cover-check: tests failed (log kept in cover-test.log)"; exit 1; \
+	fi
+	@awk -v min=$(COVER_MIN) '\
+	  /^mode:/ { next } \
+	  { split($$1, loc, ":"); pkg=loc[1]; sub(/\/[^\/]*$$/, "", pkg); \
+	    if (pkg ~ /\/script(\/|$$)/) next; \
+	    all[pkg]+=$$2; if ($$3+0 > 0) hit[pkg]+=$$2 } \
+	  END { bad=0; for (p in all) { pct=(all[p] ? 100*hit[p]/all[p] : 100); \
+	    if (pct < min) { printf "FAIL %s (%.1f%% < %d%%)\n", p, pct, min; bad=1 } \
+	    else printf "ok   %s (%.1f%% >= %d%%)\n", p, pct, min } exit bad }' coverage.out
 
 # Every Fuzz target of every package, FUZZTIME each, one after another (the
 # fuzz engine takes one package and one target per run). Discovered rather
@@ -139,5 +148,5 @@ vuln: ## scan the module and its dependencies for known vulnerabilities
 
 .PHONY: clean
 clean: ## remove build artefacts
-	rm -f coverage.out
+	rm -f coverage.out cover-test.log
 	rm -rf bin
