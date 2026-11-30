@@ -68,6 +68,9 @@ func TestValidateVerdictsAreGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v (regenerate with -update-verdicts)", err)
 	}
+	// A Windows checkout may carry CRLF line ends whatever .gitattributes
+	// says (core.autocrlf); the verdict is the text, not the line ends.
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
 	if !bytes.Equal(buf.Bytes(), want) {
 		got := strings.Split(buf.String(), "\n")
 		exp := strings.Split(string(want), "\n")
