@@ -307,6 +307,14 @@ type StatePublisher struct {
 // programming error and panics here rather than on the first publish, where
 // the stack no longer names the composition root that got it wrong.
 func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
+	return newStatePublisher(tr, cfg, false)
+}
+
+// newStatePublisher is [NewStatePublisher]; inherited says that cfg.QoS was
+// not stated by the caller but copied from a [Runtime] by [StateFor], which
+// the pulse-QoS warning names rather than telling the caller it stated a
+// field it left alone.
+func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePublisher {
 	if tr == nil {
 		panic("publisher: nil transport")
 	}
@@ -344,12 +352,16 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 		// stated StateConfig.QoS and forgot it would publish a whole
 		// MQTT_RETAIN: false fleet at a level nobody chose, and only at
 		// MQTT_QOS: 1".
+		effect := "StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; " +
+			"state it with QoSAtMostOnce to say so deliberately"
+		if inherited {
+			effect = "StateConfig.QoS is inherited from the Runtime's Config.QoS and StateConfig.PulseQoS " +
+				"is not stated, so pulses publish at QoS 0; state it with QoSAtMostOnce to say so deliberately"
+		}
 		logger.Warn("publisher.state.pulse_qos_unstated",
 			slog.String("state_qos", cfg.QoS.String()),
 			slog.String("pulse_qos", QoSAtMostOnce.String()),
-			slog.String("effect",
-				"StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; "+
-					"state it with QoSAtMostOnce to say so deliberately"))
+			slog.String("effect", effect))
 	}
 	return &StatePublisher{
 		tr:        tr,
@@ -375,17 +387,24 @@ func NewStatePublisher(tr Transport, cfg StateConfig) *StatePublisher {
 // [discovery.StatusObjectEncoding]: the convention publishes status at QoS 0
 // while a retained discovery config wants QoS 1, so a status-object plane
 // does not inherit the runtime's level and states its own if it wants one.
+//
+// An inherited QoS beside an unstated [StateConfig.PulseQoS] warns as a
+// stated one does (`publisher.state.pulse_qos_unstated`), since the pulses
+// still publish at QoS 0 while the state does not; the warning says the
+// level came from the runtime.
 func StateFor(r *Runtime, cfg StateConfig) *StatePublisher {
 	if r == nil {
 		panic("publisher: nil runtime")
 	}
+	inherited := false
 	if cfg.Encoding != discovery.StatusObjectEncoding {
+		inherited = cfg.QoS == QoSUnset && r.cfg.QoS != QoSUnset
 		cfg.QoS = cfg.QoS.Or(r.cfg.QoS)
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = r.log
 	}
-	return NewStatePublisher(r.tr, cfg)
+	return newStatePublisher(r.tr, cfg, inherited)
 }
 
 // Publish writes one retained state payload and reports whether it reached

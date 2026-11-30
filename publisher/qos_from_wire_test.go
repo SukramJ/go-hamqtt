@@ -101,3 +101,27 @@ func TestStatingOneStateQoSAndNotTheOtherWarns(t *testing.T) {
 		}
 	}
 }
+
+// StateFor copies the runtime's QoS into a StateConfig whose caller left it
+// unset; the pulse-QoS warning must then say the level was inherited rather
+// than tell the caller it stated a field it never touched (HQ-P1-doc-50).
+func TestStateForNamesAnInheritedQoSInTheWarning(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	r := New(newFake(), Config{QoS: QoSAtLeastOnce, Logger: logger})
+
+	StateFor(r, StateConfig{})
+	if !strings.Contains(buf.String(), "publisher.state.pulse_qos_unstated") {
+		t.Fatalf("an inherited QoS beside an unstated PulseQoS must still warn, log was %q", buf.String())
+	}
+	if !strings.Contains(buf.String(), "inherited from the Runtime") {
+		t.Fatalf("the warning must name the inheritance, log was %q", buf.String())
+	}
+
+	buf.Reset()
+	StateFor(r, StateConfig{QoS: QoSAtLeastOnce})
+	if strings.Contains(buf.String(), "inherited") {
+		t.Fatalf("a QoS the caller stated is not inherited, log was %q", buf.String())
+	}
+}
