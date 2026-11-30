@@ -92,6 +92,9 @@ fine, because a change here moves them.
   what the operator configured in the MQTT integration's options.
 - `publisher.ErrRuntimeClosed`: `WatchBirth` after `Close`.
 
+- `publisher.ErrNonFiniteValue`: a NaN or infinity published as a status
+  object.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
@@ -255,6 +258,15 @@ fine, because a change here moves them.
   until then), and are released when the document is retracted (`Retract`,
   an empty `Publish` or the sweep). `Runtime.Retract` skips an empty topic,
   as `StatePublisher.Evict` does.
+
+- **Behaviour:** a non-finite float (NaN, ±Inf) is "no value" in every
+  state encoding: `null` in the JSON envelope (it used to fail the marshal
+  and leave the previous value retained), `None` on a raw topic (it was
+  `NaN`/`+Inf`, which Home Assistant's numeric sensor rejects per message),
+  and `ErrNonFiniteValue` from `PublishStatus`/`PulseStatus`.
+  `RenderRawValue` and `Envelope.JSON` apply the same rule.
+- **Behaviour:** a typed nil status value (a nil pointer in the interface)
+  is `ErrNilStatusValue`, as a nil one is; it published `{"val":null}`.
 
 ### Removed
 

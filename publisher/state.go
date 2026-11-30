@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -59,12 +60,35 @@ type Envelope struct {
 // reach for [encoding/json], because the bytes are compared against the dedup
 // cache and two call sites marshalling the same value differently would each
 // think the other's payload was a change.
+//
+// A non-finite float (NaN, ±Inf — a Modbus float register reading
+// 0x7FC00000, say) is "no value": it renders as `null`, the empty state,
+// rather than failing the marshal and leaving the previous value retained.
+// The raw encoding renders it as `None` ([RenderRawValue]) and the status
+// object refuses it ([ErrNonFiniteValue]): one rule, three spellings.
 func (e Envelope) JSON() ([]byte, error) {
+	if nonFinite(e.Value) {
+		e.Value = nil
+	}
 	b, err := json.Marshal(&e)
 	if err != nil {
 		return nil, fmt.Errorf("publisher: marshal state envelope: %w", err)
 	}
 	return b, nil
+}
+
+// payloadNone is Home Assistant's "no value" payload on a raw state topic.
+const payloadNone = "None"
+
+// nonFinite reports a float NaN or infinity.
+func nonFinite(v any) bool {
+	switch x := v.(type) {
+	case float64:
+		return math.IsNaN(x) || math.IsInf(x, 0)
+	case float32:
+		return math.IsNaN(float64(x)) || math.IsInf(float64(x), 0)
+	}
+	return false
 }
 
 // DefaultLatencyWindow is how many recent acknowledged state publishes
@@ -1083,7 +1107,15 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 // reaches the broker as `0` and a power meter reporting in kilowatts loses
 // its last digits. This renders the shortest decimal that round-trips
 // instead. Anything not a Go scalar falls through to JSON.
+//
+// A non-finite float renders as `None`, the payload Home Assistant's MQTT
+// sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
+// const.py:387 at 2026.11.3); `NaN` or `+Inf` would be rejected by its
+// numeric parse on every message.
 func RenderRawValue(v any) ([]byte, error) {
+	if nonFinite(v) {
+		return []byte(payloadNone), nil
+	}
 	switch x := v.(type) {
 	case nil:
 		return nil, ErrRawNilValue
