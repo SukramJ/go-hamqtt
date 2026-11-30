@@ -4,12 +4,14 @@
 package publisher
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -208,6 +210,46 @@ func TestSupersedeSnapshotCountsOnlyRetainedConfigs(t *testing.T) {
 	}
 	if got := tr.retractions(); len(got) != 0 {
 		t.Fatalf("retracted %v, which the broker never retained", got)
+	}
+}
+
+// A snapshot that fails without the caller's context ending is not retried
+// on every following bundle of the connection: the blind round stands until
+// the next reset, and the warning is said once (HQ-P1-err-52).
+func TestSupersedeSnapshotFailureIsRememberedForTheConnection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var buf bytes.Buffer
+	tr := &subHookTransport{fakeTransport: newFake()}
+	tr.failSubscribe = fmt.Errorf("not authorised")
+	r := New(tr, Config{
+		SupersedeObserved: true, SweepWindow: time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	})
+	for _, node := range []string{"ccu_abc", "ccu_def", "ccu_ghi"} {
+		b := testBundle()
+		b.NodeID = node
+		if _, err := r.PublishBundle(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := tr.subscribes.Load(); n != 1 {
+		t.Fatalf("snapshot subscribes on one connection = %d, want 1", n)
+	}
+	if n := strings.Count(buf.String(), "publisher.supersede.snapshot_failed"); n != 1 {
+		t.Fatalf("snapshot_failed warnings = %d, want 1", n)
+	}
+	if n := len(tr.retractions()); n != 6 {
+		t.Fatalf("retractions = %d, want the blind round over 3×2 components", n)
+	}
+	r.Reset()
+	b := testBundle()
+	b.NodeID = "ccu_jkl"
+	if _, err := r.PublishBundle(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if n := tr.subscribes.Load(); n != 2 {
+		t.Fatalf("a new connection tries the snapshot again: subscribes = %d, want 2", n)
 	}
 }
 

@@ -213,8 +213,10 @@ type Config struct {
 	// snapshot window over the discovery prefix ([Config.SweepWindow]) and
 	// remembers which config topics hold a retained payload; a topic this
 	// process published on the connection counts as held too. Topics
-	// outside the prefix, and every topic when the snapshot cannot be
-	// taken, are retracted as before.
+	// outside the prefix are retracted as before, and so is every topic
+	// when the snapshot cannot be taken — for the rest of the connection,
+	// so a broker that refuses the window costs one warning, not one per
+	// bundle.
 	//
 	// Off by default because the window is a trade: the first bundle on a
 	// connection waits for it, and a window that ends before the broker
@@ -372,7 +374,9 @@ type Runtime struct {
 	superseded map[string]bool
 	// observed is the set of config topics the broker retained when this
 	// connection's snapshot was taken, and observedTaken whether one has
-	// been. Only consulted with [Config.SupersedeObserved].
+	// been. Taken with a nil set means the snapshot failed and this
+	// connection retracts blindly. Only consulted with
+	// [Config.SupersedeObserved].
 	observed      map[string]bool
 	observedTaken bool
 	// epoch counts resets, so a snapshot whose window spanned one is not
@@ -913,8 +917,16 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 			return nil, err
 		}
 		// A snapshot that cannot be taken must not cost the migration:
-		// fall back to the blind round for this call and try again on the
-		// next one.
+		// fall back to the blind round. A broker that refused it once
+		// (an ACL on the prefix, a SUBACK failure) refuses it again, so
+		// the failure is remembered for the connection — a taken
+		// snapshot with no set is the blind round — rather than retried,
+		// and warned about, on every following bundle.
+		r.mu.Lock()
+		if r.epoch == epoch {
+			r.observed, r.observedTaken = nil, true
+		}
+		r.mu.Unlock()
 		r.log.Warn("publisher.supersede.snapshot_failed", slog.String("err", err.Error()))
 		return nil, nil
 	}
