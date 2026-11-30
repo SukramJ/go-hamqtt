@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -722,8 +723,17 @@ func TestCommandRouterStopUnsubscribesAndGatesHandlers(t *testing.T) {
 // blocks there stalls acknowledgement processing and eventually trips the
 // keep-alive watchdog. The router therefore hands handlers to its own
 // workers, and the delivery call must return long before the handler does.
+//
+// The body runs in a synctest bubble so that "Stop has not returned" is a
+// verdict rather than a fixed wait: once synctest.Wait reports every
+// goroutine durably blocked, a Stop that did not wait for the running
+// handler would already have returned.
 func TestCommandRouterHandlerRunsOffTheReadLoop(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, implHandlerRunsOffTheReadLoop)
+}
+
+func implHandlerRunsOffTheReadLoop(t *testing.T) {
 	b := newCmdBroker()
 	release := make(chan struct{})
 	entered := make(chan struct{}, 1)
@@ -767,10 +777,11 @@ func TestCommandRouterHandlerRunsOffTheReadLoop(t *testing.T) {
 		_ = r.Stop(context.Background())
 		close(stopped)
 	}()
+	synctest.Wait()
 	select {
 	case <-stopped:
 		t.Fatal("Stop returned while a handler was still running; it must drain, not abandon, accepted work")
-	case <-time.After(100 * time.Millisecond):
+	default:
 	}
 	close(release)
 	select {

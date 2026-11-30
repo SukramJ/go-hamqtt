@@ -26,6 +26,7 @@ package topic
 
 import (
 	"strings"
+	"unicode"
 
 	"sukramj.dev/go-hamqtt/model"
 )
@@ -111,7 +112,27 @@ func (d Default) slotParts(s model.Slot) []string {
 // Dropping empties rather than emitting "//" is what makes an optional segment
 // — a device-level slot with no channel — expressible without every caller
 // branching on it.
+//
+// A `$` that would open the topic becomes `_`: a topic whose first level
+// starts with `$` is the broker's own namespace (`$SYS/…`, MQTT 3.1.1
+// §4.7.2, 5.0 §4.7.2), which a `#` subscriber never receives. The rule is
+// here and not in [Safe] because only the first level is affected — `$`
+// anywhere else is an ordinary character, and Safe does not know which
+// level it is sanitising. It applies to the first non-empty segment, which
+// is the topic's first level whenever the result is a whole topic, as every
+// layout in this package uses it. A caller that appends Join's result below
+// a level of its own gets the same rule on that suffix's first segment.
 func Join(parts ...string) string {
+	out := joinLevels(parts)
+	if strings.HasPrefix(out, "$") {
+		out = "_" + out[1:]
+	}
+	return out
+}
+
+// joinLevels is [Join] without the first-level rule, for a path that is
+// placed below levels of its own (the item path of [SmartHome]).
+func joinLevels(parts []string) string {
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
 		if p = Safe(p); p != "" {
@@ -121,12 +142,26 @@ func Join(parts ...string) string {
 	return strings.Join(out, "/")
 }
 
-// Safe removes the characters MQTT forbids inside a topic segment: the level
-// separator and the two wildcards, plus whitespace and the null byte.
+// Safe replaces with `_` what would change a topic segment's shape or make
+// the topic one a broker refuses: the level separator and the two wildcards,
+// whitespace, every control character (C0, DEL and C1, U+0000 included),
+// the Unicode non-characters (U+FDD0–U+FDEF and U+xxFFFE/U+xxFFFF in every
+// plane) and the line and paragraph separators U+2028/U+2029. Ill-formed
+// UTF-8 becomes U+FFFD.
 //
-// It is deliberately weak. A topic segment may contain almost anything, and
-// mangling a device name beyond recognition helps nobody — the only job here
-// is that a value cannot change the topic's shape.
+// The controls and non-characters are what mosquitto's UTF-8 check refuses
+// in a topic (`mosquitto_pub` answers "Malformed UTF-8"), so a segment
+// carrying one would make every publish on that topic fail; mapping them
+// changes only topics that could not be used before.
+//
+// It is otherwise deliberately weak. A topic segment may contain almost
+// anything, and mangling a device name beyond recognition helps nobody — the
+// only job here is that a value cannot change the topic's shape or validity.
+//
+// Safe is lossy: `a/b`, `a+b` and `a b` all become `a_b`, the same as a
+// segment that was `a_b` to begin with. Two inputs that differ only in the
+// replaced characters share a topic; a caller that needs distinct topics for
+// such inputs must keep them distinct before calling it.
 func Safe(s string) string {
 	if s == "" {
 		return ""
@@ -134,16 +169,28 @@ func Safe(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
-		switch r {
-		case '/', '+', '#', 0:
+		if unsafeRune(r) {
 			b.WriteByte('_')
-		case ' ', '\t', '\n', '\r':
-			b.WriteByte('_')
-		default:
-			b.WriteRune(r)
+			continue
 		}
+		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// unsafeRune reports whether r is replaced by [Safe].
+func unsafeRune(r rune) bool {
+	switch {
+	case r == '/', r == '+', r == '#', r == ' ':
+		return true
+	case unicode.IsControl(r): // U+0000–U+001F, U+007F–U+009F: tab, CR and LF too
+		return true
+	case r >= 0xFDD0 && r <= 0xFDEF, r&0xFFFE == 0xFFFE:
+		return true
+	case r == 0x2028, r == 0x2029:
+		return true
+	}
+	return false
 }
 
 // transliterations are the multi-character expansions Home Assistant's own
@@ -170,6 +217,17 @@ var transliterations = strings.NewReplacer(
 // An input that reduces to nothing yields "x" rather than an empty string,
 // because an empty segment would produce a malformed discovery topic that
 // Home Assistant silently ignores.
+//
+// Slug is lossy and not injective. Every run of characters outside
+// [a-z0-9-] after transliteration folds into one `_`, so `a/b`, `a_b`,
+// `a.b` and `a  b` all slug to `a_b`; case is folded (`A` = `a`); and every
+// input without a Latin letter, digit or hyphen — `温度`, `Температура`,
+// `!!` — becomes the same `x`. Node ids and unique ids derived from
+// it (discovery's NodeID and UniqueID) therefore collide for two devices
+// or entities whose inputs differ only in what Slug drops, and nothing
+// downstream reports that across devices. A caller whose identifiers can
+// differ only in such characters, or carry no Latin letter or digit at all,
+// must make them distinct before calling it.
 func Slug(s string) string {
 	s = transliterations.Replace(strings.ToLower(s))
 

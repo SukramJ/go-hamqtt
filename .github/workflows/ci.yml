@@ -1,9 +1,14 @@
 # GitHub Actions CI for go-hamqtt.
 #
-# Two jobs: lint (go vet + gofumpt + golangci-lint) and test (race detector
-# across the OS triplet consumers build on). The Home Assistant vocabulary
-# arrives as a pinned go-ha-catalog dependency, so CI needs no Python and no
-# Home Assistant checkout.
+# Jobs: lint (go vet + gofumpt + golangci-lint + the generated-file check),
+# test (race detector across the OS triplet consumers build on), cover-check
+# (the per-package coverage floor, `make cover-check`), vuln (govulncheck,
+# `make vuln`) and fuzz-smoke (every Fuzz target for 10s, `make fuzz-smoke`).
+# The Home Assistant vocabulary arrives as a pinned go-ha-catalog dependency,
+# so CI needs no Python and no Home Assistant checkout. Concurrency cancels a
+# stale pull-request run on the same ref; a run on main is never cancelled,
+# so a second merge cannot leave the first one without a result. Every job
+# has a timeout well under the 6 h default.
 name: ci
 
 on:
@@ -16,8 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CGO_ENABLED: "0"
@@ -32,11 +37,13 @@ env:
   # step with the versions `make setup` installs.
   GOFUMPT_VERSION: "v0.11.0"
   GOLANGCI_LINT_VERSION: "v2.14.0"
+  GOVULNCHECK_VERSION: "v1.8.0"
 
 jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -73,6 +80,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -88,3 +96,46 @@ jobs:
           # Race detector requires CGo; enable just for this step.
           CGO_ENABLED: "1"
         run: go test -race -count=1 -timeout=120s ./...
+
+  cover-check:
+    name: cover-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: per-package coverage floor
+        run: make cover-check
+
+  vuln:
+    name: vuln
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: |
+          # Pinned like the tools above; the vulnerability database itself is
+          # read at run time, so a new advisory still turns this red.
+          go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
+          make vuln
+
+  fuzz-smoke:
+    name: fuzz-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: fuzz smoke (10s per Fuzz target)
+        run: make fuzz-smoke FUZZTIME=10s

@@ -516,6 +516,35 @@ item path through `Status(item…)` and `Set(item…)`. Those helpers make every
 segment topic-safe, wildcards included, so a subscription filter is spelled
 from `Name()`.
 
+## Security and trust
+
+**Trust model.** The consuming bridge and its configuration are trusted,
+including the device data it hands to `model` and `discovery`. The broker
+and every client that can publish to a topic the runtime subscribes to are
+not, and neither is a capture fed to `hacheck` or `hadoctor`. What arrives
+from them is peer data:
+
+- a command payload and its topic, as a `CommandRouter` handler receives
+  them in `publisher.Command` — validate before acting on it;
+- a config under the discovery prefix, and with it the body a
+  `SweepRequest.Inspect` callback receives — written by whoever could
+  publish there, not necessarily by this bridge;
+- the birth message on Home Assistant's status topic;
+- a maintenance request (`loglevel`, `restart`).
+
+**Broker ACL.** Who may publish where is what keeps that peer data honest,
+so a deployment restricts publishing on these topics:
+
+| Topic | May publish |
+| --- | --- |
+| the bridge's command topics: `<root>/…/set` with `topic.Default`, `<name>/set/…` with `topic.SmartHome` | Home Assistant and the clients meant to control the devices |
+| `<name>/maintenance/set/#` | operator tooling only |
+| the birth topic, `<prefix>/status` by default | Home Assistant only |
+| the discovery prefix, `<prefix>/#` | the bridge and Home Assistant |
+| the bridge's own state, availability and `info` topics | the bridge only |
+
+Report a vulnerability privately, see [SECURITY.md](./SECURITY.md).
+
 ## Testing
 
 ```sh
