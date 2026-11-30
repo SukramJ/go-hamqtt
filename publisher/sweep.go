@@ -265,7 +265,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 	if !r.acquireSweepSlot(ctx) {
 		return SweepResult{}, fmt.Errorf("publisher: waiting for the snapshot slot: %w", ctx.Err())
 	}
-	defer r.sweepMu.Unlock()
+	defer r.releaseSweepSlot()
 
 	var (
 		mu        sync.Mutex
@@ -516,28 +516,30 @@ func (r *Runtime) teardownSnapshot(ctx context.Context, filters []string) {
 // keeps back from the window for the teardown and the retractions.
 const snapshotReserve = 2 * time.Second
 
-// acquireSweepSlot takes the snapshot lock, giving up if ctx ends first.
+// acquireSweepSlot takes the snapshot slot, giving up if ctx ends first.
 // Reported rather than waited out unconditionally, so a shutdown during a
 // long boot pass does not block on a window it will never use.
+//
+// The slot is a one-place channel rather than a mutex so that giving up
+// costs nothing: a waiter whose context ends simply stops waiting, and no
+// goroutine is left behind to take and hand back a lock it no longer wants
+// (HQ-P2-bound-105).
 func (r *Runtime) acquireSweepSlot(ctx context.Context) bool {
-	done := make(chan struct{})
-	go func() {
-		r.sweepMu.Lock()
-		close(done)
-	}()
 	select {
-	case <-done:
+	case r.sweepSlot <- struct{}{}:
+		return true
+	default:
+	}
+	select {
+	case r.sweepSlot <- struct{}{}:
 		return true
 	case <-ctx.Done():
-		// The goroutine still holds or will take the lock; hand it back as
-		// soon as it does, rather than leaking the slot forever.
-		go func() {
-			<-done
-			r.sweepMu.Unlock()
-		}()
 		return false
 	}
 }
+
+// releaseSweepSlot hands the snapshot slot back.
+func (r *Runtime) releaseSweepSlot() { <-r.sweepSlot }
 
 // configFilters are the two filters a snapshot window subscribes: together
 // they match every topic shape [ParseConfigTopic] accepts (three and four

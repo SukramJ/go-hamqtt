@@ -345,9 +345,9 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //
 // Two locks, and the order between them is fixed:
 //
-//	sweepMu  →  mu
+//	sweepSlot  →  mu
 //
-// sweepMu serialises snapshot windows end-to-end; there must never be two,
+// sweepSlot serialises snapshot windows end-to-end; there must never be two,
 // because a transport keys its subscriptions by filter and the second window's
 // teardown would unsubscribe the filter out from under the first. mu guards
 // the three maps below and is never held across a [Transport] call — a
@@ -376,7 +376,9 @@ type Runtime struct {
 	// publish at a level nobody chose.
 	qos byte
 
-	sweepMu sync.Mutex
+	// sweepSlot is the snapshot slot: a one-place channel, held while
+	// it carries a value. See the lock order above.
+	sweepSlot chan struct{}
 
 	mu sync.Mutex
 	// declared maps a retained config topic to the exact bytes the broker
@@ -528,6 +530,7 @@ func New(tr Transport, cfg Config) *Runtime {
 
 	return &Runtime{
 		tr:         tr,
+		sweepSlot:  make(chan struct{}, 1),
 		cfg:        cfg,
 		qos:        resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
 		log:        logger,
@@ -1219,7 +1222,7 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	if !r.acquireSweepSlot(ctx) {
 		return nil, fmt.Errorf("publisher: waiting for the snapshot slot: %w", ctx.Err())
 	}
-	defer r.sweepMu.Unlock()
+	defer r.releaseSweepSlot()
 	// Another bundle may have taken it while this one waited for the slot.
 	r.mu.Lock()
 	held, taken = r.observed, r.observedTaken
