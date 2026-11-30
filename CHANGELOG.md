@@ -73,6 +73,12 @@ fine, because a change here moves them.
   the `icon` (`prefix:name`) and `entity_picture` (URL) validators. Each
   is a component error: Home Assistant refuses the entity.
 
+- `discovery.KindComponentID`, `KindViaDevice` and `KindDefaultEntityID`
+  (warnings): a component key outside `[a-zA-Z0-9_-]` (Home Assistant's
+  device cleanup splits on spaces and misses the entity), a `via_device`
+  naming the device itself (dropped by Home Assistant), and a
+  `default_entity_id` of another domain or without a dot.
+
 ### Changed
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job

@@ -281,6 +281,21 @@ const (
 	// light or infrared `schema` that names no variant. The platform
 	// refuses the entity.
 	KindKeyValue FindingKind = "key_value"
+	// KindComponentID: component, warning. A component key outside
+	// `[a-zA-Z0-9_-]`. Home Assistant accepts it, but its device cleanup
+	// splits the stored discovery id `"<node> <component>"` on spaces
+	// (components/mqtt/discovery.py:317-320 at 2026.11.3), so a key with a
+	// space is misparsed and its entity is not removed with the device.
+	KindComponentID FindingKind = "component_id"
+	// KindViaDevice: document, warning. The device's `via_device` names one
+	// of its own identifiers; Home Assistant logs a warning and drops the
+	// key (components/mqtt/schemas.py:143-160 at 2026.11.3).
+	KindViaDevice FindingKind = "via_device"
+	// KindDefaultEntityID: component, warning. A `default_entity_id` of
+	// another domain is rewritten to the entity's own with a warning
+	// (components/mqtt/entity.py:1870-1885 at 2026.11.3); one without a
+	// dot has no object id and seeds no name.
+	KindDefaultEntityID FindingKind = "default_entity_id"
 )
 
 // Finding is one thing [Inspect] has to say about a bundle.
@@ -445,6 +460,16 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 	if b.QoS != nil && (*b.QoS < 0 || *b.QoS > 2) {
 		in.doc(KindDocumentValue, "", SeverityError, []string{"qos"}, fmt.Sprintf(
 			"qos %d is not 0, 1 or 2; Home Assistant refuses the whole document", *b.QoS))
+	}
+	if via := b.Device.ViaDevice; via != "" && slices.Contains(b.Device.Identifiers, via) {
+		in.doc(KindViaDevice, "", SeverityWarning, []string{"device.via_device"}, fmt.Sprintf(
+			"device.via_device %s is one of the device's own identifiers; Home Assistant ignores it", quoteValue(via)))
+	}
+	for _, key := range b.Keys() {
+		if !discoveryIDPattern.MatchString(key) {
+			in.comp(KindComponentID, key, SeverityWarning, nil, fmt.Sprintf(
+				"component id %s is not of a-z A-Z 0-9 _ -; Home Assistant will not remove its entity with the device", quoteValue(key)))
+		}
 	}
 	if b.Device.ChildDevice != nil {
 		in.doc(KindChildDevice, "", SeverityError, []string{"device.child_device"},
@@ -746,6 +771,17 @@ func (in *inspector) body(key string, body map[string]any) {
 		}
 	}
 	in.entityCategory(key, platform, body)
+	if seed, ok := body["default_entity_id"].(string); ok && seed != "" {
+		domain, object, _ := strings.Cut(seed, ".")
+		switch {
+		case object == "":
+			in.comp(KindDefaultEntityID, key, SeverityWarning, []string{"default_entity_id"}, fmt.Sprintf(
+				"%s: default_entity_id %s has no \"<domain>.<object id>\" form; Home Assistant seeds no name from it", key, quoteValue(seed)))
+		case domain != platform:
+			in.comp(KindDefaultEntityID, key, SeverityWarning, []string{"default_entity_id"}, fmt.Sprintf(
+				"%s: default_entity_id %s is not in the %s domain; Home Assistant uses %s.%s instead", key, quoteValue(seed), platform, platform, object))
+		}
+	}
 
 	switch platform {
 	case string(hacatalog.PlatformSensor):

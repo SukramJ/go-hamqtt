@@ -160,6 +160,33 @@ var constraintCases = []struct {
 		want: []want{{"ir", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
+		name: "a component id with a space (discovery.py:317-320)",
+		edit: func(b *discovery.Bundle) {
+			b.Components["rack door"] = b.Components["door"]
+			delete(b.Components, "door")
+		},
+		want: []want{{"rack door", discovery.KindComponentID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a via_device naming the device itself (schemas.py:143-160)",
+		edit: func(b *discovery.Bundle) { b.Device.ViaDevice = "hc:dishwasher-1" },
+		want: []want{{"", discovery.KindViaDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a default_entity_id of another domain (entity.py:1870-1885)",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "sensor.door" })
+		},
+		want: []want{{"door", discovery.KindDefaultEntityID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
+		name: "a default_entity_id without a dot",
+		edit: func(b *discovery.Bundle) {
+			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "door" })
+		},
+		want: []want{{"door", discovery.KindDefaultEntityID, discovery.ScopeComponent, discovery.SeverityWarning, false}},
+	},
+	{
 		name: "a number step of NaN is not a number (number.py:98-100)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "delay", func(c *discovery.Component) {
