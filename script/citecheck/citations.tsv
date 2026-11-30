@@ -17,12 +17,14 @@ components/mqtt/discovery.py:361-362	components/mqtt/discovery.py:361-362	fcd016
 components/mqtt/discovery.py:364-373	components/mqtt/discovery.py:364-373	fec8c17482958f0f
 components/mqtt/discovery.py:395-418	components/mqtt/discovery.py:395-418	a63ba4bbc46fca8f
 components/mqtt/discovery.py:604-611	components/mqtt/discovery.py:604-611	256660f5f5897d3b
+components/mqtt/discovery.py:604-615	components/mqtt/discovery.py:604-615	5d245ca1d0794620
 components/mqtt/discovery.py:631-700	components/mqtt/discovery.py:631-700	4c821e2c08508e14
 components/mqtt/discovery.py:635-651	components/mqtt/discovery.py:635-651	9a904ecd34bd291b
 components/mqtt/discovery.py:635-652	components/mqtt/discovery.py:635-652	5c1701cc0edfffb7
 components/mqtt/discovery.py:683	components/mqtt/discovery.py:683-683	88b47672452de2d9
 components/mqtt/discovery.py:735	components/mqtt/discovery.py:735-735	6c41a0982cbfbe98
 components/mqtt/discovery.py:75-78	components/mqtt/discovery.py:75-78	34737ae5164695f5
+components/mqtt/discovery.py:833-857	components/mqtt/discovery.py:833-857	b95683f8de271c5f
 components/mqtt/discovery.py:854	components/mqtt/discovery.py:854-854	38fc7a1b20a5121f
 components/mqtt/discovery.py:94-96	components/mqtt/discovery.py:94-96	b8da516bff0f858a
 components/mqtt/entity.py:1355-1390	components/mqtt/entity.py:1355-1390	a67520cc68b63727

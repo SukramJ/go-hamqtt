@@ -239,6 +239,11 @@ type Config struct {
 	// A hook rather than a log line: the runtime cannot know whether a
 	// consumer counts this as a metric, logs it, or ignores it, and the one
 	// measured consumer does the first two. Nil is fine.
+	//
+	// It runs on the birth dispatcher's goroutine, which [Runtime.Close]
+	// waits for: calling Close from OnResync never returns. A consumer
+	// that shuts down on a failed replay starts that shutdown in a
+	// goroutine of its own (HQ-P4-conc-103).
 	OnResync func(replayed int, err error)
 
 	// BirthCooldown is the least time between the end of one
@@ -1266,6 +1271,25 @@ func (r *Runtime) PublishComponent(
 	if comp.Platform == "" {
 		return false, errors.New("publisher: component has no platform")
 	}
+	// The ids and the platform are topic segments: as for a bundle's node
+	// id, Home Assistant ignores a config whose ids fall outside its
+	// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-615 at
+	// 2026.11.3) and never receives one under a platform it does not
+	// subscribe (SUPPORTED_COMPONENTS only,
+	// components/mqtt/discovery.py:833-857), and a
+	// `/` in the node id would make the supersede step below retract
+	// another document's topic. Refused before anything is sent
+	// (HQ-P4-disc-143).
+	for _, id := range [...]string{nodeID, objectID} {
+		if !coreID(id) {
+			return false, fmt.Errorf("publisher: component %q: %w: id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
+				peerText(id), discovery.ErrUnpublishable)
+		}
+	}
+	if !discovery.IsSupportedComponent(string(comp.Platform)) {
+		return false, fmt.Errorf("publisher: component platform %q: %w: not a discovery component Home Assistant subscribes",
+			peerText(string(comp.Platform)), discovery.ErrUnpublishable)
+	}
 	r.checkGeneration()
 	payload, err := comp.EntityJSON()
 	if err != nil {
@@ -1670,8 +1694,11 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 			errs = append(errs, fmt.Errorf("publisher: republish %s: %w", t, err))
 			continue
 		}
-		if r.settleReplay(t, stamp, entry.payload) {
-			if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+		if again, retract, done := r.settleReplay(ctx, t, stamp, entry.payload); again {
+			// Stamped and marked as the sweep's retraction is, so a
+			// publish beside it waits and lands after it, and one already
+			// in flight settles ungated (HQ-P4-conc-140).
+			if err := r.replayRetract(ctx, t, retract, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish %s: re-retract: %w", t, err))
 			}
 		}
@@ -1684,7 +1711,15 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 // closes only when no other write started since the replay's and the entry
 // still holds the bytes sent (HQ-P1-err-53); a config retracted beside the
 // replay is reported so it is retracted once more (HQ-P1-conc-200).
-func (r *Runtime) settleReplay(topic string, stamp uint64, sent []byte) bool {
+//
+// The re-retraction is stamped and the topic marked in [Runtime.retracting]
+// under the lock that decided it; settleReplay returns the stamp and the
+// mark for [Runtime.replayRetract], which sends it and ends the mark. A
+// publish of the topic waits for the mark and lands after the empty
+// retained message; one already in flight sees its stamp superseded and
+// settles ungated, so its next identical publish goes out
+// (HQ-P4-conc-140).
+func (r *Runtime) settleReplay(ctx context.Context, topic string, stamp uint64, sent []byte) (again bool, retract uint64, done chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.declared[topic]
@@ -1692,12 +1727,50 @@ func (r *Runtime) settleReplay(topic string, stamp uint64, sent []byte) bool {
 		// Every path that drops a declared topic is a retraction and
 		// stamps first, so a missing entry means one ran beside the replay
 		// and may have reached the broker before the replay's write.
-		_, retracted := r.writes[topic]
-		return retracted
+		if _, retracted := r.writes[topic]; !retracted {
+			return false, 0, nil
+		}
+		// A sweep's (or another replay's) retraction of the topic settles
+		// first.
+		if r.awaitRetractionLocked(ctx, topic) != nil {
+			return false, 0, nil
+		}
+		if _, ok := r.declared[topic]; ok {
+			// A publish recorded while this waited owns the topic now.
+			return false, 0, nil
+		}
+		done = make(chan struct{})
+		r.retracting[topic] = done
+		return true, r.stampLocked(topic), done
 	}
 	entry.gated = r.writes[topic] == stamp && bytes.Equal(entry.payload, sent)
 	r.declared[topic] = entry
-	return false
+	return false, 0, nil
+}
+
+// replayRetract sends a birth replay's re-retraction of topic, stamped
+// stamp, and ends its mark done in a defer, as [Runtime.sweepRetract] does
+// for the sweep. Its settle differs from the sweep's: the sweep skips a
+// topic a publish has announced, the replay cannot, so a write already in
+// flight when the mark was set may record the topic — or be about to, with
+// its kept set and claims in place — before or after this settles. That
+// write keeps everything it records, with the gate open, since the order
+// the two reached the broker in is unknown; only a topic nobody is writing
+// is dropped (pre-merge PM-01, PM-04).
+func (r *Runtime) replayRetract(ctx context.Context, topic string, stamp uint64, done chan struct{}) (err error) {
+	defer func() {
+		r.mu.Lock()
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
+		} else if err == nil && r.announced[topic] == 0 {
+			r.settleRetractionLocked(topic, stamp)
+		}
+		delete(r.retracting, topic)
+		close(done)
+		r.mu.Unlock()
+	}()
+	return r.tr.Publish(ctx, topic, nil, r.qos, true)
 }
 
 // stampLocked marks the start of a write on a config topic and returns its

@@ -189,16 +189,6 @@ type Builder interface {
 	BuildDiscovery(ctx Context, comp *Component) error
 }
 
-// Dynamic marks an entity whose discovery depends on datapoint values, and
-// names the slots that should trigger a re-render when they change — a select
-// whose options come from the device, say.
-//
-// Not implementing it means discovery is rendered when the device is added and
-// on reconnect, which is what almost every entity wants.
-type Dynamic interface {
-	DiscoveryTriggers() []model.Slot
-}
-
 // Render turns a device and its entities into a bundle.
 //
 // The pipeline has exactly one precedence rule — a later stage overwrites an

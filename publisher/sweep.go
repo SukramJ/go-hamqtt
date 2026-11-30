@@ -369,6 +369,13 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// beside the retraction reaches the broker after it, and the settle
 		// below cannot drop what that publish records (HQ-P2-conc-100).
 		r.mu.Lock()
+		// A birth replay's re-retraction of t marks it too
+		// ([Runtime.settleReplay]); one mark per topic, so this one waits
+		// for it (pre-merge PM-03).
+		if err := r.awaitRetractionLocked(ctx, t); err != nil {
+			r.mu.Unlock()
+			break
+		}
 		if r.claimsLocked(t) {
 			r.mu.Unlock()
 			continue

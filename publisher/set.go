@@ -108,7 +108,7 @@ func (v SetValue) Bool() (bool, error) {
 			return false, nil
 		}
 	}
-	return false, fmt.Errorf("%w: %q is not a boolean", ErrSetConversion, v.Text)
+	return false, fmt.Errorf("%w: %q is not a boolean", ErrSetConversion, peerText(v.Text))
 }
 
 // Number reads the value as a decimal number, rounds it to a multiple of
@@ -123,7 +123,7 @@ func (v SetValue) Number(minimum, maximum, step float64) (float64, error) {
 	decimal := v.Text != "" && strings.Trim(v.Text, "0123456789+-.eE") == ""
 	x, err := strconv.ParseFloat(v.Text, 64)
 	if !decimal || err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
-		return 0, fmt.Errorf("%w: %q is not a number", ErrSetConversion, v.Text)
+		return 0, fmt.Errorf("%w: %q is not a number", ErrSetConversion, peerText(v.Text))
 	}
 	if step > 0 {
 		x = math.Round(x/step) * step
@@ -169,7 +169,7 @@ func (v SetValue) Enum(e *model.Enum, acceptLabels bool) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("%w: %q is not a known token", ErrSetConversion, v.Text)
+	return "", fmt.Errorf("%w: %q is not a known token", ErrSetConversion, peerText(v.Text))
 }
 
 // SetHandler is a [CommandHandler] that receives the normalised payload

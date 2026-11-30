@@ -69,7 +69,10 @@ func (id Identifier) IsZero() bool { return id.Value == "" }
 // other integrations — the `connections` block. Type is Home Assistant's own
 // vocabulary ("mac", "bluetooth"), Value the address.
 type Connection struct {
-	Type  string
+	// Type is the kind of address, in Home Assistant's own vocabulary
+	// ("mac", "bluetooth").
+	Type string
+	// Value is the address.
 	Value string
 }
 
@@ -81,7 +84,10 @@ type Connection struct {
 // makes [Identity.Equal] able to recognise one device registered twice under
 // different primary keys.
 type Identity struct {
-	IDs         []Identifier
+	// IDs are the device's identifiers, the primary first.
+	IDs []Identifier
+	// Connections are the device's network-level identities, rendered as
+	// the `connections` block. [Identity.Equal] does not compare them.
 	Connections []Connection
 }
 
@@ -172,9 +178,18 @@ func (id Identity) Merge(other Identity) Identity {
 // gateway. Home Assistant renders that as a device hierarchy; nothing here is
 // special-cased for it.
 type Device struct {
+	// Identity says which device this is; its [Identity.UID] yields the
+	// discovery node id.
 	Identity Identity
 
-	Name          Localized
+	// Name is the device's display name, rendered in the context's
+	// language as the device block's `name`.
+	Name Localized
+	// Manufacturer, Model, ModelID, SWVersion, HWVersion, SerialNumber,
+	// SuggestedArea and ConfigURL are rendered as the device block's
+	// `manufacturer`, `model`, `model_id`, `sw_version`, `hw_version`,
+	// `serial_number`, `suggested_area` and `configuration_url`; an empty
+	// one is left out.
 	Manufacturer  string `payload:"info"`
 	Model         string `payload:"info"`
 	ModelID       string `payload:"info,alt=model_id"`
@@ -213,7 +228,10 @@ type Device struct {
 // with at least one entry. Manufacturer, model, versions and connections
 // belong to the parent.
 type ChildDevice struct {
-	IDs  []Identifier
+	// IDs are the child's identifiers; those without a value are not
+	// rendered.
+	IDs []Identifier
+	// Name is the child's display name.
 	Name Localized
 }
 
@@ -291,7 +309,10 @@ func (l Localized) IsZero() bool { return l.Default == "" && len(l.Lang) == 0 }
 // declaration order rather than a sorted one: a mode list reads "off, heat,
 // cool", not "cool, heat, off".
 type Enum struct {
-	Codes  []string
+	// Codes are the values, in declaration order.
+	Codes []string
+	// Labels maps a code to its display text; a code without one is
+	// shown as itself ([Enum.Label]).
 	Labels map[string]Localized
 }
 

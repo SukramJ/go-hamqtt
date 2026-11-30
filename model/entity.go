@@ -43,10 +43,14 @@ type Entity interface {
 // Behaviour opts in by embedding Basic in a type that also implements the
 // capability interfaces.
 type Basic struct {
-	EntityKey      string
+	// EntityKey is what [Basic.Key] returns.
+	EntityKey string
+	// EntityPlatform is what [Basic.Platform] returns.
 	EntityPlatform hacatalog.Platform
-	Description    Description
-	Binds          []Binding
+	// Description is the description [Basic.Desc] returns a pointer to.
+	Description Description
+	// Binds is what [Basic.Bindings] returns.
+	Binds []Binding
 }
 
 // Key implements [Entity].

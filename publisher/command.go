@@ -1042,19 +1042,26 @@ func (r *CommandRouter) Resubscribe(ctx context.Context) error {
 // Stop unsubscribes every route and drains the handlers already accepted.
 //
 // The two halves answer different questions and both are measured. No
-// handler starts after Stop is entered — the gate is set before the first
-// unsubscribe, because a broker delivers whatever was already in flight and
-// a command arriving during shutdown would run against half-torn-down
-// dependencies. And the boundary is exact in both directions: a delivery
-// whose gate check passed before Stop entered is accepted and drained
-// rather than discarded, because the check and the enqueue happen under one
-// lock Stop must take. Without that, roughly one in four thousand
-// deliveries racing a Stop was dropped with a `dropped_after_close`
-// warning. But a command already accepted does run to completion:
-// abandoning a queued write is how a consumer loses the last command of a
-// session with nothing anywhere to say so. Stop therefore blocks on whatever
-// a handler is currently doing, which is the shutdown cost
-// [CommandHandler] names.
+// delivery is accepted after Stop is entered — the gate is set before the
+// first unsubscribe, because a broker delivers whatever was already in
+// flight and a command arriving during shutdown would run against
+// half-torn-down dependencies. And the boundary is exact in both
+// directions: a delivery whose gate check passed before Stop entered is
+// accepted rather than discarded, because the check and the enqueue happen
+// under one lock Stop must take. Without that, roughly one in four
+// thousand deliveries racing a Stop was dropped with a
+// `dropped_after_close` warning.
+//
+// Accepted commands are drained on a budget, [CommandConfig.StopDrain]
+// (default [DefaultCommandStopDrain]), measured on its own clock and not
+// on ctx: queued commands keep starting until the budget runs out, so an
+// ordinary shutdown still runs the last command of a session. What has not
+// started by then is discarded, counted in [CommandRouter.Dropped] and
+// logged once as `publisher.command.stop_discarded`, because a backlog a
+// peer built must not hold a shutdown for as long as its handlers take. A
+// handler already running is never abandoned: Stop blocks on it, which is
+// the shutdown cost [CommandHandler] names. A negative StopDrain drains
+// without a budget.
 //
 // The unsubscribes do not run on ctx itself but on its values with the
 // cancellation dropped, bounded to a few seconds: a shutdown context has

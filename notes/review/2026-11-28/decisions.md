@@ -153,3 +153,16 @@ took the recommendation in four of five and chose otherwise in row 81.
 | 79 | HQ-P3-cite-100 (+doc-52) | **Rewrite the README validation table at 2026.11.3** from `discovery/inspect.go`'s header, with the document-level refusal classes also named in `CLAUDE.md` and `discovery/bundle.go` |
 | 80 | HQ-P3-disc-105 | **Doc note only**: `Publish`/`PublishBundle` document core's partial apply of a device document while a component is still being added (core `discovery.py:749-757`) and that a birth replay cures it; no behaviour change (inferred from core's code, not measured on a running core) |
 | 81 | HQ-P3-api-09 | **Exclude `notes/` from the module zip by a nested `notes/go.mod`** (owner chose this over keeping it as the other family libraries do); repository browsing unchanged; a family-wide pattern to carry to the other libraries later |
+
+## 2026-11-30, phase 4
+
+One wizard after the run-1 verification (`phase-4-run1-verify.md`): run 1
+yielded no new high or medium, so phase 4 converged in run 1 (README,
+row "4 Convergence"). The owner took the recommendation in all four rows.
+
+| # | Subject | Decision |
+| --- | --- | --- |
+| 82 | Scope of the phase-4 fix wave | **Everything now** (as decisions 60, 68, 76, 77): every verified run-1 row with a proposed fix in the one phase-4 pull request, notes included; consumer defects and consumer test breaks (HQ-P4-api-147, -api-180) are lift-wave items (decision 58); the fix pull request gets a pre-merge read over its own delta |
+| 83 | HQ-P4-api-145 | **Accessor plus `Deprecated:`**: `(*Runtime).BirthTopic()` returns the resolved `Config.BirthTopic`; `BirthTopic(prefix)` is marked `Deprecated:` so the owner rule on deprecated identifiers moves the four bridges' call sites in the lift wave; no compile break |
+| 84 | Unused surface (HQ-P4-api-146, HQ-P3-api-10) | **Remove `discovery.Dynamic`** before v0.42.0 (break-ledger row, no user); `model.OriginPolicy`, `OriginPolicyFunc` and `Precedence` stay as documented utilities (decision 71) |
+| 85 | Release of v0.42.0 (decision 57) | **Owner's go first**: after the merge, the gates on `main` and the pre-merge read, the coordinator presents the `CHANGELOG.md` section and the exact tag command; the tag is pushed only on the owner's word |
