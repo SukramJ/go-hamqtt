@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"time"
 )
@@ -209,9 +210,12 @@ func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, e
 	}
 	val, err = json.Marshal(obs.Value)
 	var unsupported *json.UnsupportedValueError
-	if errors.As(err, &unsupported) {
+	if errors.As(err, &unsupported) && hasNonFinite(reflect.ValueOf(obs.Value)) {
 		// A status object always carries a value, and a composite with a
 		// non-finite inside has none to give (decision 70, HQ-P2-data-59).
+		// encoding/json also says "unsupported value" for a cycle, which
+		// is not a non-finite float and keeps json's error
+		// (HQ-P4-data-141).
 		return nil, nil, ErrNonFiniteValue
 	}
 	if err == nil && string(val) == "null" {
@@ -222,6 +226,11 @@ func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, e
 	}
 	if p.cfg.ExtensionKey != "" && obs.Ext != nil {
 		ext, err = json.Marshal(obs.Ext)
+		if errors.As(err, &unsupported) && hasNonFinite(reflect.ValueOf(obs.Ext)) {
+			// The same rule names the same error in the extension
+			// (HQ-P4-err-149).
+			return nil, nil, fmt.Errorf("publisher: marshal status extension: %w", ErrNonFiniteValue)
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("publisher: marshal status extension: %w", err)
 		}

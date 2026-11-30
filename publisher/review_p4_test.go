@@ -4,13 +4,17 @@
 package publisher
 
 import (
+	"context"
 	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
 	"strings"
 	"testing"
+	"time"
 
+	"sukramj.dev/go-hamqtt/discovery"
 	"sukramj.dev/go-hamqtt/model"
 )
 
@@ -86,5 +90,59 @@ func TestP4RuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
 	}
 	if got := New(newFake(), Config{BirthTopic: "ha/status"}).BirthTopic(); got != "ha/status" {
 		t.Errorf("BirthTopic() with Config.BirthTopic = %q, want ha/status", got)
+	}
+}
+
+// HQ-P4-data-141: a value that contains itself (twice, so the walk would
+// branch) was unrolled to the depth bound — 2^64 visits, a hang — where
+// json.Marshal returns its cycle error. Every entry point of the
+// non-finite rule must answer at once, and not with ErrNonFiniteValue: the
+// value's trouble is its shape, not a float.
+func TestP4CyclicValueIsRefusedNotWalked(t *testing.T) {
+	t.Parallel()
+	cyclic := func(withNaN bool) any {
+		m := map[string]any{}
+		m["a"], m["b"] = m, m
+		if withNaN {
+			m["c"] = math.NaN()
+		}
+		return m
+	}
+	st := NewStatePublisher(newFake(), StateConfig{Encoding: discovery.StatusObjectEncoding})
+	for _, withNaN := range []bool{false, true} {
+		for name, call := range map[string]func() error{
+			"marshalNoValue": func() error { _, err := marshalNoValue(cyclic(withNaN)); return err },
+			"RenderRawValue": func() error { _, err := RenderRawValue(cyclic(withNaN)); return err },
+			"Envelope.JSON":  func() error { _, err := (Envelope{Value: cyclic(withNaN)}).JSON(); return err },
+			"PublishStatus": func() error {
+				_, err := st.PublishStatus(context.Background(), "a/status", Observation{Value: cyclic(withNaN)})
+				return err
+			},
+		} {
+			done := make(chan error, 1)
+			go func() { done <- call() }()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Errorf("%s (NaN %v): a cyclic value was accepted", name, withNaN)
+				}
+				if !withNaN && errors.Is(err, ErrNonFiniteValue) {
+					t.Errorf("%s: a cycle without a float reported as ErrNonFiniteValue: %v", name, err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatalf("%s (NaN %v): still walking a cyclic value after 2 s", name, withNaN)
+			}
+		}
+	}
+}
+
+// HQ-P4-err-149: a non-finite float in the status extension is decision
+// 70's error, named as it is in the value.
+func TestP4NonFiniteExtensionIsNamed(t *testing.T) {
+	t.Parallel()
+	st := NewStatePublisher(newFake(), StateConfig{Encoding: discovery.StatusObjectEncoding, ExtensionKey: "ext"})
+	_, err := st.PublishStatus(context.Background(), "a/status", Observation{Value: 1, Ext: map[string]any{"x": math.Inf(1)}})
+	if !errors.Is(err, ErrNonFiniteValue) {
+		t.Errorf("err = %v, want ErrNonFiniteValue", err)
 	}
 }
