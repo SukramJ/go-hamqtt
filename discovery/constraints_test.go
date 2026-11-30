@@ -353,7 +353,7 @@ func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
 		t.Error("InspectBody modified its input")
 	}
 
-	body = map[string]any{"command_topic": "x/set", "device": map[string]any{"child_device": "c1", "identifiers": []any{"d"}}}
+	body = map[string]any{"command_topic": "x/set", "device": map[string]any{"child_device": map[string]any{"identifiers": []any{"c1"}}, "identifiers": []any{"d"}}}
 	errs := discovery.InspectBody(hacatalog.PlatformSwitch, body, discovery.InspectOptions{}).Errors()
 	if len(errs) != 1 || errs[0].Kind != discovery.KindUniqueIDMissing {
 		t.Errorf("want unique_id required beside child_device, got:\n%s", dumpFindings(errs))

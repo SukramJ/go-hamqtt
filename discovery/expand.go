@@ -36,18 +36,20 @@ const topicBase = "~"
 // option).
 //
 // A short key wins over its long form when both are present, as in core.
-// The input is not modified; a body that is not JSON-shaped
-// (map[string]any, []any, scalars) is copied as far as it is. If the
+// The input is not modified. Only the maps the expansion rewrites are
+// copied; every other value (an unknown key's subtree, a list of options)
+// is shared with the input. If the
 // catalog cannot be read the copy is returned unexpanded.
 func ExpandBody(body map[string]any, document bool) map[string]any {
 	if body == nil {
 		return nil
 	}
-	out, _ := copyJSON(body).(map[string]any)
 	t, err := loadCatalog()
 	if err != nil {
+		out, _ := copyJSON(body).(map[string]any)
 		return out
 	}
+	out := copyExpandable(body, t.mqtt)
 	m := t.mqtt
 	expandAll(out, m, false)
 	if !document {

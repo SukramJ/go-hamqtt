@@ -301,6 +301,12 @@ const (
 	// (components/mqtt/entity.py:1870-1885 at 2026.11.3); one without a
 	// dot has no object id and seeds no name.
 	KindDefaultEntityID FindingKind = "default_entity_id"
+	// KindTopic is a topic value core's topic validators refuse
+	// (components/mqtt/util.py:251-336 at 2026.11.3): not a string, empty,
+	// over 65 535 bytes, a NUL, a control character or a non-character, a
+	// misplaced wildcard on a subscribed topic, any wildcard on a published
+	// one. The entity is refused; at the document level, the document.
+	KindTopic FindingKind = "topic"
 )
 
 // Finding is one thing [Inspect] has to say about a bundle.
@@ -457,9 +463,10 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 			"device.configuration_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
 			sanitizeCheck(u)))
 	}
-	if u := b.Origin.URL; u != "" && !coreURL(u, false) {
+	if u := b.Origin.URL; u != "" && !coreURL(u, true) {
+		// cv.configuration_url, as for the device (schemas.py:219).
 		in.doc(KindDocumentValue, "", SeverityError, []string{"origin.support_url"}, fmt.Sprintf(
-			"origin.support_url %q is not a URL Home Assistant accepts (scheme http or https); it refuses the whole document",
+			"origin.support_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
 			sanitizeCheck(u)))
 	}
 	if b.QoS != nil && (*b.QoS < 0 || *b.QoS > 2) {
@@ -850,6 +857,11 @@ func (in *inspector) body(key string, body map[string]any) {
 		in.sensor(key, body)
 	case string(hacatalog.PlatformNumber):
 		in.number(key, body)
+	case string(hacatalog.PlatformText):
+		in.text(key, body)
+	}
+	if in.perEntity {
+		in.entityBlocks(key, body)
 	}
 }
 
@@ -880,6 +892,7 @@ func (in *inspector) keys(key, platform string, body map[string]any, schema haca
 		}
 	}
 	in.constraints(key, body, allowed)
+	in.coreValues(key, body, allowed)
 }
 
 // variant picks the key set of a dispatching platform (`light`, `infrared`)
@@ -1111,6 +1124,10 @@ func (in *inspector) availability(key string, body map[string]any) {
 		if t, _ := entry["topic"].(string); t == "" {
 			in.comp(KindAvailabilityTopic, key, SeverityError, []string{fmt.Sprintf("availability[%d].topic", i)},
 				fmt.Sprintf("%s: availability[%d] has no topic, so nothing can ever mark this entity available", key, i))
+		} else if msg := subscribeTopicProblem(t); msg != "" {
+			// valid_subscribe_topic on the entry's topic (schemas.py:111-112).
+			in.comp(KindTopic, key, SeverityError, []string{fmt.Sprintf("availability[%d].topic", i)},
+				fmt.Sprintf("%s: availability[%d].topic %s: %s; Home Assistant refuses the entity", key, i, quoteValue(t), msg))
 		}
 		extra := make([]string, 0, len(entry))
 		for name := range entry {

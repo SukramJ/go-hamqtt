@@ -24,7 +24,7 @@ func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 		"configuration_url ftp":            func(b *discovery.Bundle) { b.Device.ConfigurationURL = "ftp://nas.local/" },
 		"configuration_url control char":   func(b *discovery.Bundle) { b.Device.ConfigurationURL = "http://a\tb/" },
 		"support_url without scheme":       func(b *discovery.Bundle) { b.Origin.URL = "github.com/x/y" },
-		"support_url homeassistant":        func(b *discovery.Bundle) { b.Origin.URL = "homeassistant://config" },
+		"support_url ftp":                  func(b *discovery.Bundle) { b.Origin.URL = "ftp://nas.local/" },
 		"qos 3":                            func(b *discovery.Bundle) { b.QoS = &three },
 	}
 	for name, mutate := range cases {
@@ -43,6 +43,8 @@ func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 		"https port":    func(b *discovery.Bundle) { b.Device.ConfigurationURL = "https://dev.local:8443/x" },
 		"homeassistant": func(b *discovery.Bundle) { b.Device.ConfigurationURL = "homeassistant://config/devices" },
 		"support https": func(b *discovery.Bundle) { b.Origin.URL = "https://github.com/x/y" },
+		// cv.configuration_url (schemas.py:219 at 2026.11.3), HQ-P2-disc-151.
+		"support homeassistant": func(b *discovery.Bundle) { b.Origin.URL = "homeassistant://config" },
 	}
 	for name, mutate := range ok {
 		t.Run("accepted "+name, func(t *testing.T) {
