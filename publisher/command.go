@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"sukramj.dev/go-hamqtt/discovery"
@@ -218,7 +219,11 @@ type Command struct {
 //     different topics may run concurrently. A consumer whose device cannot
 //     take two concurrent writes must serialise them itself.
 //   - Shutdown has to be waited for. [CommandRouter.Stop] drains, which
-//     means it blocks on whatever a handler is currently doing.
+//     means it blocks on whatever a handler is currently doing — and a
+//     handler must therefore never call [CommandRouter.Stop] or
+//     [CommandRouter.WaitIdle] itself: each waits for the calling handler
+//     to return, and blocks forever. Start a goroutine for it instead, as
+//     [Instance] does for [InstanceConfig.Shutdown].
 //
 // ctx is derived from [CommandConfig.Lifecycle] and is cancelled when the
 // handler returns, so a handler must not retain it.
@@ -840,7 +845,19 @@ func (r *CommandRouter) Filters() []string {
 //
 // When every rollback succeeded the router is merely un-started and Start
 // can be retried once the broker recovers — a partial start that could
-// never be retried would be the worse of the two failure modes.
+// never be retried would be the worse of the two failure modes. The
+// rollback runs on a context of its own (the caller's values, its
+// cancellation dropped, bounded to a few seconds), because the end of ctx is
+// the likeliest reason the subscribe failed, and an unsubscribe on an ended
+// context changes nothing on the client. The filter whose subscribe failed
+// is unsubscribed as well: a SUBSCRIBE that ran out of time may still have
+// been applied by the broker.
+//
+// A command delivered inside the subscribe window is accepted and held, and
+// runs only once every subscription is in place, after Start has returned
+// nil. A Start that fails drops what it held, counts it in
+// [CommandRouter.Dropped] and logs one warning: none of it runs in a
+// consumer that is told its start failed.
 //
 // Routes go out most specific first, which matters only when an overlapping
 // pair was accepted and then matters a great deal: it is what keeps a command
@@ -873,28 +890,48 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 	}
 	r.started = true
 	// The pool must exist before the first subscribe: a broker may
-	// deliver on a subscription the moment it acknowledges it.
-	r.pool = newCommandPool(r.cfg.Workers, r.cfg.QueueDepth, r.cfg.MaxQueued, r.cfg.MaxQueuedBytes, &r.dropped, r.log)
+	// deliver on a subscription the moment it acknowledges it. It is held
+	// until the last subscribe succeeded, so what it accepts meanwhile
+	// runs only once Start has, and a failed Start discards it.
+	pool := newCommandPool(r.cfg.Workers, r.cfg.QueueDepth, r.cfg.MaxQueued, r.cfg.MaxQueuedBytes, &r.dropped, r.log)
+	pool.hold()
+	r.pool = pool
 	r.mu.Unlock()
 
 	done := make([]string, 0, len(subs))
 	for _, s := range subs {
 		f := s.filter
 		if err := r.subscribe(ctx, s); err != nil {
-			live := r.rollback(ctx, done)
+			// The caller's context may be what ended the subscribe; the
+			// teardown must not depend on it.
+			tctx, cancel := teardownContext(ctx)
+			live := r.rollback(tctx, done)
+			// A SUBSCRIBE that failed by timeout or context was written
+			// and may be live at the broker, while the client has dropped
+			// its registration; take it down too. Best effort: for a
+			// SUBSCRIBE the broker refused there is nothing to take down,
+			// so a failure here is not a live filter.
+			if uerr := r.tr.Unsubscribe(tctx, f); uerr != nil {
+				r.log.Debug("publisher.command.rollback_failed_filter",
+					slog.String("filter", f), slog.String("err", uerr.Error()))
+			}
+			cancel()
 			r.mu.Lock()
 			r.started = false
 			// A subscription still on the broker is a live route into
 			// a consumer whose start just failed, so the gate closes
 			// permanently rather than pretending the rollback worked.
 			r.stopped = len(live) > 0
-			pool := r.pool
 			r.pool = nil
 			r.mu.Unlock()
 			// Nothing will be enqueued now, so the workers this Start
 			// spun up are reclaimed here rather than waiting for a
-			// Stop the consumer has no reason to call.
-			pool.close()
+			// Stop the consumer has no reason to call. The commands the
+			// window accepted are dropped and counted, not run.
+			if n := pool.discard(); n > 0 {
+				r.log.Warn("publisher.command.start_discarded",
+					slog.Int("commands", n), slog.String("filter", f))
+			}
 			if len(live) > 0 {
 				return fmt.Errorf("publisher: subscribe %s: %w (rollback failed, still subscribed: %s; router closed)",
 					f, err, strings.Join(live, ", "))
@@ -903,7 +940,24 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 		}
 		done = append(done, f)
 	}
+	pool.release()
 	return nil
+}
+
+// teardownTimeout bounds an unsubscribe this package runs on its own behalf:
+// a rollback, [CommandRouter.Stop], the end of a snapshot window.
+const teardownTimeout = 5 * time.Second
+
+// teardownContext is the context such an unsubscribe runs on: the caller's
+// values without its cancellation, bounded by [teardownTimeout].
+//
+// The caller's context is the wrong one twice over. Its end is the likeliest
+// reason a subscribe just failed, and a shutdown context has usually ended
+// before Stop runs. go-mqtt's Unsubscribe on a context that is already done
+// changes nothing — the registration stays on the client and is subscribed
+// again on every reconnect.
+func teardownContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), teardownTimeout)
 }
 
 // rollback unsubscribes what a failed Start had already registered and
@@ -976,6 +1030,16 @@ func (r *CommandRouter) Resubscribe(ctx context.Context) error {
 // a handler is currently doing, which is the shutdown cost
 // [CommandHandler] names.
 //
+// The unsubscribes do not run on ctx itself but on its values with the
+// cancellation dropped, bounded to a few seconds: a shutdown context has
+// usually ended by the time Stop runs, and an unsubscribe on an ended context
+// leaves the filter registered on the client, which subscribes it again on
+// every reconnect.
+//
+// Never call Stop from a [CommandHandler]: it waits for the handlers to
+// return, the calling one included, and blocks forever. A handler that
+// decides to stop the router starts a goroutine that calls Stop.
+//
 // Safe on a router that was never started, and safe to call twice: a
 // shutdown path reached from two places is the normal case, not a bug to
 // punish with a panic.
@@ -999,14 +1063,19 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 
 	var errs []error
 	if started {
+		// Not on ctx: a shutdown context has usually ended by now, and
+		// the filters must come off the client all the same.
+		tctx, cancel := teardownContext(ctx)
 		for _, f := range filters {
-			if err := r.tr.Unsubscribe(ctx, f); err != nil {
+			if err := r.tr.Unsubscribe(tctx, f); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: unsubscribe %s: %w", f, err))
 			}
 		}
+		cancel()
 	}
 	// Outside r.mu: close drains, so it blocks on whatever a handler is
-	// doing, and a handler is free to call back into the router.
+	// doing, and a handler may call the router's non-blocking methods
+	// (Route, Claims, Filters, Dropped) meanwhile.
 	pool.close()
 	return errors.Join(errs...)
 }
@@ -1022,6 +1091,9 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 //
 // A no-op on a router that has not started or has stopped: there is
 // nothing accepted to wait for.
+//
+// Never call it from a [CommandHandler]: the barrier queues behind the
+// calling handler on its own worker and waits for it, so it blocks forever.
 func (r *CommandRouter) WaitIdle() {
 	r.mu.Lock()
 	pool := r.pool
