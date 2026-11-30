@@ -43,7 +43,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -118,7 +120,9 @@ type Transport interface {
 // every superseded per-entity config is retracted again on the new
 // connection, and the dedup gate is opened so a config the broker may never
 // have received is written again. Nothing is forgotten that a replay would
-// need — the payloads stay, and so does [Runtime.Claimed].
+// need — the payloads stay, and so does [Runtime.Claimed]. A
+// [StatePublisher] over the same transport ([StateFor] or
+// [NewStatePublisher]) does the same with [StatePublisher.Reset].
 type Generational interface {
 	Transport
 	// ConnectionGeneration identifies the connection the transport is on.
@@ -235,8 +239,8 @@ type Config struct {
 	// measured consumer does the first two. Nil is fine.
 	OnResync func(replayed int, err error)
 
-	// BirthCooldown is the least time between two birth-triggered
-	// replays. A birth inside it is not dropped: the births that arrive
+	// BirthCooldown is the least time between the end of one
+	// birth-triggered replay and the start of the next. A birth inside it is not dropped: the births that arrive
 	// while a replay runs or inside the cooldown fold into one trailing
 	// replay at its end. Zero means [DefaultBirthCooldown]; a negative
 	// value means none.
@@ -252,8 +256,9 @@ type Config struct {
 	// integration's options, when that differs.
 	BirthTopic string
 
-	// BirthPayload is the birth message's payload. Empty means
-	// [BirthPayload], `online` — core's default, also operator-configurable.
+	// BirthPayload is the birth message's payload, compared trimmed on both
+	// sides. Empty or blank means [BirthPayload], `online` — core's
+	// default, also operator-configurable.
 	BirthPayload string
 
 	// Contain, when set, makes [Runtime.PublishBundle] publish
@@ -329,7 +334,14 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //     arrived at independently — a `func() *publisher.Runtime` factory called
 //     from the connect hook rather than a long-lived instance — and it is the
 //     recommended shape, because it covers every field this type may grow
-//     later without anyone having to enumerate them.
+//     later without anyone having to enumerate them. Retire the old
+//     Runtime before the new one watches: [Runtime.Close] takes the birth
+//     subscription down by its filter, and a transport keys subscriptions
+//     by filter, so closing the old one after the new one's
+//     [Runtime.WatchBirth] unsubscribes the new one's (HQ-P2-conc-104).
+//     Cancel the old Runtime's [Runtime.Sweep] the same way: each Runtime
+//     has its own sweep slot, so an old window still open would not be
+//     serialised against the new one's (HQ-P2-doc-108).
 //   - Implement [Generational] on the transport, and the Runtime drops the
 //     per-connection half of its memory itself, on the first call after the
 //     connection changed. [Runtime.Reset] is the same thing by hand, for a
@@ -343,9 +355,9 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //
 // Two locks, and the order between them is fixed:
 //
-//	sweepMu  →  mu
+//	sweepSlot  →  mu
 //
-// sweepMu serialises snapshot windows end-to-end; there must never be two,
+// sweepSlot serialises snapshot windows end-to-end; there must never be two,
 // because a transport keys its subscriptions by filter and the second window's
 // teardown would unsubscribe the filter out from under the first. mu guards
 // the three maps below and is never held across a [Transport] call — a
@@ -374,7 +386,9 @@ type Runtime struct {
 	// publish at a level nobody chose.
 	qos byte
 
-	sweepMu sync.Mutex
+	// sweepSlot is the snapshot slot: a one-place channel, held while
+	// it carries a value. See the lock order above.
+	sweepSlot chan struct{}
 
 	mu sync.Mutex
 	// declared maps a retained config topic to the exact bytes the broker
@@ -391,23 +405,38 @@ type Runtime struct {
 	// config retracted beside it and retract it once more (HQ-P1-conc-200).
 	writes map[string]uint64
 	clock  uint64
-	// announced marks a topic whose publish is in flight. The broker fans a
-	// message out to its subscribers — the sweep's own snapshot
-	// subscription included — before Publish returns, so a claim taken only
-	// afterwards arrives too late to keep the sweep off a config being
-	// written right now. The mark is dropped when the publish returns,
-	// either way: on success declared carries the claim.
-	announced map[string]bool
+	// announced counts the writes in flight on a topic: a Publish, and a
+	// PublishBundle for the whole of its call (reservation, supersede step
+	// and document). The broker fans a message out to its subscribers — the
+	// sweep's own snapshot subscription included — before Publish returns,
+	// so a claim taken only afterwards arrives too late to keep the sweep
+	// off a config being written right now. Each write takes its count
+	// back when it returns, either way: on success declared carries the
+	// claim. A retraction never touches another write's count.
+	announced map[string]int
+	// retracting marks a topic the sweep is retracting right now; the
+	// channel is closed once the retraction has settled. A publish of the
+	// topic waits for it, so the sweep's empty retained message and a
+	// document published beside it reach the broker in that order and the
+	// sweep's settle cannot drop what the publish records (HQ-P2-conc-100).
+	retracting map[string]chan struct{}
 	// superseded records the topics retracted to clear the way for the
 	// other discovery form. See [Runtime.PublishBundle].
 	superseded map[string]bool
 	// observed is the set of config topics the broker retained when this
 	// connection's snapshot was taken, and observedTaken whether one has
-	// been. Taken with a nil set means the snapshot failed and this
-	// connection retracts blindly. Only consulted with
-	// [Config.SupersedeObserved].
-	observed      map[string]bool
+	// been. Taken with a nil set means the snapshot failed, or saw more
+	// than maxObservedConfigs, and this connection retracts blindly. Only
+	// consulted with [Config.SupersedeObserved].
+	//
+	// The set holds a 64-bit hash of each topic under observedSeed, not
+	// the topic: it lives for the connection and answers one question, and
+	// a retained topic may be up to 64 KiB long whoever retained it. A
+	// collision answers "retained" for a topic that is not, which costs
+	// one retraction of nothing — the blind round's answer for that topic.
+	observed      map[uint64]struct{}
 	observedTaken bool
+	observedSeed  maphash.Seed
 	// epoch counts resets, so a snapshot whose window spanned one is not
 	// stored as the new connection's.
 	epoch uint64
@@ -435,6 +464,13 @@ type Runtime struct {
 	// reserves its claims before it publishes, so two concurrent calls for
 	// colliding devices cannot both pass the check. Guarded by mu.
 	uniques map[string]string
+	// uniqueRefs counts, per key of uniques, the holders of that key on its
+	// topic: the topic's owner and every reservation still open. A key
+	// leaves the index only when its last holder lets go, so a failed
+	// publish or a retraction settling beside a successful PublishBundle of
+	// the same topic cannot take the latter's claims with it
+	// (HQ-P2-conc-101).
+	uniqueRefs map[string]int
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -453,6 +489,10 @@ type Runtime struct {
 	// subscription down; closed makes Close final. Both guarded by mu.
 	birthWatched bool
 	closed       bool
+
+	// retractWait is a test seam: called, when set, just before a publish
+	// waits for the sweep's retraction of the same topic to finish.
+	retractWait func(topic string)
 }
 
 // New builds a runtime over tr. A nil transport is a programming error and
@@ -474,7 +514,10 @@ func New(tr Transport, cfg Config) *Runtime {
 	if cfg.BirthTopic == "" {
 		cfg.BirthTopic = DefaultBirthTopic
 	}
-	if cfg.BirthPayload == "" {
+	// Trimmed as the received payload is (HQ-P2-peer-07): " online" from a
+	// YAML block would otherwise never match. A blank one is the default,
+	// not a birth an empty retained clear would trigger.
+	if cfg.BirthPayload = strings.TrimSpace(cfg.BirthPayload); cfg.BirthPayload == "" {
 		cfg.BirthPayload = BirthPayload
 	}
 	if cfg.SweepWindow <= 0 {
@@ -522,21 +565,25 @@ func New(tr Transport, cfg Config) *Runtime {
 		slog.Bool("stated", len(cfg.LegacyEntityTopics) > 0))
 
 	return &Runtime{
-		tr:         tr,
-		cfg:        cfg,
-		qos:        resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
-		log:        logger,
-		declared:   map[string]cachedWrite{},
-		writes:     map[string]uint64{},
-		announced:  map[string]bool{},
-		superseded: map[string]bool{},
-		claimed:    map[string]bool{},
-		kept:       map[string][]string{},
-		keptCount:  map[string]int{},
-		owners:     map[string]bundleOwner{},
-		uniques:    map[string]string{},
-		smartHome:  smartHome,
-		connected:  discovery.ConnectedBroker,
+		tr:           tr,
+		sweepSlot:    make(chan struct{}, 1),
+		cfg:          cfg,
+		qos:          resolveQoS("publisher.Config.QoS", cfg.QoS, QoSAtLeastOnce),
+		log:          logger,
+		declared:     map[string]cachedWrite{},
+		writes:       map[string]uint64{},
+		announced:    map[string]int{},
+		retracting:   map[string]chan struct{}{},
+		uniqueRefs:   map[string]int{},
+		observedSeed: maphash.MakeSeed(),
+		superseded:   map[string]bool{},
+		claimed:      map[string]bool{},
+		kept:         map[string][]string{},
+		keptCount:    map[string]int{},
+		owners:       map[string]bundleOwner{},
+		uniques:      map[string]string{},
+		smartHome:    smartHome,
+		connected:    discovery.ConnectedBroker,
 	}
 }
 
@@ -587,7 +634,9 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // read. Prefer [Runtime.Retract], which says so at the call site.
 //
 // The topic is claimed before the publish, not after: see the note on
-// Runtime.announced.
+// Runtime.announced. A publish of a topic [Runtime.Sweep] is retracting at
+// that moment waits for the retraction and lands after it, so the sweep
+// neither clears nor forgets a config published beside it.
 func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bool, error) {
 	if topic == "" {
 		return false, errors.New("publisher: empty topic")
@@ -596,6 +645,12 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	retraction := len(payload) == 0
 
 	r.mu.Lock()
+	if !retraction {
+		if err := r.awaitRetractionLocked(ctx, topic); err != nil {
+			r.mu.Unlock()
+			return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
+		}
+	}
 	previous, declared := r.declared[topic]
 	if declared && previous.gated && bytes.Equal(previous.payload, payload) {
 		r.mu.Unlock()
@@ -610,7 +665,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	}
 	stamp, epoch := r.stampLocked(topic), r.epoch
 	if !retraction {
-		r.announced[topic] = true
+		r.announced[topic]++
 	}
 	r.mu.Unlock()
 
@@ -619,11 +674,18 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		// keep the sweep off a topic that carries a previous build's config
 		// and that this process has just failed to overwrite — the one case
 		// where the orphan really is one.
+		r.mu.Lock()
 		if !retraction {
-			r.mu.Lock()
-			delete(r.announced, topic)
-			r.mu.Unlock()
+			r.unannounceLocked(topic)
 		}
+		// What the broker holds is unknown after a failed write, and a
+		// retraction beside it may have cleared the topic: the next
+		// publish of the remembered bytes must not be deduped (P2-M1).
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
+		}
+		r.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 	}
 
@@ -639,12 +701,10 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	// (HQ-P1-conc-51).
 	r.mu.Lock()
 	if retraction {
-		delete(r.declared, topic)
-		delete(r.announced, topic)
 		// A retracted document withholds nothing any more (HQ-P1-disc-50),
-		// and claims no device or unique id.
-		r.keepLocked(topic, nil)
-		r.releaseOwnerLocked(topic)
+		// and claims no device or unique id — unless a write started
+		// beside this one, which then owns what it records.
+		r.settleRetractionLocked(topic, stamp)
 	} else {
 		r.declared[topic] = cachedWrite{
 			payload: bytes.Clone(payload),
@@ -657,7 +717,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		// The in-flight claim has done its work: declared carries the
 		// claim from here on, and an entry left behind would keep one per
 		// config topic ever written.
-		delete(r.announced, topic)
+		r.unannounceLocked(topic)
 		// Grow-only, and deliberately not cleared by the retraction branch
 		// above: having published a topic is a fact about this process that
 		// a later retraction does not undo, and a retraction that did not
@@ -743,6 +803,22 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	topic := BundleConfigTopic(r.cfg.Prefix, b.NodeID)
 	withheld := WithheldTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)
 	owner := ownerOf(b)
+	// The document is in flight from here to the return, supersede step
+	// included: the sweep must not retract it, nor the per-entity configs
+	// it keeps, while this call runs. A sweep retraction of the topic
+	// already under way is waited out first.
+	r.mu.Lock()
+	if err := r.awaitRetractionLocked(ctx, topic); err != nil {
+		r.mu.Unlock()
+		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
+	}
+	r.announced[topic]++
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.unannounceLocked(topic)
+		r.mu.Unlock()
+	}()
 	if err := r.reserveOwner(topic, owner); err != nil {
 		return false, err
 	}
@@ -791,11 +867,19 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 
 // ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
 // document would collide with another device's document this runtime
-// published: the same node id for a device with another first identifier,
+// published: the same node id for a device that shares no identifier and
+// no connection with the document already there; an identifier or a
+// connection another document's device (or child device) already holds;
 // or a (platform, unique_id) pair another device's document already
-// carries. Home Assistant would overwrite the first device's document, or
-// ignore the second entity as a duplicate — silently either way, and
-// nothing in a single bundle can show it. The usual cause is two device
+// carries. Identity follows Home Assistant's device registry: two device
+// blocks are the same device when any identifier or any connection — a MAC
+// compared in its normalised form — is the same
+// (helpers/device_registry.py:506-535, :1543-1570 at 2026.11.3), so a
+// republish with the identifiers reordered or the MAC written in another
+// case is the same device. Home Assistant would overwrite the first
+// device's document, merge two devices into one, or ignore the second
+// entity as a duplicate — silently each way, and nothing in a single
+// bundle can show it. The usual cause is two device
 // ids that slug to the same string ([topic.Slug] is not injective, and
 // UniqueID joins its parts with `_`); [topic.SlugID] or an override of
 // the naming is the cure. An entity that legitimately moves from one device
@@ -805,16 +889,79 @@ var ErrDeviceCollision = errors.New("publisher: device document collides with an
 
 // bundleOwner is what a published document claims.
 type bundleOwner struct {
-	device  string
+	// device names the device in an error: its first identifier, else its
+	// first connection.
+	device string
+	// ids holds the device's own identity claims (identityClaim), the
+	// node-id check of the same topic compares them.
+	ids map[string]bool
+	// uniques holds every claim the runtime-wide index keeps: the
+	// (platform, unique_id) pairs, and the identity claims of the device
+	// and of each child device the document encodes.
 	uniques map[string]bool
 }
 
+// identityClaim prefixes the identity entries of [bundleOwner.uniques]; a
+// unique-id entry starts with its platform, which never starts with it.
+const identityClaim = "\x01"
+
+func identifierClaim(id string) string { return identityClaim + "i\x00" + id }
+
+// connectionClaim normalises a MAC connection as Home Assistant's
+// format_mac does (helpers/device_registry.py:506-523 at 2026.11.3).
+func connectionClaim(kind, value string) string {
+	if kind == "mac" {
+		value = formatMAC(value)
+	}
+	return identityClaim + "c\x00" + kind + "\x00" + value
+}
+
+func formatMAC(mac string) string {
+	s := mac
+	switch {
+	case len(s) == 17 && strings.Count(s, ":") == 5:
+		return strings.ToLower(s)
+	case len(s) == 17 && strings.Count(s, "-") == 5:
+		s = strings.ReplaceAll(s, "-", "")
+	case len(s) == 14 && strings.Count(s, ".") == 2:
+		s = strings.ReplaceAll(s, ".", "")
+	}
+	if len(s) == 12 {
+		s = strings.ToLower(s)
+		return s[0:2] + ":" + s[2:4] + ":" + s[4:6] + ":" + s[6:8] + ":" + s[8:10] + ":" + s[10:12]
+	}
+	return mac
+}
+
 func ownerOf(b *discovery.Bundle) bundleOwner {
-	o := bundleOwner{uniques: map[string]bool{}}
+	o := bundleOwner{ids: map[string]bool{}, uniques: map[string]bool{}}
 	if len(b.Device.Identifiers) > 0 {
 		o.device = b.Device.Identifiers[0]
 	} else if len(b.Device.Connections) > 0 {
 		o.device = b.Device.Connections[0][0] + ":" + b.Device.Connections[0][1]
+	}
+	for _, id := range b.Device.Identifiers {
+		o.ids[identifierClaim(id)] = true
+	}
+	for _, c := range b.Device.Connections {
+		o.ids[connectionClaim(c[0], c[1])] = true
+	}
+	for k := range o.ids {
+		o.uniques[k] = true
+	}
+	// A child device is a device of its own in the registry; only the
+	// children the document encodes (those carrying a component) reach it.
+	carried := map[string]bool{}
+	for _, id := range b.ChildOf {
+		carried[id] = true
+	}
+	for _, child := range b.ChildDevices {
+		if len(child.Identifiers) == 0 || !carried[child.Identifiers[0]] {
+			continue
+		}
+		for _, id := range child.Identifiers {
+			o.uniques[identifierClaim(id)] = true
+		}
 	}
 	for key := range b.Components {
 		if c := b.Components[key]; c.UniqueID != "" {
@@ -824,6 +971,20 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 	return o
 }
 
+// sameDevice reports whether two owners' devices share an identifier or a
+// connection; with no identity on either side there is nothing to compare.
+func sameDevice(a, b bundleOwner) bool {
+	if len(a.ids) == 0 || len(b.ids) == 0 {
+		return true
+	}
+	for k := range a.ids {
+		if b.ids[k] {
+			return true
+		}
+	}
+	return false
+}
+
 // reserveOwner refuses a document whose node id or unique ids another
 // device's published or reserved document already holds, and otherwise
 // reserves its unique ids under mu, so a concurrent PublishBundle for a
@@ -831,48 +992,125 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if prev, ok := r.owners[topic]; ok && prev.device != "" && o.device != "" && prev.device != o.device {
-		return fmt.Errorf("%w: %s is already the document of device %q, not %q",
+	if prev, ok := r.owners[topic]; ok && !sameDevice(prev, o) {
+		return fmt.Errorf("%w: %s is already the document of device %q, which shares no identifier or connection with %q",
 			ErrDeviceCollision, topic, prev.device, o.device)
 	}
-	for key := range o.uniques {
-		if other, held := r.uniques[key]; held && other != topic {
-			platform, uid, _ := strings.Cut(key, "\x00")
-			return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
+	for _, key := range slices.Sorted(maps.Keys(o.uniques)) {
+		other, held := r.uniques[key]
+		if !held || other == topic {
+			continue
 		}
+		if claim, ok := strings.CutPrefix(key, identityClaim); ok {
+			kind, value, _ := strings.Cut(claim, "\x00")
+			what := "identifier"
+			if kind == "c" {
+				what = "connection"
+				value = strings.Replace(value, "\x00", " ", 1)
+			}
+			return fmt.Errorf("%w: device %s %q is already a device of %s", ErrDeviceCollision, what, value, other)
+		}
+		platform, uid, _ := strings.Cut(key, "\x00")
+		return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
 	}
 	for key := range o.uniques {
 		r.uniques[key] = topic
+		r.uniqueRefs[key]++
 	}
 	return nil
 }
 
 // settleOwnerLocked ends a reservation: on success o becomes the topic's
-// owner and the unique ids only its previous document held are released;
-// on failure the ids only o reserved are released and the previous owner
-// stands.
+// owner and the previous owner lets go of its claims; on failure the
+// reservation lets go of its own. A key stays indexed while any holder —
+// the owner or another reservation of the same topic — still has it.
 func (r *Runtime) settleOwnerLocked(topic string, o bundleOwner, ok bool) {
-	prev := r.owners[topic]
-	keepSet, dropSet := prev.uniques, o.uniques
-	if ok {
-		keepSet, dropSet = o.uniques, prev.uniques
-		r.owners[topic] = o
+	if !ok {
+		r.dropClaimsLocked(topic, o.uniques)
+		return
 	}
-	for key := range dropSet {
-		if !keepSet[key] && r.uniques[key] == topic {
+	if prev, had := r.owners[topic]; had {
+		r.dropClaimsLocked(topic, prev.uniques)
+	}
+	r.owners[topic] = o
+}
+
+// releaseOwnerLocked drops what a retracted document claimed. A
+// reservation of a publish still in flight keeps its own claims.
+func (r *Runtime) releaseOwnerLocked(topic string) {
+	if prev, had := r.owners[topic]; had {
+		r.dropClaimsLocked(topic, prev.uniques)
+		delete(r.owners, topic)
+	}
+}
+
+// dropClaimsLocked lets one holder of topic go of keys.
+func (r *Runtime) dropClaimsLocked(topic string, keys map[string]bool) {
+	for key := range keys {
+		if r.uniques[key] != topic {
+			continue
+		}
+		r.uniqueRefs[key]--
+		if r.uniqueRefs[key] <= 0 {
 			delete(r.uniques, key)
+			delete(r.uniqueRefs, key)
 		}
 	}
 }
 
-// releaseOwnerLocked drops what a retracted document claimed.
-func (r *Runtime) releaseOwnerLocked(topic string) {
-	for key := range r.owners[topic].uniques {
-		if r.uniques[key] == topic {
-			delete(r.uniques, key)
+// settleRetractionLocked drops what this runtime remembers of topic after a
+// retraction stamped stamp reached the broker, and reports whether it did.
+// Only while that retraction is still the topic's latest write: a write
+// that started since owns the memos from then on, and dropping them would
+// forget a document the broker may hold — with its claims and the
+// per-entity configs it keeps (HQ-P2-conc-100, HQ-P2-conc-101).
+func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
+	if r.writes[topic] != stamp {
+		// A newer write started beside this retraction and keeps what it
+		// records, but the order the two reached the broker in is unknown:
+		// the empty retained may have landed last. The gate opens, so the
+		// next publish of the same bytes goes out (pre-merge P2-M1).
+		if d, ok := r.declared[topic]; ok {
+			d.gated = false
+			r.declared[topic] = d
 		}
+		return false
 	}
-	delete(r.owners, topic)
+	delete(r.declared, topic)
+	r.keepLocked(topic, nil)
+	r.releaseOwnerLocked(topic)
+	return true
+}
+
+// awaitRetractionLocked waits, with mu held on entry and on return, until no
+// sweep retraction of topic is in flight. See Runtime.retracting.
+func (r *Runtime) awaitRetractionLocked(ctx context.Context, topic string) error {
+	for {
+		done, busy := r.retracting[topic]
+		if !busy {
+			return nil
+		}
+		hook := r.retractWait
+		r.mu.Unlock()
+		if hook != nil {
+			hook(topic)
+		}
+		select {
+		case <-done:
+		case <-ctx.Done():
+			r.mu.Lock()
+			return ctx.Err()
+		}
+		r.mu.Lock()
+	}
+}
+
+// unannounceLocked takes back one in-flight count of topic.
+func (r *Runtime) unannounceLocked(topic string) {
+	r.announced[topic]--
+	if r.announced[topic] <= 0 {
+		delete(r.announced, topic)
+	}
 }
 
 // contain applies [Config.Contain] to b and reports what it did.
@@ -1048,12 +1286,13 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 		r.mu.Lock()
 		done := r.superseded[t]
 		_, mine := r.declared[t]
-		if !done && held != nil && !held[t] && !mine && strings.HasPrefix(t, prefix) {
+		if !done && held != nil && !r.observedHolds(held, t) && !mine && strings.HasPrefix(t, prefix) {
 			r.superseded[t] = true
 			done = true
 		}
+		var stamp uint64
 		if !done {
-			r.stampLocked(t)
+			stamp = r.stampLocked(t)
 		}
 		epoch := r.epoch
 		r.mu.Unlock()
@@ -1064,23 +1303,21 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 			return fmt.Errorf("publisher: retract superseded %s: %w", t, err)
 		}
 		r.mu.Lock()
-		// Only while the connection it was sent on is still the current
-		// one: a reset in between means the retraction may have gone to a
-		// dying socket, and the new connection must send it again
-		// (HQ-P1-conc-51).
-		if r.epoch == epoch {
-			r.superseded[t] = true
-		}
 		// An empty payload is a retraction, not a declaration. Leaving the
 		// topic declared would keep a cleared entity in the set the sweep
 		// treats as live, and the birth resync would replay an empty
-		// payload to a topic the broker no longer retains.
-		delete(r.declared, t)
-		delete(r.announced, t)
-		// A document retracted for the other form withholds and claims
-		// nothing any more.
-		r.keepLocked(t, nil)
-		r.releaseOwnerLocked(t)
+		// payload to a topic the broker no longer retains. A document
+		// retracted for the other form withholds and claims nothing any
+		// more. All of it only while no write of t started since; a
+		// publish beside the retraction leaves t retained again.
+		//
+		// The memo only while the connection it was sent on is still the
+		// current one, too: a reset in between means the retraction may
+		// have gone to a dying socket, and the new connection must send it
+		// again (HQ-P1-conc-51).
+		if r.settleRetractionLocked(t, stamp) && r.epoch == epoch {
+			r.superseded[t] = true
+		}
 		r.mu.Unlock()
 	}
 	return nil
@@ -1094,7 +1331,7 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 // The snapshot is taken once per connection, on the first supersede step
 // that has work to do, and shares the sweep's slot: two windows on the same
 // filter would unsubscribe each other.
-func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[string]bool, error) {
+func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uint64]struct{}, error) {
 	if !r.cfg.SupersedeObserved {
 		return nil, nil
 	}
@@ -1118,7 +1355,7 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	if !r.acquireSweepSlot(ctx) {
 		return nil, fmt.Errorf("publisher: waiting for the snapshot slot: %w", ctx.Err())
 	}
-	defer r.sweepMu.Unlock()
+	defer r.releaseSweepSlot()
 	// Another bundle may have taken it while this one waited for the slot.
 	r.mu.Lock()
 	held, taken = r.observed, r.observedTaken
@@ -1128,7 +1365,8 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	}
 
 	var mu sync.Mutex
-	seen := map[string]bool{}
+	seen := map[uint64]struct{}{}
+	overflow := false
 	collect := func(topic string, payload []byte, retained bool) {
 		// Only the subscribe-time replay says what the broker retains; a
 		// live publish inside the window says nothing about it, as in
@@ -1139,8 +1377,13 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		if _, ok := ParseConfigTopic(r.cfg.Prefix, topic); !ok {
 			return
 		}
+		h := maphash.String(r.observedSeed, topic)
 		mu.Lock()
-		seen[topic] = true
+		if _, dup := seen[h]; !dup && len(seen) >= maxObservedConfigs {
+			overflow = true
+		} else {
+			seen[h] = struct{}{}
+		}
 		mu.Unlock()
 	}
 	if err := r.snapshot(ctx, configFilters(r.cfg.Prefix), r.cfg.SweepWindow, collect); err != nil {
@@ -1163,8 +1406,15 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 	}
 
 	mu.Lock()
-	held = seen
+	held, over := seen, overflow
 	mu.Unlock()
+	if over {
+		// More retained configs than the memo keeps: the blind round, as
+		// for a failed snapshot, and said once for the connection.
+		held = nil
+		r.log.Warn("publisher.supersede.snapshot_too_large",
+			slog.Int("max_configs", maxObservedConfigs))
+	}
 	r.mu.Lock()
 	// A reconnect during the window reset the memos; this snapshot then
 	// describes the old connection and is used for this call only.
@@ -1172,9 +1422,22 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[str
 		r.observed, r.observedTaken = held, true
 	}
 	r.mu.Unlock()
-	r.log.Info("publisher.supersede.snapshot",
-		slog.Int("retained_configs", len(held)))
+	if !over {
+		r.log.Info("publisher.supersede.snapshot",
+			slog.Int("retained_configs", len(held)))
+	}
 	return held, nil
+}
+
+// maxObservedConfigs bounds the supersede snapshot memo. Beyond it the
+// connection retracts blindly, which is always correct and only costs
+// messages.
+const maxObservedConfigs = 1 << 16
+
+// observedHolds reports whether the snapshot held saw topic retained.
+func (r *Runtime) observedHolds(held map[uint64]struct{}, topic string) bool {
+	_, ok := held[maphash.String(r.observedSeed, topic)]
+	return ok
 }
 
 // Retract clears retained configs and forgets them.
@@ -1204,17 +1467,14 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 			break
 		}
 		r.mu.Lock()
-		r.stampLocked(t)
+		stamp := r.stampLocked(t)
 		r.mu.Unlock()
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
 			errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
 			continue
 		}
 		r.mu.Lock()
-		delete(r.declared, t)
-		delete(r.announced, t)
-		r.keepLocked(t, nil)
-		r.releaseOwnerLocked(t)
+		r.settleRetractionLocked(t, stamp)
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)

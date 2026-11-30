@@ -142,8 +142,12 @@ type Instance struct {
 	shutdown sync.Once
 	// unknown limits the warning for an unknown maintenance command.
 	unknown noise
-	// refused limits the warning for a refused restart, both reasons.
+	// refused limits the warning for a refused restart, both reasons, and
+	// the debug line for a restart already under way.
 	refused noise
+	// retainedDrop limits the debug line for a retained maintenance
+	// command.
+	retainedDrop noise
 	// levelRejected, levelUnsupported and levelSet limit the loglevel
 	// warnings, one per kind.
 	levelRejected, levelUnsupported, levelSet noise
@@ -322,7 +326,9 @@ func (i *Instance) Register(r *CommandRouter) error {
 
 func (i *Instance) handleMaintenance(r *CommandRouter, cmd Command) {
 	if cmd.Retained {
-		i.log.Debug("publisher.maintenance.retained_drop", peerAttr("topic", cmd.Topic))
+		if n, ok := i.retainedDrop.tick(); ok {
+			i.log.Debug("publisher.maintenance.retained_drop", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
+		}
 		return
 	}
 	switch cmd.Remainder {
@@ -407,7 +413,9 @@ func (i *Instance) restart(cmd Command) {
 		go i.cfg.Shutdown()
 	})
 	if !fired {
-		i.log.Debug("publisher.maintenance.restart_pending", peerAttr("topic", cmd.Topic))
+		if n, ok := i.refused.tick(); ok {
+			i.log.Debug("publisher.maintenance.restart_pending", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
+		}
 	}
 }
 

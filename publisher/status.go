@@ -137,16 +137,18 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 		return false, err
 	}
 	ts := p.observedAt(obs)
+	p.checkGeneration()
 
 	p.mu.Lock()
 	previous := p.published[topic]
 	memo, known := p.status[topic]
-	p.mu.Unlock()
-
 	sameVal := known && bytes.Equal(memo.val, val)
 	if previous.gated && sameVal && bytes.Equal(memo.ext, ext) {
+		p.mu.Unlock()
 		return false, nil
 	}
+	stamp, epoch := p.stampLocked(topic), p.epoch
+	p.mu.Unlock()
 	lc := ts
 	if sameVal && memo.lc <= ts {
 		lc = memo.lc
@@ -162,7 +164,7 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 
 	// Recorded only once the broker accepted it, like every gate here.
 	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: payload, gated: true}
+	p.published[topic] = cachedWrite{payload: payload, gated: p.writes[topic] == stamp && p.epoch == epoch}
 	p.status[topic] = statusMemo{val: val, ext: ext, lc: lc}
 	p.mu.Unlock()
 	return true, nil
@@ -206,6 +208,12 @@ func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, e
 		return nil, nil, ErrNonFiniteValue
 	}
 	val, err = json.Marshal(obs.Value)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		// A status object always carries a value, and a composite with a
+		// non-finite inside has none to give (decision 70, HQ-P2-data-59).
+		return nil, nil, ErrNonFiniteValue
+	}
 	if err == nil && string(val) == "null" {
 		return nil, nil, ErrNilStatusValue
 	}

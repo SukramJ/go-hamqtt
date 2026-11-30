@@ -68,6 +68,7 @@ func TestBundleComponentsAreCheckedIndividually(t *testing.T) {
 
 	body := map[string]any{
 		"device": map[string]any{"identifiers": []string{"n"}},
+		"origin": map[string]any{"name": "p"},
 		"components": map[string]any{
 			"good": map[string]any{"platform": "sensor", "unique_id": "a", "state_topic": "x"},
 			"bad":  map[string]any{"platform": "sensor", "unique_id": "b", "state_topic": "y", "object_id": "nope"},
@@ -102,6 +103,7 @@ func TestATombstoneIsNotABrokenEntity(t *testing.T) {
 
 	body := map[string]any{
 		"device":     map[string]any{"identifiers": []string{"n"}},
+		"origin":     map[string]any{"name": "p"},
 		"components": map[string]any{"gone": map[string]any{"platform": "sensor"}},
 	}
 	raw, err := json.Marshal(dump.Record{Topic: "homeassistant/device/n/config", Payload: mustJSON(t, body)})
@@ -122,7 +124,7 @@ func TestATombstoneIsNotABrokenEntity(t *testing.T) {
 func TestABundleWithoutComponentsIsReported(t *testing.T) {
 	t.Parallel()
 
-	const in = `{"topic":"homeassistant/device/n/config","payload":{"device":{"identifiers":["n"]}}}`
+	const in = `{"topic":"homeassistant/device/n/config","payload":{"device":{"identifiers":["n"]},"origin":{"name":"p"}}}`
 	findings, _, err := run(strings.NewReader(in), "homeassistant")
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -379,7 +381,7 @@ func TestAForeignPrefixIsHonoured(t *testing.T) {
 func TestAComponentThatIsNotAnObject(t *testing.T) {
 	t.Parallel()
 
-	const in = `{"topic":"homeassistant/device/n/config","payload":{"components":{"a":"not an object","b":{"unique_id":"x"}}}}`
+	const in = `{"topic":"homeassistant/device/n/config","payload":{"device":{"identifiers":["n"]},"origin":{"name":"p"},"components":{"a":"not an object","b":{"unique_id":"x"}}}}`
 	findings, _, err := run(strings.NewReader(in), "homeassistant")
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -389,7 +391,7 @@ func TestAComponentThatIsNotAnObject(t *testing.T) {
 		if strings.Contains(f.text, "not an object") {
 			sawNotObject = true
 		}
-		if strings.Contains(f.text, "no platform") {
+		if strings.Contains(f.text, "platform is required") {
 			sawNoPlatform = true
 		}
 	}

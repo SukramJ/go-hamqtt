@@ -5,6 +5,7 @@ package discovery
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,18 +37,20 @@ const topicBase = "~"
 // option).
 //
 // A short key wins over its long form when both are present, as in core.
-// The input is not modified; a body that is not JSON-shaped
-// (map[string]any, []any, scalars) is copied as far as it is. If the
+// The input is not modified. Only the maps the expansion rewrites are
+// copied; every other value (an unknown key's subtree, a list of options)
+// is shared with the input. If the
 // catalog cannot be read the copy is returned unexpanded.
 func ExpandBody(body map[string]any, document bool) map[string]any {
 	if body == nil {
 		return nil
 	}
-	out, _ := copyJSON(body).(map[string]any)
 	t, err := loadCatalog()
 	if err != nil {
+		out, _ := copyJSON(body).(map[string]any)
 		return out
 	}
+	out := copyExpandable(body, t.mqtt)
 	m := t.mqtt
 	expandAll(out, m, false)
 	if !document {
@@ -224,7 +227,12 @@ func truthy(v any) bool {
 	}
 }
 
-// scalarText renders a non-string `~` value; core would use Python's str().
+// scalarText renders a non-string `~` value as Python's str() does in core's
+// f-string, as far as a decoded JSON value allows (HQ-P2-disc-61): a
+// fraction as Python's repr (exponent form below 1e-4 and from 1e16 on); a
+// whole number as an integer, which is right for a JSON integer and wrong
+// for a JSON float written `1.0` (Python prints `1.0`) — encoding/json
+// cannot tell the two apart; a list or an object only approximately.
 func scalarText(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -235,6 +243,13 @@ func scalarText(v any) string {
 		}
 		return "False"
 	case float64:
+		if x == math.Trunc(x) && math.Abs(x) < 1e16 {
+			return strconv.FormatFloat(x, 'f', -1, 64)
+		}
+		if a := math.Abs(x); a != 0 && (a < 1e-4 || a >= 1e16) {
+			// Python's repr: shortest digits, a two-digit exponent at least.
+			return strconv.FormatFloat(x, 'e', -1, 64)
+		}
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	default:
 		return fmt.Sprint(x)

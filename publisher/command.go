@@ -149,6 +149,11 @@ const DefaultCommandMaxQueued = 1024
 // topic bytes of queued commands: see [CommandConfig.MaxQueuedBytes].
 const DefaultCommandMaxQueuedBytes = 4 << 20
 
+// DefaultCommandStopDrain is how long [CommandRouter.Stop] keeps running
+// accepted commands before it discards the rest: see
+// [CommandConfig.StopDrain].
+const DefaultCommandStopDrain = 5 * time.Second
+
 // Command is one inbound message the router has routed to a handler.
 //
 // A struct rather than the flat [Handler] triple, because a command handler
@@ -416,6 +421,19 @@ type CommandConfig struct {
 	// [DefaultCommandMaxQueuedBytes]; a negative value means no bound.
 	MaxQueuedBytes int
 
+	// StopDrain bounds how long [CommandRouter.Stop] keeps running the
+	// commands it accepted before it was called (decision 74). Within it,
+	// an ordinary shutdown still finishes what the router accepted; past
+	// it, the commands not yet started are discarded and counted into
+	// [CommandRouter.Dropped], the one running finishes. The budget is the
+	// router's, not the caller's context: a shutdown context has usually
+	// ended by the time Stop runs, and accepted commands would otherwise
+	// be dropped on every ordinary stop. Without it, Stop takes as long as
+	// a full queue takes — [CommandConfig.MaxQueued] commands per worker,
+	// each as slow as its handler. Zero means [DefaultCommandStopDrain]; a
+	// negative value means no bound.
+	StopDrain time.Duration
+
 	// DeliverRetained lets retained messages through to handlers.
 	//
 	// Off by default, and the default is the measured one. Home Assistant
@@ -596,6 +614,11 @@ type CommandRouter struct {
 	unroutable noise
 	// rejected limits the warning for a `set` payload that does not parse.
 	rejected noise
+	// afterStop, superseded and retainedDrop limit the debug lines for a
+	// delivery dropped after Stop, to an overlapping route, and for being
+	// retained: a peer repeats each at line rate, and one `loglevel`
+	// message makes debug visible.
+	afterStop, superseded, retainedDrop noise
 }
 
 // NewCommandRouter builds a router over tr. A nil transport panics here
@@ -623,6 +646,9 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 	}
 	if cfg.MaxQueued == 0 {
 		cfg.MaxQueued = DefaultCommandMaxQueued
+	}
+	if cfg.StopDrain == 0 {
+		cfg.StopDrain = DefaultCommandStopDrain
 	}
 	if cfg.MaxQueuedBytes == 0 {
 		cfg.MaxQueuedBytes = DefaultCommandMaxQueuedBytes
@@ -1076,7 +1102,10 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 	// Outside r.mu: close drains, so it blocks on whatever a handler is
 	// doing, and a handler may call the router's non-blocking methods
 	// (Route, Claims, Filters, Dropped) meanwhile.
-	pool.close()
+	if n := pool.closeWithin(r.cfg.StopDrain); n > 0 {
+		r.log.Warn("publisher.command.stop_discarded",
+			slog.Int("commands", n), slog.Duration("drain", r.cfg.StopDrain))
+	}
 	return errors.Join(errs...)
 }
 
@@ -1267,11 +1296,15 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 	out := r.deliverLocked(filter, topic, payload, retained)
 	switch out.kind {
 	case deliverAfterStop:
-		r.log.Debug("publisher.command.after_stop", peerAttr("topic", topic))
+		if n, ok := r.afterStop.tick(); ok {
+			r.log.Debug("publisher.command.after_stop", peerAttr("topic", topic), slog.Uint64("count", n))
+		}
 	case deliverSuperseded:
-		r.log.Debug("publisher.command.superseded",
-			peerAttr("topic", topic), slog.String("filter", filter),
-			slog.String("winner", out.winner))
+		if n, ok := r.superseded.tick(); ok {
+			r.log.Debug("publisher.command.superseded",
+				peerAttr("topic", topic), slog.String("filter", filter),
+				slog.String("winner", out.winner), slog.Uint64("count", n))
+		}
 	case deliverUnroutable:
 		// Nothing claims it. A shared broker carries traffic that is not
 		// this consumer's, and a route removed while its subscription
@@ -1285,7 +1318,9 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 				peerAttr("topic", topic), slog.String("filter", filter), slog.Uint64("count", n))
 		}
 	case deliverRetainedDrop:
-		r.log.Debug("publisher.command.retained_drop", peerAttr("topic", topic))
+		if n, ok := r.retainedDrop.tick(); ok {
+			r.log.Debug("publisher.command.retained_drop", peerAttr("topic", topic), slog.Uint64("count", n))
+		}
 	case deliverQueued:
 		r.logPush(topic, out.push)
 	}

@@ -32,6 +32,34 @@ fine, because a change here moves them.
 
 ### Added
 
+- `discovery.InspectDocument`: `Inspect` for a device document as read off
+  the wire, which never passes through a `Bundle`. It recognises a
+  migration request first (no finding), then applies the document-level
+  rules Home Assistant 2026.11.3 applies before it builds a component —
+  the key sets of the document, `device`, `origin` and each
+  `child_devices` entry, the required `device`, `origin` and
+  `origin.name`, components or child devices present, each component an
+  object with a platform admitted there and a `unique_id` on an entity,
+  unique component ids and child identifiers, the shared options' values —
+  each a document-scope error, then judges each component as core builds
+  it.
+- `discovery.DocumentComponents` and `DocumentComponent`: a device
+  document's components as Home Assistant builds them — the document's
+  shared options merged where the component sets none
+  (`DocumentComponent.Inherited` names them), then the component's `~`
+  applied, with the document's `device` (and the child's `child_device`)
+  and `origin`.
+- `discovery.KindTopic`: a topic value core's topic validators refuse
+  (not a string, empty, over 65 535 bytes, a NUL, a control character or a
+  non-character, a misplaced wildcard on a subscribed topic, any wildcard
+  on a published one).
+- `CommandConfig.StopDrain` (default `DefaultCommandStopDrain`, 5 s;
+  negative means no bound): how long `CommandRouter.Stop` keeps running the
+  commands it accepted before it discards the rest, counted into `Dropped`
+  and logged once as `publisher.command.stop_discarded`. The budget is the
+  router's, not the caller's context, so an ordinary shutdown still runs
+  what was accepted.
+
 - `CommandConfig.MaxQueued` and `CommandConfig.MaxQueuedBytes` bound the
   commands waiting on one router worker (defaults
   `DefaultCommandMaxQueued` = 1 024 jobs and
@@ -41,9 +69,12 @@ fine, because a change here moves them.
   The first refusal of an overflow logs `publisher.command.overflow`; the
   overflow ends, logging `publisher.command.overflow_ended` with the number
   refused, with the first command accepted while the queue is at or below
-  half its bounds. `Stop` still drains every accepted command.
+  half its bounds. `Stop` drains accepted commands on the budget
+  `CommandConfig.StopDrain` (below).
 - `Config.BirthCooldown` (default `DefaultBirthCooldown`, 10 s; negative
-  means none): the least time between two birth-triggered replays. Births
+  means none): the least time between the end of one birth-triggered
+  replay and the start of the next, so a replay longer than the cooldown
+  still rests for a full cooldown. Births
   inside it, or while a replay runs, fold into one trailing replay at its
   end, so the last birth is never lost.
 - `InstanceConfig.RestartLatch` (default `DefaultRestartLatch`, 30 s, the
@@ -126,6 +157,109 @@ fine, because a change here moves them.
   for a longer topic, which MQTT cannot carry.
 
 ### Changed
+
+- **Behaviour:** `Inspect` and `InspectBody` report per-entity refusals core
+  makes by value that they did not model, each an error on the entity, so
+  `Contain` withholds such a component: topic values (`KindTopic`), `qos`
+  outside 0–2, `expire_after` below 0, a list or object where core expects
+  a string, a text entity's `max` above 255 or `min` above `max`; in the
+  per-entity form also a `device` block with an unknown key, a nested
+  identifier or no identity, a malformed `child_device`, and an `origin`
+  without `name`. A per-entity `via_device` naming the device's own
+  identifier is a warning (`KindViaDevice`), as in a bundle.
+- **Behaviour:** `origin.support_url` accepts the `homeassistant` scheme:
+  core validates it with `cv.configuration_url`, as the device's
+  `configuration_url`. It was refused before.
+- **Behaviour:** `ErrDeviceCollision` follows Home Assistant's device
+  registry: two device blocks are one device when an identifier or a
+  connection (a MAC compared in its normalised form) is shared. A document
+  whose identifier or connection another document's device or child
+  device holds is refused — Home Assistant would merge the two devices —
+  and the same device republished with its identifiers reordered, an
+  identifier added, or its MAC written in another case or format passes.
+  Migration: a bridge that reports two physical devices under one
+  placeholder MAC (`00:00:00:00:00:00`) or one shared alternate identifier
+  now sees the second refused; drop the shared value from one of them.
+- **Behaviour:** a NaN or infinity inside a composite state value is "no
+  value" where the slot can say so: an element of a map or slice of
+  interfaces (an attribute map, a `payload.For` harvest) is published as
+  `null` with the rest of the value. One in a typed slot (a `[]float64`, a
+  struct field) refuses the publish with `ErrNonFiniteValue` instead of
+  encoding/json's error; the status object refuses any composite carrying
+  one.
+- **Behaviour:** `CommandRouter.Stop` no longer runs every accepted
+  command whatever it takes: it stops after `CommandConfig.StopDrain`
+  (5 s by default) and discards what has not started.
+- **Behaviour:** `Config.BirthPayload` is trimmed as the received payload
+  is; a blank one means the default `online`.
+- **Behaviour:** `StatePublisher` carries a reset epoch: a write in flight
+  across `Reset` settles ungated, so the same value goes out once more on
+  the new connection (envelope and status object). Over a `Generational`
+  transport a `StatePublisher` (from `StateFor` or `NewStatePublisher`)
+  resets itself on the first call after a reconnect, as `Runtime` does.
+- **Behaviour:** `ExpandBody` copies only the maps it rewrites (the body,
+  `availability` entries, `origin`, `device`, `child_device`, each
+  `child_devices` entry, each component); every other value — an unknown
+  key's subtree, a list of options — is shared with the input. A caller
+  that modifies a nested value of the result in place copies it first.
+- `ExpandBody` renders a numeric `~` as Python does in core's f-string
+  where the decoded value allows it (`1e+20`, `1.5e-05`); a whole number
+  stays an integer.
+- `ParseSet` finds `val` in one pass over the top level of the object
+  instead of decoding every key into a map; the result is unchanged, the
+  work per payload is bounded by its size.
+- `Runtime.Close` and the rebuild-per-connection recommendation state the
+  retire order: close the old runtime (and cancel its sweep) before the new
+  one calls `WatchBirth`, since the birth subscription is taken down by
+  its filter.
+- `RenderRawValue` states Home Assistant's 255-character limit on a state.
+- `hacheck` judges a device document as Home Assistant does: a document
+  core drops whole (no `origin`, an unknown key at the document, device,
+  origin or child-device level, `~` at the document level, a wildcard
+  shared `command_topic`, …) is blocking; each
+  component is judged as core builds it, with the document's shared
+  options inherited (a platform that does not know one strips it
+  silently, so it is not reported); and `Inspect`'s later rules (unit
+  against device class, number bounds, topic values, …) are reported
+  beside `ValidateBody`'s. `hadoctor` reads inherited state and command
+  topics, and reports a document core refuses whole as `malformed-config`
+  without counting its components as entities.
+- `hacheck` and `hadoctor` report a config Home Assistant cannot parse —
+  invalid UTF-8, a lone surrogate escape, nesting deeper than 1 024 levels
+  (core's JSON parser, orjson 3.13.0, refuses each) — instead of calling it
+  clean, and bound the decode work per config payload (at most 1 MiB and
+  100 000 values), reporting a larger one as not checked.
+- `hadoctor` judges a capture by what is retained at its end: a later
+  config on a topic replaces the earlier one and a retraction removes it,
+  so a live capture no longer reports retracted entities and a correctly
+  done migration is no form conflict; a form conflict needs the same
+  platform and unique id. A capture whose configs were all retracted exits
+  0. A retained discovery migration request is not an entity: `hadoctor`
+  reports it as the advisory kind `migration-request`, `hacheck` as an
+  advisory finding.
+- `hacheck` prints at most 200 findings per record and clips a finding's
+  text to 512 bytes; `hadoctor` clips a diagnosis's text and names at most
+  three topics per form in a form conflict, with a count of the rest.
+- README: the broker ACL table names `Config.BirthTopic`
+  (`homeassistant/status` by default) as the birth topic.
+- **Behaviour:** `Runtime.Sweep` no longer clears or forgets a document
+  published beside its retraction: a `Publish` or `PublishBundle` of a
+  topic the sweep is retracting waits for that retraction (one round
+  trip), and the document keeps its declared state, its claims and the
+  per-entity configs it keeps. A retraction (`Retract`, an empty
+  `Publish`, the supersede step, the sweep) forgets a config only while no
+  newer write of the same topic has started, and the claims of a published
+  device document survive a failed publish or a retraction of the same
+  topic that finishes beside it. When a newer write overtakes a retraction
+  or a write fails, the dedup gate of the topic opens, so the next
+  identical publish goes out.
+- A `Sweep` or a supersede snapshot that gives up waiting for the snapshot
+  slot leaves no goroutine behind.
+- The router's and the maintenance handler's per-message diagnostics are
+  limited per kind at debug level as at warn level.
+- The supersede snapshot keeps a fixed-size hash per retained config, at
+  most 65 536 of them per connection; past that the connection takes the
+  blind supersede round and warns once.
 
 - **Behaviour:** `CommandConfig.QueueDepth` no longer warns once per job
   past the soft depth: `publisher.command.backlog` is logged when the depth

@@ -66,12 +66,22 @@ type Envelope struct {
 // 0x7FC00000, say) is "no value": it renders as `null`, the empty state,
 // rather than failing the marshal and leaving the previous value retained.
 // The raw encoding renders it as `None` ([RenderRawValue]) and the status
-// object refuses it ([ErrNonFiniteValue]): one rule, three spellings.
+// object refuses it ([ErrNonFiniteValue]): one rule, three spellings. Inside
+// a composite value the same rule holds where the slot can be `null` (an
+// element of a map or slice of interfaces, as a `payload.For` harvest is);
+// one in a typed slot refuses the marshal with [ErrNonFiniteValue].
 func (e Envelope) JSON() ([]byte, error) {
 	if nonFinite(e.Value) {
 		e.Value = nil
 	}
 	b, err := json.Marshal(&e)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		// Only after a failed marshal: a finite value pays nothing.
+		if e.Value, err = noValueInside(e.Value); err == nil {
+			b, err = json.Marshal(&e)
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("publisher: marshal state envelope: %w", err)
 	}
@@ -328,6 +338,14 @@ type StatePublisher struct {
 	// does.
 	writes map[string]uint64
 	clock  uint64
+	// epoch counts resets (HQ-P2-conc-102): a write in flight across a
+	// [StatePublisher.Reset] may have gone to the connection the reset is
+	// about, so it settles ungated, as the runtime's memo writes do.
+	epoch uint64
+	// gen is the [Generational] transport's connection generation last
+	// seen (HQ-P2-api-103); genSeen says gen holds one.
+	gen     uint64
+	genSeen bool
 
 	latMu   sync.Mutex
 	samples []time.Duration
@@ -407,6 +425,8 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 }
 
 // StateFor builds a state publisher sharing r's transport, QoS and logger.
+// Over a [Generational] transport it resets itself on a reconnect, as r
+// does.
 //
 // The composition root that already has a [Runtime] has also already decided
 // which client, which QoS and which logger this process publishes with, and
@@ -484,6 +504,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	if err := p.guard(topic); err != nil {
 		return false, err
 	}
+	p.checkGeneration()
 
 	p.mu.Lock()
 	previous := p.published[topic]
@@ -491,7 +512,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 		p.mu.Unlock()
 		return false, nil
 	}
-	stamp := p.stampLocked(topic)
+	stamp, epoch := p.stampLocked(topic), p.epoch
 	p.mu.Unlock()
 
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
@@ -513,7 +534,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// on top of that costs index membership, and each of these maps is also
 	// its plane's topic list, republish worklist and ownership set.
 	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp}
+	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp && p.epoch == epoch}
 	// Bytes written past the status-object path describe nothing the value
 	// memory could compare against.
 	delete(p.status, topic)
@@ -836,6 +857,7 @@ func hasFoldedPrefix(t, prefix string) bool {
 // replay for the fleet behind it. A cancelled context stops the walk rather
 // than turning every remaining topic into an error.
 func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
+	p.checkGeneration()
 	p.mu.Lock()
 	topics := make([]string, 0, len(p.published))
 	for t := range p.published {
@@ -954,11 +976,39 @@ func (p *StatePublisher) Forget(topics ...string) {
 func (p *StatePublisher) Reset() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.resetLocked()
+}
+
+// resetLocked is [StatePublisher.Reset] for a caller that holds p.mu.
+func (p *StatePublisher) resetLocked() {
+	p.epoch++
 	for t, e := range p.published {
 		e.gated = false
 		p.published[t] = e
 		// A replay in flight must not close the gate this opens.
 		p.stampLocked(t)
+	}
+}
+
+// checkGeneration resets the publisher when its transport is [Generational]
+// and has reconnected since the last call, as [Runtime] does
+// (HQ-P2-api-103): a [StateFor] publisher shares the runtime's transport and
+// so its connection, and a value the old connection may have lost must not
+// stay deduped. The first sighting only records the generation.
+func (p *StatePublisher) checkGeneration() {
+	g, ok := p.tr.(Generational)
+	if !ok {
+		return
+	}
+	current := g.ConnectionGeneration()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case !p.genSeen:
+		p.gen, p.genSeen = current, true
+	case p.gen != current:
+		p.gen = current
+		p.resetLocked()
 	}
 }
 
@@ -1115,6 +1165,11 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 // its last digits. This renders the shortest decimal that round-trips
 // instead. Anything not a Go scalar falls through to JSON.
 //
+// A string longer than 255 characters is published as it is; Home
+// Assistant sets the entity to `unknown` and logs a warning for every such
+// state (components/mqtt/util.py:422-441, core.py:203-210 at 2026.11.3), so
+// a bridge relaying free device text shortens it first (HQ-P2-data-60).
+//
 // A non-finite float renders as `None`, the payload Home Assistant's MQTT
 // sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
 // const.py:387 at 2026.11.3); `NaN` or `+Inf` would be rejected by its
@@ -1149,7 +1204,7 @@ func RenderRawValue(v any) ([]byte, error) {
 	case float64:
 		return []byte(strconv.FormatFloat(x, 'f', -1, 64)), nil
 	}
-	b, err := json.Marshal(v)
+	b, err := marshalNoValue(v)
 	if err != nil {
 		return nil, fmt.Errorf("publisher: render raw value: %w", err)
 	}

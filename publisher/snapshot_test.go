@@ -242,9 +242,9 @@ func TestSupersedeSnapshotFailureIsRememberedForTheConnection(t *testing.T) {
 		t.Fatalf("retractions = %d, want the blind round over 3×2 components", n)
 	}
 	r.Reset()
-	b := testBundle()
-	b.NodeID = "ccu_jkl"
-	if _, err := r.PublishBundle(ctx, b); err != nil {
+	// A device of its own: testBundle's device under another node id
+	// would be the same device in Home Assistant's registry (decision 75).
+	if _, err := r.PublishBundle(ctx, testBundleFor("ccu_jkl")); err != nil {
 		t.Fatal(err)
 	}
 	if n := tr.subscribes.Load(); n != 2 {

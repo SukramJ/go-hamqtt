@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // commandPool runs command handlers on a fixed set of workers so the
@@ -289,6 +290,39 @@ func (p *commandPool) close() {
 		q.close()
 	}
 	p.wg.Wait()
+}
+
+// closeWithin is [commandPool.close] on a budget: it stops accepting jobs
+// and lets the workers drain for at most budget, then discards what has not
+// started ([commandPool.discard]) and returns how many it discarded. It
+// still waits for the jobs running at that moment. A negative budget is
+// close.
+func (p *commandPool) closeWithin(budget time.Duration) int {
+	if p == nil {
+		return 0
+	}
+	if budget < 0 {
+		p.close()
+		return 0
+	}
+	for _, q := range p.queues {
+		q.close()
+	}
+	drained := make(chan struct{})
+	go func() {
+		p.wg.Wait()
+		close(drained)
+	}()
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	select {
+	case <-drained:
+		return 0
+	case <-timer.C:
+	}
+	n := p.discard()
+	<-drained
+	return n
 }
 
 // flush blocks until every job enqueued before this call has run, by driving
