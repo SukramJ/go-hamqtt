@@ -79,6 +79,12 @@ An Opus read of `34b5ee9..5daac13`, probes on copies: no high or medium.
 The full gate also found `TestPackageImportsStayInsideTheCut` red on the new
 `script/citecheck` (an entry was missing); added.
 
+CI on the pull request: `test (ubuntu-latest)` failed once in
+`TestACancelledSlotWaiterLeavesNoGoroutine` (HQ-P2-bound-105's guard): it
+compared the process's `runtime.NumGoroutine` and saw one goroutine more,
+not of the runtime. It now counts the goroutines inside a `*Runtime` method
+(bite: the pre-phase-2 parked-waiter shape → 100 counted).
+
 ## Break ledger
 
 None. Behaviour changes, all additive or diagnostic: the sweep's
