@@ -68,7 +68,7 @@ decision).
 | 8 | No counterpart: row 8 concerns a go-mqtt `/v2`; go-mqtt cut none (go-mqtt decision 46, v1.9.0) |
 | 5 | The go-fabric-server audit waits for all five libraries |
 | 6 | The consuming bridge and its configuration trusted, including the device data it hands to `model`/`discovery`; the broker, every publisher on a subscribed topic (commands, maintenance, birth, retained configs under the discovery prefix) and a capture fed to `hacheck`/`hadoctor` not |
-| 7 | As written; this repository's `CLAUDE.md` is stricter (`CLAUDE.md:133`, `:156-163`, `:192-193`, `:273`; `README.md`, "Method per phase") |
+| 7 | As written; this repository's `CLAUDE.md` is stricter (`CLAUDE.md:133`, `:156-163`, `:190-191`, `:271`; `README.md`, "Method per phase") |
 | 9, 16 | Done here: the Dependabot gate merged as #62 (`2f7f8f7`, in the baseline `f65d57d`); phase 0 reads it, it does not redo it |
 | 10, 19 | Applied here in the family sweep (required checks `lint`, `test` × 3, `codeql (go)` on app 15368, `enforce_admins`, `release tags` ruleset, SHA pinning, actions allow-list, immutable releases; measured 2026-11-30, `README.md`, "Facts the cut rests on"); phase 0 reads them back as evidence. A new CI job (`fuzz-smoke`, `cover-check`, `vuln`) joins the required checks by one exact `gh api` call with the full list |
 | 11–15, 17, 18 | go-ha-catalog and go-modbus only; no counterpart here (no App, no PAT, no regeneration job, no environment). Row 18's 2026.11 model reaches this module through go-ha-catalog v0.5.0's tables (`MQTT.EntityPlatforms`, `BundleDeviceInfoSchema`, `ChildDeviceDiscoverySchema`, the one-of rules) |
@@ -88,7 +88,7 @@ wave here.
 | Windows checks out text with CRLF; a test that compares committed bytes needs `.gitattributes` or a line-ending-neutral comparison | No `.gitattributes` at the baseline; `discovery/gen_fields.go` (diffed by `generate-check`), test fixtures and any new fuzz corpus are the committed bytes to check |
 | A test helper that reads state after starting the goroutine it races with flakes on Windows | `TestSweepTrimsTheWindowToTheBudget` failed on Windows once (`publisher/sweep_test.go:184-198`, run 45718613336); phase 0 sweeps the timing tests of `publisher` for the class |
 | `actions/setup-python` needs a minor version the runner image has, not a patch | No Python here; applies only if a cross-check against core's own validator is added |
-| A sub-agent must not run the full gate or a repo-wide lint | Also this repository's rule (`CLAUDE.md:192-193`); the coordinator runs the gates in phase 0 too |
+| A sub-agent must not run the full gate or a repo-wide lint | Also this repository's rule (`CLAUDE.md:190-191`); the coordinator runs the gates in phase 0 too |
 | Held wording stays out of commit subjects, `CHANGELOG.md` and docs until the fix merges | Migration notes included |
 | Release only from a commit on `main`; concurrency per event; `timeout-minutes`; `go-version-file` | go-modbus MB-P1-sup-52, -53, -56; `go-version-file` is in place here (`ci.yml:44`), the rest read in phase 0 and 3 |
 | Run `gofumpt -l` and `golangci-lint` on a merge before the full gate: sed-inserted imports break the grouping, and `typeDefFirst`, SA4000 and `thelper` fire on merged code that each branch passed | Every integration of an implementer's branch or a scripted edit; `make generate` too, since it formats `gen_fields.go` (`Makefile:50-53`) |
