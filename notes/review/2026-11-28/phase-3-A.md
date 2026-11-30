@@ -430,7 +430,9 @@ pinned today (`A-tools/consumers.out`, `A-cons/loom-vet.txt`).
 | low | 4 (test-01, test-03, test-04, test-05) |
 | note | 9 |
 
-Held: none (`held/phase-3-A-held.md` not written).
+Held: none (`held/phase-3-A-held.md` not written). The verifier held the production half of HQ-P3-test-04
+(`phase-3-verify-held.md`); it is fixed in the same pull request (`68ed84c`),
+which publishes this report.
 
 ## Carried items: outcome
 
