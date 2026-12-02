@@ -81,6 +81,7 @@ components/mqtt/util.py:251-290	components/mqtt/util.py:251-290	d699d0068408e019
 components/mqtt/util.py:251-336	components/mqtt/util.py:251-336	53997ca316abba37
 components/mqtt/util.py:353-365	components/mqtt/util.py:353-365	0df990a29e9de9f0
 components/mqtt/util.py:422-441	components/mqtt/util.py:422-441	fd4cf1fdfeb83cb3
+components/mqtt/util.py:502-533	components/mqtt/util.py:502-533	f5651c9793f7f89f
 components/mqtt/vacuum.py:182	components/mqtt/vacuum.py:182-182	51af60cf5cab2832
 config_validation.py:451-458	helpers/config_validation.py:451-458	f547506a9193885b
 config_validation.py:826-847	helpers/config_validation.py:826-847	5f4fb5f77f09c063
@@ -105,6 +106,9 @@ helpers/config_validation.py:663-678	helpers/config_validation.py:663-678	e6a2c7
 helpers/config_validation.py:826-847	helpers/config_validation.py:826-847	5f4fb5f77f09c063
 helpers/config_validation.py:826-852	helpers/config_validation.py:826-852	df528d4b17457f8e
 helpers/device_registry.py:1543-1570	helpers/device_registry.py:1543-1570	049b14bf81064e29
+helpers/device_registry.py:2645-2649	helpers/device_registry.py:2645-2649	791c3c49464975ac
+helpers/device_registry.py:2831-2835	helpers/device_registry.py:2831-2835	b7076dc34175dc5a
+helpers/device_registry.py:3606-3617	helpers/device_registry.py:3606-3617	00922fca8058d711
 helpers/device_registry.py:506-523	helpers/device_registry.py:506-523	899fba41145469cf
 helpers/device_registry.py:506-535	helpers/device_registry.py:506-535	ac4d9dfc75d25111
 helpers/entity.py:1483-1488	helpers/entity.py:1483-1488	883af0bd12a5db36

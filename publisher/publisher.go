@@ -482,6 +482,13 @@ type Runtime struct {
 	// the same topic cannot take the latter's claims with it
 	// (HQ-P2-conc-101).
 	uniqueRefs map[string]int
+	// shared indexes the identity claims of documents that share their
+	// device on purpose ([discovery.Bundle.SharedDevice]): per claim, each
+	// holder — a topic with the identity signature it holds the claim
+	// under — and how many times it holds it (its owner and its open
+	// reservations, as uniqueRefs counts them). A key is in uniques or in
+	// shared, never in both for two different topics. Guarded by mu.
+	shared map[string]map[sharedHold]int
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -593,6 +600,7 @@ func New(tr Transport, cfg Config) *Runtime {
 		keptCount:    map[string]int{},
 		owners:       map[string]bundleOwner{},
 		uniques:      map[string]string{},
+		shared:       map[string]map[sharedHold]int{},
 		smartHome:    smartHome,
 		connected:    discovery.ConnectedBroker,
 	}
@@ -896,9 +904,12 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // no connection with the document already there; an identifier or a
 // connection another document's device (or child device) already holds;
 // or a (platform, unique_id) pair another device's document already
-// carries. Identity follows Home Assistant's device registry: two device
-// blocks are the same device when any identifier or any connection — a MAC
-// compared in its normalised form — is the same
+// carries. A document with [discovery.Bundle.SharedDevice] set may share
+// its device's identifiers and connections with other documents that set
+// it too, when both devices carry the identical set of them; every other
+// claim stays one document's. Identity follows Home Assistant's device
+// registry: two device blocks are the same device when any identifier or
+// any connection — a MAC compared in its normalised form — is the same
 // (helpers/device_registry.py:506-535, :1543-1570 at 2026.11.3), so a
 // republish with the identifiers reordered or the MAC written in another
 // case is the same device. Home Assistant would overwrite the first
@@ -924,7 +935,21 @@ type bundleOwner struct {
 	// (platform, unique_id) pairs, and the identity claims of the device
 	// and of each child device the document encodes.
 	uniques map[string]bool
+	// shared is the document's [discovery.Bundle.SharedDevice], and sig
+	// its device's identity set in one string (the sorted claims of ids):
+	// two shared documents may hold the same identity claims only under
+	// the same sig.
+	shared bool
+	sig    string
 }
+
+// sharedHold is one holder of a shared identity claim.
+type sharedHold struct{ topic, sig string }
+
+// sharesIdentity reports whether key is one of o's own identity claims and
+// o shares them: such a key lives in [Runtime.shared], every other one in
+// [Runtime.uniques].
+func (o bundleOwner) sharesIdentity(key string) bool { return o.shared && o.ids[key] }
 
 // identityClaim prefixes the identity entries of [bundleOwner.uniques]; a
 // unique-id entry starts with its platform, which never starts with it.
@@ -973,6 +998,10 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 	}
 	for k := range o.ids {
 		o.uniques[k] = true
+	}
+	if b.SharedDevice && len(o.ids) > 0 {
+		o.shared = true
+		o.sig = strings.Join(slices.Sorted(maps.Keys(o.ids)), "\x02")
 	}
 	// A child device is a device of its own in the registry; only the
 	// children the document encodes (those carrying a component) reach it.
@@ -1024,6 +1053,9 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 	for _, key := range slices.Sorted(maps.Keys(o.uniques)) {
 		other, held := r.uniques[key]
 		if !held || other == topic {
+			other, held = r.sharedConflictLocked(topic, o, key)
+		}
+		if !held {
 			continue
 		}
 		if claim, ok := strings.CutPrefix(key, identityClaim); ok {
@@ -1039,10 +1071,33 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 		return fmt.Errorf("%w: %s unique_id %q is already in %s", ErrDeviceCollision, platform, uid, other)
 	}
 	for key := range o.uniques {
+		if o.sharesIdentity(key) {
+			holds := r.shared[key]
+			if holds == nil {
+				holds = map[sharedHold]int{}
+				r.shared[key] = holds
+			}
+			holds[sharedHold{topic, o.sig}]++
+			continue
+		}
 		r.uniques[key] = topic
 		r.uniqueRefs[key]++
 	}
 	return nil
+}
+
+// sharedConflictLocked returns a topic other than topic that holds key as a
+// shared identity claim o may not join: o does not share key, or shares it
+// under another identity set than that holder. Holds of topic itself are
+// o's own earlier document or reservations and never conflict.
+func (r *Runtime) sharedConflictLocked(topic string, o bundleOwner, key string) (string, bool) {
+	var other string
+	for h := range r.shared[key] {
+		if h.topic != topic && (!o.sharesIdentity(key) || h.sig != o.sig) && (other == "" || h.topic < other) {
+			other = h.topic
+		}
+	}
+	return other, other != ""
 }
 
 // settleOwnerLocked ends a reservation: on success o becomes the topic's
@@ -1051,27 +1106,41 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // the owner or another reservation of the same topic — still has it.
 func (r *Runtime) settleOwnerLocked(topic string, o bundleOwner, ok bool) {
 	if !ok {
-		r.dropClaimsLocked(topic, o.uniques)
+		r.dropClaimsLocked(topic, o)
 		return
 	}
 	if prev, had := r.owners[topic]; had {
-		r.dropClaimsLocked(topic, prev.uniques)
+		r.dropClaimsLocked(topic, prev)
 	}
 	r.owners[topic] = o
 }
 
 // releaseOwnerLocked drops what a retracted document claimed. A
-// reservation of a publish still in flight keeps its own claims.
+// reservation of a publish still in flight keeps its own claims, and so
+// does every other document sharing the device: a shared identity claim
+// leaves the index only with its last holder.
 func (r *Runtime) releaseOwnerLocked(topic string) {
 	if prev, had := r.owners[topic]; had {
-		r.dropClaimsLocked(topic, prev.uniques)
+		r.dropClaimsLocked(topic, prev)
 		delete(r.owners, topic)
 	}
 }
 
-// dropClaimsLocked lets one holder of topic go of keys.
-func (r *Runtime) dropClaimsLocked(topic string, keys map[string]bool) {
-	for key := range keys {
+// dropClaimsLocked lets one holder of topic, o, go of its claims.
+func (r *Runtime) dropClaimsLocked(topic string, o bundleOwner) {
+	for key := range o.uniques {
+		if o.sharesIdentity(key) {
+			h := sharedHold{topic, o.sig}
+			holds := r.shared[key]
+			holds[h]--
+			if holds[h] <= 0 {
+				delete(holds, h)
+			}
+			if len(holds) == 0 {
+				delete(r.shared, key)
+			}
+			continue
+		}
 		if r.uniques[key] != topic {
 			continue
 		}

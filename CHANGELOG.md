@@ -32,6 +32,39 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Added
+
+- `discovery.Bundle.SharedDevice`: an explicit, per-document opt-in that
+  lets several device documents of one runtime describe the same device on
+  purpose — a hub card split over several node ids, each document with its
+  own entities. Without it `Runtime.PublishBundle` refuses the second such
+  document with `ErrDeviceCollision`, as before; with it set, Home
+  Assistant's device registry merges the documents into one device, which
+  is the intent. Not part of the payload.
+  - **The same device** is the identical set of identifiers and connections
+    (a MAC compared after `format_mac`, order irrelevant). Home Assistant
+    looks a device up by any one of them and merges what a later document
+    adds (helpers/device_registry.py:1543-1570, :2645-2649, :2831-2835,
+    :3606-3617 at 2026.11.3), so a document that shares one identifier but
+    not the set is a second device the registry would fold into the first;
+    it stays refused.
+  - **Both sides must opt in.** A document without the flag keeps v0.42.0's
+    answer whichever was published first, so setting it on some documents
+    cannot pull another document's device into the merge.
+  - **Unchanged with the flag on:** a (platform, unique_id) pair in two
+    documents, a node id whose document holds a different device, and a
+    child device's identifiers held by another document are still refused.
+  - **Retract:** retracting one of the documents releases its own claims
+    only; the device stays claimed until the last of them is gone. Home
+    Assistant keeps the device while any entity is left on it
+    (components/mqtt/util.py:502-533 at 2026.11.3).
+  - Per document rather than per runtime (`Config`) so a runtime can share
+    its hub device and still refuse an accidental collision everywhere else,
+    and as a field rather than an option argument because consumers declare
+    `PublishBundle(ctx, *discovery.Bundle) (bool, error)` in interfaces of
+    their own, which a variadic parameter would no longer satisfy.
+    `discovery.Contain` carries the flag into the contained copy.
+
 ## [0.42.0] - 2026-11-30
 
 ### Added

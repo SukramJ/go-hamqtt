@@ -422,6 +422,23 @@ type Bundle struct {
 	ChildDevices []ChildDeviceInfo `json:"-"`
 	ChildOf      map[string]string `json:"-"`
 
+	// SharedDevice says this document is one of several that describe the
+	// same device on purpose, and Home Assistant's device registry is meant
+	// to merge them into one device. Not part of the payload; it is read
+	// only by [sukramj.dev/go-hamqtt/publisher.Runtime.PublishBundle], which
+	// otherwise refuses a second document for a device another document
+	// already holds (ErrDeviceCollision there).
+	//
+	// A document may share its device only with documents that set it too
+	// and whose device carries the identical set of identifiers and
+	// connections (a MAC compared in its normalised form). A document that
+	// shares one identifier but not the whole set describes another device
+	// that Home Assistant would merge anyway, and is still refused, as are a
+	// (platform, unique_id) pair in two documents and a node id another
+	// device's document holds. Child devices are not shared: a child
+	// device's identifiers stay the claim of one document.
+	SharedDevice bool `json:"-"`
+
 	// QoS, if set, applies to every component that does not set its own.
 	QoS *int `json:"qos,omitempty"`
 }
