@@ -440,11 +440,15 @@ type Bundle struct {
 	// shared: a child device's identifiers stay the claim of one document.
 	//
 	// The set may change while it is shared: a document that already shares
-	// it may be republished with a superset or a subset of it, so its
-	// documents can move one at a time to a new identifier or connection.
-	// Until all of them have moved, a new document joins only with the set
-	// every holder carries, and two documents moving to sets neither of
-	// which contains the other are refused.
+	// it may be republished with a set that is a superset or a subset of
+	// the set of every other document holding any identifier or connection
+	// it had or now has, so its documents can move one at a time to a new
+	// identifier or connection and the sets stay nested. A move that would
+	// leave two documents with sets neither of which contains the other is
+	// refused — it would split the device's documents into two groups. To
+	// replace an identifier, every document first takes the union, then
+	// every document drops the old one. A new document joins only with the
+	// identical set of every holder, so not while the documents disagree.
 	SharedDevice bool `json:"-"`
 
 	// QoS, if set, applies to every component that does not set its own.

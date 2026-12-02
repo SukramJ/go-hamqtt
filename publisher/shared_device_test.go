@@ -422,3 +422,74 @@ func TestSharedDocumentsPublishedConcurrently(t *testing.T) {
 		checkClaimIndex(t, r)
 	}
 }
+
+// A move must not split the device's documents into two groups. With
+// {X,Y} on A and B, A may move to {X}; B moving to {Y} would then leave
+// A={X} and B={Y}, no key in common, one Home Assistant device: B's move
+// is refused because a key it drops (X) is held by A under a set that is
+// not nested with {Y}. B may move to {X} and the group is whole again.
+func TestSharedDeviceMoveCannotSplitTheGroup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := New(newFake(), Config{})
+	for _, n := range []string{"hub_a", "hub_b"} {
+		if _, err := r.PublishBundle(ctx, sharedDoc(n, true, "X", "Y")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.PublishBundle(ctx, sharedDoc("hub_a", true, "X")); err != nil {
+		t.Fatalf("A to {X}: %v", err)
+	}
+	if _, err := r.PublishBundle(ctx, sharedDoc("hub_b", true, "Y")); !errors.Is(err, ErrDeviceCollision) {
+		t.Fatalf("B to {Y} beside A={X}: err = %v, want ErrDeviceCollision", err)
+	}
+	checkClaimIndex(t, r)
+	if _, err := r.PublishBundle(ctx, sharedDoc("hub_b", true, "X")); err != nil {
+		t.Fatalf("B to {X}: %v", err)
+	}
+	checkClaimIndex(t, r)
+}
+
+// Replacing the identity ({X} to {Y}) works in the safe order — every
+// document first to {X,Y}, then every document to {Y} — and the unsafe
+// step, one document to {Y} while another still has {X}, is refused
+// rather than leaving the other stuck: from {X} it could reach neither
+// {X,Y} nor {Y} any more, and only a retraction (which deletes its
+// entities in Home Assistant) would free it.
+func TestSharedDeviceIdentityReplacedInTheSafeOrder(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := New(newFake(), Config{})
+	pub := func(node string, ids ...string) error {
+		_, err := r.PublishBundle(ctx, sharedDoc(node, true, ids...))
+		return err
+	}
+	for _, n := range []string{"hub_a", "hub_b"} {
+		if err := pub(n, "X"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pub("hub_a", "X", "Y"); err != nil {
+		t.Fatalf("A to {X,Y}: %v", err)
+	}
+	if err := pub("hub_a", "Y"); !errors.Is(err, ErrDeviceCollision) {
+		t.Fatalf("A to {Y} while B has {X}: err = %v, want ErrDeviceCollision", err)
+	}
+	checkClaimIndex(t, r)
+	for _, step := range []struct {
+		node string
+		ids  []string
+	}{
+		{"hub_b", []string{"X", "Y"}},
+		{"hub_a", []string{"Y"}},
+		{"hub_b", []string{"Y"}},
+	} {
+		if err := pub(step.node, step.ids...); err != nil {
+			t.Fatalf("%s to %v: %v", step.node, step.ids, err)
+		}
+		checkClaimIndex(t, r)
+	}
+	if err := pub("hub_c", "X"); err != nil {
+		t.Fatalf("X is free once no document holds it: %v", err)
+	}
+}

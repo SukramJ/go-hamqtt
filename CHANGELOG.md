@@ -50,14 +50,20 @@ fine, because a change here moves them.
     into the first, or refuse (helpers/device_registry.py:4184-4194 at
     2026.11.3); it stays refused.
   - **The set can change while shared.** A document that already shares the
-    device may be republished with a superset or a subset of the set, so a
-    new MAC or identifier can reach every document one publish at a time;
-    the registry merges the superset and finds the same device by the
-    subset. A key the document does not hold yet still needs the identical
-    set, so an identifier or connection another device's document holds is
-    refused as before, and so are two documents moving to sets neither of
-    which contains the other. Until every document has moved, a new
-    document joins only with the set all holders carry.
+    device may be republished with a set that is a superset or a subset of
+    the set of every other document holding any identifier or connection
+    it had or now has, so a new MAC or identifier can reach every document
+    one publish at a time; the registry merges the superset and finds the
+    same device by the subset. The keys a move drops count as well as the
+    ones it keeps, so the documents' sets stay nested and the device's
+    documents cannot split into two groups: with `{X,Y}` on two documents,
+    one may move to `{X}`, but the other may not then move to `{Y}`. To
+    replace an identifier, every document first takes the union, then
+    every document drops the old one. A key the document does not hold yet
+    still needs the identical set, so an identifier or connection another
+    device's document holds is refused as before. A new document joins only
+    with the identical set of every holder, so not while the documents
+    disagree.
   - **Both sides must opt in.** A document without the flag keeps v0.42.0's
     answer whichever was published first, so setting it on some documents
     cannot pull another document's device into the merge.

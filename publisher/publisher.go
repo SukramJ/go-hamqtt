@@ -1064,6 +1064,12 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 		return fmt.Errorf("%w: %s is already the document of device %q, which shares no identifier or connection with %q",
 			ErrDeviceCollision, topic, prev.device, o.device)
 	}
+	if o.shared {
+		if key, other, split := r.sharedSplitLocked(topic, o); split {
+			return fmt.Errorf("%w: %s would split the documents of device %q: %s holds its %s under an identity set that neither contains nor is contained in the new one",
+				ErrDeviceCollision, topic, o.device, other, claimLabel(key))
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(o.uniques)) {
 		other, held := r.uniques[key]
 		if !held || other == topic {
@@ -1113,8 +1119,9 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // (helpers/device_registry.py:2831-2835, :3606-3617 at 2026.11.3). A key
 // topic does not hold yet still needs the identical set, so the exception
 // never reaches the claims of another device: an identifier or connection
-// another document holds for a different device is refused as before, as
-// two divergent changes of one device (neither set contains the other) are.
+// another document holds for a different device is refused as before. The
+// keys a move drops are checked by [Runtime.sharedSplitLocked], which keeps
+// the device's documents from splitting into two groups.
 func (r *Runtime) sharedConflictLocked(topic string, o bundleOwner, key string) (string, bool) {
 	holds := r.shared[key]
 	republished := false
@@ -1135,6 +1142,55 @@ func (r *Runtime) sharedConflictLocked(topic string, o bundleOwner, key string) 
 		}
 	}
 	return other, other != ""
+}
+
+// sharedSplitLocked returns the first holder that would leave the group
+// when topic, which already shares a device, is republished as o: another
+// document holding any key topic holds as shared now, or any key of o's
+// set, whose set is neither a superset nor a subset of o's. Checking the
+// keys topic drops as well as the ones it keeps is what keeps the group's
+// sets a chain, each contained in the next: with {X,Y} on two documents,
+// one moving to {X} and the other to {Y} would otherwise leave two groups
+// with no key in common for one Home Assistant device, and neither could
+// rejoin the other. A document that shares nothing yet is a newcomer and
+// is left to [Runtime.sharedConflictLocked], which wants the identical set
+// of every holder.
+func (r *Runtime) sharedSplitLocked(topic string, o bundleOwner) (key, other string, split bool) {
+	keys := map[string]bool{}
+	for k, holds := range r.shared {
+		for h := range holds {
+			if h.topic == topic {
+				keys[k] = true
+				break
+			}
+		}
+	}
+	if len(keys) == 0 {
+		return "", "", false
+	}
+	for k := range o.ids {
+		keys[k] = true
+	}
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
+		for _, h := range slices.SortedFunc(maps.Keys(r.shared[k]), func(a, b sharedHold) int {
+			return strings.Compare(a.topic, b.topic)
+		}) {
+			if h.topic != topic && !nestedSigs(h.sig, o.sig) {
+				return k, h.topic, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+// claimLabel spells an identity claim for an error.
+func claimLabel(key string) string {
+	claim, _ := strings.CutPrefix(key, identityClaim)
+	kind, value, _ := strings.Cut(claim, "\x00")
+	if kind == "c" {
+		return "connection " + strconv.Quote(strings.Replace(value, "\x00", " ", 1))
+	}
+	return "identifier " + strconv.Quote(value)
 }
 
 // nestedSigs reports whether one identity set (a [bundleOwner.sig]) contains
