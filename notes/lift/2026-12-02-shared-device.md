@@ -15,6 +15,12 @@
   - Child devices are never shared: a child's identifiers stay one document's claim.
 - **Both sides must opt in.** A key held by an unflagged document (in `Runtime.uniques`) refuses a flagged one, and a key held as shared refuses an unflagged one. Effect for loom: flagging the hub documents cannot pull a physical device's own (unflagged) document into a merge.
 - **Unchanged checks:** (platform, unique_id) claims stay in `Runtime.uniques` (one holder); the node-id check (`sameDevice` against the topic's owner) is untouched.
+- **A differing set may be another device** (fixup round, re-read of `fe9cf7a`): the registry merges it into the first, or raises `DeviceInfoError` when the extra identifiers or connections are already a live device of the same config entry (helpers/device_registry.py:4184-4194 at 2026.11.3). Either way it is refused here.
+- **The set may change while shared** (fixup round). Identical sets alone would freeze it: with three documents sharing `{central}`, a new MAC on all of them refuses every republish, so none can move first. Rule in `sharedConflictLocked`: when the republished topic already holds the key as shared, another holder's set may also be a superset or a subset of the new set (`nestedSigs`). The registry merges the superset and finds the same device by the subset. Limits:
+  - a key the topic does not hold yet needs the identical set, so a superset taking in an identifier or connection another device's document holds (shared or not) stays refused;
+  - two documents moving to sets neither of which contains the other are refused;
+  - while the holders disagree, a new document joins with neither set; after the last document moved it joins with the new one.
+  - `sig` quotes each claim (`strconv.Quote`) before joining with `\x02`, so `nestedSigs` can split it exactly.
 - **Attributes are not compared.** Name, model, sw_version etc. are written by each document's `async_get_or_create` call (the last write wins). Requiring identical blocks would refuse the first republished document during a version change while the others still carry the old block; the consumer keeps the blocks identical.
 
 ## Bookkeeping and retract
@@ -32,7 +38,8 @@
 - `TestSharedDeviceKeepsTheOtherProtections` — with the flag on both: duplicate unique_id; node id of another device; one identifier shared, sets differ; identifiers agree, a connection differs; a child device that is another document's shared device. All `ErrDeviceCollision`.
 - `TestSharedDeviceNeedsTheFlagOnBothDocuments` — neither / first only / second only: refused (negative controls).
 - `TestRetractingOneSharedDocumentKeepsTheOthers`, `TestSharedDocumentLeavingTheShare` — retract and ownership.
-- Bite proofs (2026-12-02): dropping the `sig` comparison turned the two "sets differ"/"connection differs" cases red; not decrementing a shared hold on drop turned both retract tests red; restored, green.
+- Fixup round: `TestSharedDeviceSetMigratesOneDocumentAtATime` (superset: a MAC added across three documents; subset: an identifier dropped; a newcomer refused mid-move and accepted after), `TestSharedDeviceSetMigrationKeepsOtherDevicesOut` (an identifier of another shared device, a connection of an unshared device, two divergent moves), `TestSharedDocumentRepublishedInPlace`, `TestSharedDocumentsPublishedConcurrently` (six shared documents and one unflagged one for the same device, 20 rounds: never both kinds out), and a child-device case with the same shared device on both sides so only the child differs. `checkClaimIndex` asserts a key is never in both indexes. `dropClaimsLocked` skips a shared hold it does not find.
+- Bite proofs (2026-12-02): dropping the `sig` comparison turned the two "sets differ"/"connection differs" cases red; not decrementing a shared hold on drop turned both retract tests red; allowing a nested set for a newcomer turned the mid-move newcomer check red; removing the nested allowance turned both migration cases red; restored, green.
 
 ## openccu-loom findings (read 2026-12-02 at `cdcebd7f`, go-hamqtt v0.42.0)
 

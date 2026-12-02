@@ -46,8 +46,18 @@ fine, because a change here moves them.
     looks a device up by any one of them and merges what a later document
     adds (helpers/device_registry.py:1543-1570, :2645-2649, :2831-2835,
     :3606-3617 at 2026.11.3), so a document that shares one identifier but
-    not the set is a second device the registry would fold into the first;
-    it stays refused.
+    not the set may describe another device, which the registry would merge
+    into the first, or refuse (helpers/device_registry.py:4184-4194 at
+    2026.11.3); it stays refused.
+  - **The set can change while shared.** A document that already shares the
+    device may be republished with a superset or a subset of the set, so a
+    new MAC or identifier can reach every document one publish at a time;
+    the registry merges the superset and finds the same device by the
+    subset. A key the document does not hold yet still needs the identical
+    set, so an identifier or connection another device's document holds is
+    refused as before, and so are two documents moving to sets neither of
+    which contains the other. Until every document has moved, a new
+    document joins only with the set all holders carry.
   - **Both sides must opt in.** A document without the flag keeps v0.42.0's
     answer whichever was published first, so setting it on some documents
     cannot pull another document's device into the merge.

@@ -78,8 +78,11 @@ func checkClaimIndex(t *testing.T, r *Runtime) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for key, topic := range r.uniques {
-		if !r.owners[topic].uniques[key] {
-			t.Errorf("index holds %q for %s, which does not claim it", key, topic)
+		if o := r.owners[topic]; !o.uniques[key] || o.sharesIdentity(key) {
+			t.Errorf("index holds %q for %s, which does not claim it there", key, topic)
+		}
+		if _, both := r.shared[key]; both {
+			t.Errorf("%q is in both the exclusive and the shared index", key)
 		}
 	}
 	for key, n := range r.uniqueRefs {

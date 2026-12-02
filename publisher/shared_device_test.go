@@ -7,6 +7,8 @@ package publisher
 import (
 	"context"
 	"errors"
+	"strconv"
+	"sync"
 	"testing"
 
 	"sukramj.dev/go-hamqtt/discovery"
@@ -18,6 +20,12 @@ func sharedDoc(node string, shared bool, ids ...string) *discovery.Bundle {
 	b := testBundleFor(node)
 	b.Device.Identifiers = ids
 	b.SharedDevice = shared
+	return b
+}
+
+// withChild puts b's first component on a child device identified by id.
+func withChild(b *discovery.Bundle, id string) *discovery.Bundle {
+	b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{id}}, b.Keys()[0])
 	return b
 }
 
@@ -114,6 +122,12 @@ func TestSharedDeviceKeepsTheOtherProtections(t *testing.T) {
 				b.AssignChild(discovery.ChildDeviceInfo{Identifiers: []string{"central"}}, b.Keys()[0])
 				return b
 			}(),
+		},
+		// The same shared device on both sides, so only the child differs
+		// from the accepted case: a child device is one document's.
+		"the same child device under two documents of one shared device": {
+			withChild(sharedDoc("hub_a", true, "central"), "kid"),
+			withChild(sharedDoc("hub_b", true, "central"), "kid"),
 		},
 	}
 	for name, pair := range refused {
@@ -226,4 +240,185 @@ func TestSharedDocumentLeavingTheShare(t *testing.T) {
 		t.Fatalf("leaving the share alone: %v", err)
 	}
 	checkClaimIndex(t, r)
+}
+
+// A shared device's identity set can change. Each document moves on its own
+// republish, so the set is a superset (a MAC is added) or a subset (an
+// identifier is dropped) of what the others still carry: Home Assistant
+// merges the superset into the device and finds the same device by the
+// subset (helpers/device_registry.py:2831-2835, :3606-3617 at 2026.11.3).
+// Refusing it, as an identical-set rule alone would, leaves no document
+// able to move first.
+func TestSharedDeviceSetMigratesOneDocumentAtATime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	nodes := []string{"hub_a", "hub_b", "hub_c"}
+	withMAC := func(node string) *discovery.Bundle {
+		b := sharedDoc(node, true, "central")
+		b.Device.Connections = [][2]string{{"mac", "AA:BB:CC:00:11:22"}}
+		return b
+	}
+	for name, step := range map[string]struct {
+		from, to func(string) *discovery.Bundle
+	}{
+		"superset: a MAC is added": {
+			from: func(n string) *discovery.Bundle { return sharedDoc(n, true, "central") },
+			to:   withMAC,
+		},
+		"subset: an identifier is dropped": {
+			from: func(n string) *discovery.Bundle { return sharedDoc(n, true, "central", "alt") },
+			to:   func(n string) *discovery.Bundle { return sharedDoc(n, true, "central") },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := New(newFake(), Config{})
+			for _, n := range nodes {
+				if _, err := r.PublishBundle(ctx, step.from(n)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, n := range nodes {
+				if _, err := r.PublishBundle(ctx, step.to(n)); err != nil {
+					t.Fatalf("%s moving (%d of %d moved): %v", n, i, len(nodes), err)
+				}
+				checkClaimIndex(t, r)
+				if i < len(nodes)-1 {
+					// Halfway, the holders disagree: a newcomer joins with
+					// neither set.
+					for _, nb := range []*discovery.Bundle{step.from("hub_new"), step.to("hub_new")} {
+						if _, err := r.PublishBundle(ctx, nb); !errors.Is(err, ErrDeviceCollision) {
+							t.Fatalf("a newcomer during the move: err = %v, want ErrDeviceCollision", err)
+						}
+					}
+				}
+			}
+			if _, err := r.PublishBundle(ctx, step.to("hub_new")); err != nil {
+				t.Fatalf("a newcomer with the new set after the move: %v", err)
+			}
+			checkClaimIndex(t, r)
+		})
+	}
+}
+
+// The move never reaches another device's claims: a superset that takes in
+// an identifier or connection another device's document holds is refused,
+// shared or not — Home Assistant would merge the two devices or refuse the
+// document (helpers/device_registry.py:4184-4194 at 2026.11.3) — and so are
+// two documents moving to sets neither of which contains the other.
+func TestSharedDeviceSetMigrationKeepsOtherDevicesOut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	group := func(r *Runtime) {
+		t.Helper()
+		for _, n := range []string{"hub_a", "hub_b"} {
+			if _, err := r.PublishBundle(ctx, sharedDoc(n, true, "central")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Run("an identifier of another shared device", func(t *testing.T) {
+		t.Parallel()
+		r := New(newFake(), Config{})
+		group(r)
+		if _, err := r.PublishBundle(ctx, sharedDoc("other", true, "x")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.PublishBundle(ctx, sharedDoc("hub_a", true, "central", "x")); !errors.Is(err, ErrDeviceCollision) {
+			t.Fatalf("err = %v, want ErrDeviceCollision", err)
+		}
+		checkClaimIndex(t, r)
+	})
+	t.Run("a connection of an unshared device", func(t *testing.T) {
+		t.Parallel()
+		r := New(newFake(), Config{})
+		group(r)
+		plain := sharedDoc("plain", false, "p")
+		plain.Device.Connections = [][2]string{{"mac", "00:11:22:33:44:55"}}
+		if _, err := r.PublishBundle(ctx, plain); err != nil {
+			t.Fatal(err)
+		}
+		b := sharedDoc("hub_a", true, "central")
+		b.Device.Connections = [][2]string{{"mac", "001122334455"}}
+		if _, err := r.PublishBundle(ctx, b); !errors.Is(err, ErrDeviceCollision) {
+			t.Fatalf("err = %v, want ErrDeviceCollision", err)
+		}
+		checkClaimIndex(t, r)
+	})
+	t.Run("two divergent moves", func(t *testing.T) {
+		t.Parallel()
+		r := New(newFake(), Config{})
+		group(r)
+		if _, err := r.PublishBundle(ctx, sharedDoc("hub_a", true, "central", "a")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.PublishBundle(ctx, sharedDoc("hub_b", true, "central", "b")); !errors.Is(err, ErrDeviceCollision) {
+			t.Fatalf("err = %v, want ErrDeviceCollision", err)
+		}
+		checkClaimIndex(t, r)
+	})
+}
+
+// A shared document republished with other bytes while the others still
+// hold the device is an ordinary update: it goes out and the index keeps one
+// hold per document.
+func TestSharedDocumentRepublishedInPlace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFake()
+	r := New(f, Config{})
+	for _, n := range []string{"hub_a", "hub_b"} {
+		if _, err := r.PublishBundle(ctx, sharedDoc(n, true, "central")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := sharedDoc("hub_a", true, "central")
+	b.Device.Name = "renamed"
+	sent, err := r.PublishBundle(ctx, b)
+	if err != nil || !sent {
+		t.Fatalf("sent = %v, err = %v; want a publish", sent, err)
+	}
+	checkClaimIndex(t, r)
+}
+
+// Concurrent publishes of one shared device's documents all go out, and a
+// concurrent unflagged document for the same device never goes out beside
+// them: the reservation is taken under mu, so whichever side reserved
+// first refuses the other.
+func TestSharedDocumentsPublishedConcurrently(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for range 20 {
+		r := New(newFake(), Config{})
+		const n = 6
+		errs := make(chan error, n+1)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() {
+				_, err := r.PublishBundle(ctx, sharedDoc("hub_"+strconv.Itoa(i), true, "central"))
+				errs <- err
+			})
+		}
+		var plainErr error
+		wg.Go(func() { _, plainErr = r.PublishBundle(ctx, sharedDoc("plain", false, "central")) })
+		wg.Wait()
+		close(errs)
+		shared := 0
+		for err := range errs {
+			if err == nil {
+				shared++
+			} else if !errors.Is(err, ErrDeviceCollision) {
+				t.Fatal(err)
+			}
+		}
+		switch {
+		case plainErr == nil && shared != 0:
+			t.Fatalf("the unflagged document and %d shared ones all went out", shared)
+		case plainErr != nil && !errors.Is(plainErr, ErrDeviceCollision):
+			t.Fatal(plainErr)
+		case plainErr != nil && shared != n:
+			t.Fatalf("%d of %d shared documents went out beside a refused unflagged one", shared, n)
+		}
+		checkClaimIndex(t, r)
+	}
 }

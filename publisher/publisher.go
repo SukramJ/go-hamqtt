@@ -50,6 +50,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -906,8 +907,11 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // or a (platform, unique_id) pair another device's document already
 // carries. A document with [discovery.Bundle.SharedDevice] set may share
 // its device's identifiers and connections with other documents that set
-// it too, when both devices carry the identical set of them; every other
-// claim stays one document's. Identity follows Home Assistant's device
+// it too, when both devices carry the identical set of them — stricter than
+// the registry's any-overlap rule below, which is what merges them, so that
+// two devices that merely overlap stay refused — and a document already
+// sharing may move to a superset or subset of that set; every other claim
+// stays one document's. Identity follows Home Assistant's device
 // registry: two device blocks are the same device when any identifier or
 // any connection — a MAC compared in its normalised form — is the same
 // (helpers/device_registry.py:506-535, :1543-1570 at 2026.11.3), so a
@@ -936,12 +940,18 @@ type bundleOwner struct {
 	// and of each child device the document encodes.
 	uniques map[string]bool
 	// shared is the document's [discovery.Bundle.SharedDevice], and sig
-	// its device's identity set in one string (the sorted claims of ids):
+	// its device's identity set in one string (the sorted, quoted claims
+	// of ids):
 	// two shared documents may hold the same identity claims only under
 	// the same sig.
 	shared bool
 	sig    string
 }
+
+// sigSep separates the claims of a [bundleOwner.sig]. Each claim is
+// quoted there (strconv.Quote escapes a control character), so none
+// contains it and the split is exact.
+const sigSep = "\x02"
 
 // sharedHold is one holder of a shared identity claim.
 type sharedHold struct{ topic, sig string }
@@ -1001,7 +1011,11 @@ func ownerOf(b *discovery.Bundle) bundleOwner {
 	}
 	if b.SharedDevice && len(o.ids) > 0 {
 		o.shared = true
-		o.sig = strings.Join(slices.Sorted(maps.Keys(o.ids)), "\x02")
+		quoted := make([]string, 0, len(o.ids))
+		for _, k := range slices.Sorted(maps.Keys(o.ids)) {
+			quoted = append(quoted, strconv.Quote(k))
+		}
+		o.sig = strings.Join(quoted, sigSep)
 	}
 	// A child device is a device of its own in the registry; only the
 	// children the document encodes (those carrying a component) reach it.
@@ -1090,14 +1104,52 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // shared identity claim o may not join: o does not share key, or shares it
 // under another identity set than that holder. Holds of topic itself are
 // o's own earlier document or reservations and never conflict.
+//
+// One exception lets a shared device's identity set change: topic already
+// holds key as shared (it is republished, not joining), and o's set is a
+// superset or a subset of the holder's. Every document of the device can
+// then move one at a time — Home Assistant merges the superset into the
+// device and finds the same device by the subset
+// (helpers/device_registry.py:2831-2835, :3606-3617 at 2026.11.3). A key
+// topic does not hold yet still needs the identical set, so the exception
+// never reaches the claims of another device: an identifier or connection
+// another document holds for a different device is refused as before, as
+// two divergent changes of one device (neither set contains the other) are.
 func (r *Runtime) sharedConflictLocked(topic string, o bundleOwner, key string) (string, bool) {
+	holds := r.shared[key]
+	republished := false
+	for h := range holds {
+		if h.topic == topic {
+			republished = true
+			break
+		}
+	}
 	var other string
-	for h := range r.shared[key] {
-		if h.topic != topic && (!o.sharesIdentity(key) || h.sig != o.sig) && (other == "" || h.topic < other) {
+	for h := range holds {
+		if h.topic == topic || (other != "" && h.topic >= other) {
+			continue
+		}
+		joins := o.sharesIdentity(key) && (h.sig == o.sig || republished && nestedSigs(h.sig, o.sig))
+		if !joins {
 			other = h.topic
 		}
 	}
 	return other, other != ""
+}
+
+// nestedSigs reports whether one identity set (a [bundleOwner.sig]) contains
+// the other.
+func nestedSigs(a, b string) bool {
+	as, bs := strings.Split(a, sigSep), strings.Split(b, sigSep)
+	if len(as) > len(bs) {
+		as, bs = bs, as
+	}
+	for _, k := range as {
+		if !slices.Contains(bs, k) {
+			return false
+		}
+	}
+	return true
 }
 
 // settleOwnerLocked ends a reservation: on success o becomes the topic's
@@ -1132,6 +1184,9 @@ func (r *Runtime) dropClaimsLocked(topic string, o bundleOwner) {
 		if o.sharesIdentity(key) {
 			h := sharedHold{topic, o.sig}
 			holds := r.shared[key]
+			if _, held := holds[h]; !held {
+				continue
+			}
 			holds[h]--
 			if holds[h] <= 0 {
 				delete(holds, h)

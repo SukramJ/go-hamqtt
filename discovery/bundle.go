@@ -432,11 +432,19 @@ type Bundle struct {
 	// A document may share its device only with documents that set it too
 	// and whose device carries the identical set of identifiers and
 	// connections (a MAC compared in its normalised form). A document that
-	// shares one identifier but not the whole set describes another device
-	// that Home Assistant would merge anyway, and is still refused, as are a
-	// (platform, unique_id) pair in two documents and a node id another
-	// device's document holds. Child devices are not shared: a child
-	// device's identifiers stay the claim of one document.
+	// shares one identifier but not the whole set may describe another
+	// device, which the registry would merge into the first or refuse
+	// (helpers/device_registry.py:4184-4194 at 2026.11.3), and is still
+	// refused, as are a (platform, unique_id) pair in two documents and a
+	// node id another device's document holds. Child devices are not
+	// shared: a child device's identifiers stay the claim of one document.
+	//
+	// The set may change while it is shared: a document that already shares
+	// it may be republished with a superset or a subset of it, so its
+	// documents can move one at a time to a new identifier or connection.
+	// Until all of them have moved, a new document joins only with the set
+	// every holder carries, and two documents moving to sets neither of
+	// which contains the other are refused.
 	SharedDevice bool `json:"-"`
 
 	// QoS, if set, applies to every component that does not set its own.
