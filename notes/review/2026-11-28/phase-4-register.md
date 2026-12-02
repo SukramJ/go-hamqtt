@@ -97,3 +97,34 @@ go-ha-catalog v0.5.0 by MVS); vet clean in all nine, no compile break.
 Decisions 82–85 (`decisions.md`). The release (decision 85): after the
 merge and green `main`, the coordinator presents the `CHANGELOG.md` section
 and the exact tag command; v0.42.0 is tagged only on the owner's word.
+
+## Lift wave (2026-12-01 – 2026-12-02, done)
+
+| Consumer | Version | Took | Pull request, merge commit |
+| --- | --- | --- | --- |
+| go-hamapping | v0.42.0 | in its own review | — |
+| go-ha2fabric | v0.42.0 | pins only, green (L1a) | #89 `7fd99bc` |
+| go-daikin2mqtt | v0.42.0 | api-180 sweep windows, cmd-20 `RestartLatch` in a test, tombstone read-back declines the bundle topic form | #119 `5450e73` |
+| go-homeconnect2mqtt | v0.42.0 | api-180, api-145 `Runtime.BirthTopic()`, `QoSFromWire` (api-51), `StopDrain` 5 s, api-155 loads once | #85 `1fca2bf` |
+| go-keba2mqtt | v0.42.0 | api-145 | #19 `8ba7e4e` |
+| go-mtec2mqtt | v0.42.0 | api-180, cmd-20, api-145 ×3 | #99 `5ffc6c8` |
+| go-unifi2mqtt | v0.42.0 | api-180 ×10, cmd-20, birth on `Runtime.BirthTopic()` (decision 72), api-162 guard | #64 `7041d0e` |
+| go-zendure2mqtt | v0.42.0 | conc-21 (`Close` cancels a replay), api-145, `ConfigTopic.Topic`, `StopDrain` 5 s | #87 `2977529` |
+| openccu-loom | v0.43.0 | api-180, `ErrDeviceCollision` (fixture and two real fixes), conc-21, `ParseSet` and `{"val":""}`, `RestartLatch` beside loom's own claim latch, `Bundle.SharedDevice` for hub documents | #1208 `5331aff3` |
+
+Every bridge with birth handling got an optional `HASS_BIRTH_TOPIC` (owner
+L2-2), loom `north.mqtt.birth_topic`. v0.43.0 came out of the wave: bundle
+mode in openccu-loom hit `ErrDeviceCollision` on every hub document after
+the first, so `Bundle.SharedDevice` was added (#70 `b97a29c`, release #71
+`332b3bc`).
+
+Follow-ups: go-mtec2mqtt's component keys contain a dot, which `Contain`
+warns about; a consumer that drops a publish error with `_ =` hides a
+behaviour change of this library (loom's hub publisher now logs it).
+
+Releases of the wave, each on the owner's go: go-ha2fabric 0.8.0 (#91
+`6c5788d`), go-daikin2mqtt v0.19.0 (#120 `d2e55f5`), go-homeconnect2mqtt
+v0.21.0 (#86 `7fa0d8b`), go-keba2mqtt v0.5.0 (#20 `dd3260c`), go-mtec2mqtt
+v4.2.0 (#100 `24cf1c9`), go-unifi2mqtt v3.2.0 (#65 `cf02801`),
+go-zendure2mqtt v0.17.0 (#88 `ddcb289`). openccu-loom is merged and not
+released (owner, 2026-12-02).
