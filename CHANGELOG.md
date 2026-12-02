@@ -32,6 +32,8 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-02
+
 ### Added
 
 - `discovery.Bundle.SharedDevice`: an explicit, per-document opt-in that
