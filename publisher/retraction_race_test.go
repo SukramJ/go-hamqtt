@@ -78,8 +78,11 @@ func checkClaimIndex(t *testing.T, r *Runtime) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for key, topic := range r.uniques {
-		if !r.owners[topic].uniques[key] {
-			t.Errorf("index holds %q for %s, which does not claim it", key, topic)
+		if o := r.owners[topic]; !o.uniques[key] || o.sharesIdentity(key) {
+			t.Errorf("index holds %q for %s, which does not claim it there", key, topic)
+		}
+		if _, both := r.shared[key]; both {
+			t.Errorf("%q is in both the exclusive and the shared index", key)
 		}
 	}
 	for key, n := range r.uniqueRefs {
@@ -87,8 +90,21 @@ func checkClaimIndex(t *testing.T, r *Runtime) {
 			t.Errorf("at rest %q has %d holders (indexed %v), want exactly its owner", key, n, indexed)
 		}
 	}
+	for key, holds := range r.shared {
+		for h, n := range holds {
+			if o := r.owners[h.topic]; !o.sharesIdentity(key) || o.sig != h.sig || n != 1 {
+				t.Errorf("at rest shared %q has %d holds by %s, which does not share it under that identity", key, n, h.topic)
+			}
+		}
+	}
 	for topic, o := range r.owners {
 		for key := range o.uniques {
+			if o.sharesIdentity(key) {
+				if r.shared[key][sharedHold{topic, o.sig}] != 1 {
+					t.Errorf("%s shares %q, the shared index does not hold it", topic, key)
+				}
+				continue
+			}
 			if r.uniques[key] != topic {
 				t.Errorf("%s claims %q, the index says %q", topic, key, r.uniques[key])
 			}
