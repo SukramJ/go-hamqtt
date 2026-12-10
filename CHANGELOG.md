@@ -32,6 +32,10 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Changed
+
+- Go 1.27.5 (`go.mod`).
+
 ## [0.43.0] - 2026-12-02
 
 ### Added

@@ -3,4 +3,4 @@
 // holding a go.mod out of the enclosing module (owner decision 81).
 module sukramj.dev/go-hamqtt/notes
 
-go 1.27.4
+go 1.27.5
