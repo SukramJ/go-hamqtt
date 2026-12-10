@@ -1,6 +1,6 @@
 module sukramj.dev/go-hamqtt
 
-go 1.27.4
+go 1.27.5
 
 require (
 	sukramj.dev/go-ha-catalog v0.5.0
