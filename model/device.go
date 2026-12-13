@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package model is the semantic layer every consumer talks to: what a device
 // is, what its datapoints are, and what they mean. It knows nothing about MQTT
@@ -224,7 +224,7 @@ type Device struct {
 //
 // It has identifiers and a name and nothing else: Home Assistant's
 // MQTT_ENTITY_CHILD_DEVICE_INFO_SCHEMA (components/mqtt/schemas.py:163-170 at
-// core 2026.11.3) declares exactly those two keys, `identifiers` required
+// core 2026.12.2) declares exactly those two keys, `identifiers` required
 // with at least one entry. Manufacturer, model, versions and connections
 // belong to the parent.
 type ChildDevice struct {

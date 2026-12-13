@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -34,12 +34,12 @@ func refusedWhole(fs discovery.Findings) bool {
 	return false
 }
 
-// controlDocument is a device document Home Assistant 2026.11.3 accepts,
+// controlDocument is a device document Home Assistant 2026.12.2 accepts,
 // abbreviated as third-party publishers send it.
 const controlDocument = `{"dev":{"ids":["d1"],"name":"Dev"},"o":{"name":"pub"},
  "cmps":{"t":{"p":"sensor","uniq_id":"d1_t","stat_t":"dev/t"}}}`
 
-// Each of these documents is refused WHOLE by Home Assistant core 2026.11.3
+// Each of these documents is refused WHOLE by Home Assistant core 2026.12.2
 // — DEVICE_DISCOVERY_SCHEMA and validate_device_discovery_components
 // (components/mqtt/schemas.py:88-345), run with core's own code by the
 // phase-2 verifier (HQ-P2-tool-50) — and InspectDocument must say so with
@@ -86,7 +86,7 @@ func TestInspectDocumentRefusesWhatCoreRefusesWhole(t *testing.T) {
 }
 
 // A migration request is handled before any schema
-// (components/mqtt/discovery.py:125-139, :361-362 at 2026.11.3): it is not
+// (components/mqtt/discovery.py:125-139, :361-362 at 2026.12.2): it is not
 // a broken document, and one with any other key fails the migration schema
 // and is then refused as a document.
 func TestInspectDocumentSkipsAMigrationRequest(t *testing.T) {
@@ -107,7 +107,7 @@ func TestInspectDocumentSkipsAMigrationRequest(t *testing.T) {
 
 // Core copies the document's shared options into every component that does
 // not set them, then applies the component's `~`
-// (components/mqtt/discovery.py:395-418, :683, :735 at 2026.11.3). A
+// (components/mqtt/discovery.py:395-418, :683, :735 at 2026.12.2). A
 // sensor that inherits its state_topic is not missing one, and a shared
 // topic written relative to a component's base resolves against it
 // (HQ-P2-tool-52).
@@ -141,7 +141,7 @@ func TestDocumentComponentsInheritSharedOptions(t *testing.T) {
 }
 
 // Per-entity refusals core makes by value that Inspect did not model
-// (HQ-P2-disc-57, -disc-62): topic validators (components/mqtt/util.py:251-336),
+// (HQ-P2-disc-57, -disc-62): topic validators (components/mqtt/util.py:253-338),
 // qos, cv.string on a list, expire_after, text sizes (text.py:61-69), and
 // in the per-entity form the device and origin blocks (schemas.py:171-221,
 // discovery.py:378-392). Each must be an error on the entity; the self
@@ -253,7 +253,7 @@ func TestNumericTopicBaseFollowsPython(t *testing.T) {
 // (isinstance(True, int)), expire_after -0.5 (truncated to 0), both
 // migration keys at once, and a shared option the platform does not know
 // (stripped silently). And vacuum's state_topic is a publish topic
-// (components/mqtt/vacuum.py:182 at 2026.11.3).
+// (components/mqtt/vacuum.py:180 at 2026.12.2).
 func TestCoreCoercionsAreNotRefused(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{

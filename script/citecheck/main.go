@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command citecheck checks this module's Home Assistant core citations
 // against an export of the core version they are pinned at.

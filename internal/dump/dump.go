@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package dump reads a capture of retained MQTT messages.
 //
@@ -350,7 +350,7 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 // Home Assistant takes `migr_discvry` when it is truthy, validates the rest
 // against a schema of that one optional key, and on success clears the
 // payload and migrates instead of configuring
-// (components/mqtt/discovery.py:94-96, :125-139 at 2026.11.3). The schema
+// (components/mqtt/discovery.py:94-96, :125-139 at 2026.12.2). The schema
 // compares the value with Python's `== True`, so the number 1 passes too. A
 // payload with any other key fails that schema and is read as a config.
 func IsMigrationRequest(body map[string]any) bool {
@@ -462,7 +462,7 @@ func ParseTopic(topic, prefix string) (Topic, bool) {
 	case len(parts) == 3 && parts[0] == "device":
 		// core reads `device/<node_id>/<object_id>/config` as a device
 		// document too (components/mqtt/discovery.py:75-78, :854 at
-		// 2026.11.3).
+		// 2026.12.2).
 		if parts[1] == "" || parts[2] == "" {
 			return Topic{}, false
 		}

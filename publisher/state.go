@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -1250,12 +1250,12 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 //
 // A string longer than 255 characters is published as it is; Home
 // Assistant sets the entity to `unknown` and logs a warning for every such
-// state (components/mqtt/util.py:422-441, core.py:203-210 at 2026.11.3), so
+// state (components/mqtt/util.py:424-443, core.py:207-214 at 2026.12.2), so
 // a bridge relaying free device text shortens it first (HQ-P2-data-60).
 //
 // A non-finite float renders as `None`, the payload Home Assistant's MQTT
 // sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
-// const.py:387 at 2026.11.3); `NaN` or `+Inf` would be rejected by its
+// const.py:387 at 2026.12.2); `NaN` or `+Inf` would be rejected by its
 // numeric parse on every message.
 func RenderRawValue(v any) ([]byte, error) {
 	if nonFinite(v) {

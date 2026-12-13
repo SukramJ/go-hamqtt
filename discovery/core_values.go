@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -15,9 +16,9 @@ import (
 // The value validators of core's MQTT schemas that go-ha-catalog does not
 // carry (it records a key's type, never the validator function). Each
 // returns "" for a value core accepts and otherwise the reason it refuses
-// it, cited to the line at 2026.11.3.
+// it, cited to the line at 2026.12.2.
 
-// topicProblem is valid_topic (components/mqtt/util.py:251-290): cv.string
+// topicProblem is valid_topic (components/mqtt/util.py:253-292): cv.string
 // (a number is coerced, null, a list and an object are refused), not empty,
 // at most 65 535 bytes, no NUL, no control character (U+0000–U+001F,
 // U+007F–U+009F), no non-character (U+FDD0–U+FDEF, U+xFFFE, U+xFFFF).
@@ -48,7 +49,7 @@ func topicProblem(v any) string {
 	return ""
 }
 
-// subscribeTopicProblem is valid_subscribe_topic (util.py:293-318): a `+`
+// subscribeTopicProblem is valid_subscribe_topic (util.py:295-320): a `+`
 // occupies a whole level, a `#` is the last character and follows a `/`
 // (or stands alone).
 func subscribeTopicProblem(v any) string {
@@ -75,7 +76,7 @@ func subscribeTopicProblem(v any) string {
 	return ""
 }
 
-// publishTopicProblem is valid_publish_topic (util.py:330-336): no wildcard
+// publishTopicProblem is valid_publish_topic (util.py:332-338): no wildcard
 // at all.
 func publishTopicProblem(v any) string {
 	if msg := topicProblem(v); msg != "" {
@@ -93,11 +94,11 @@ func publishTopicProblem(v any) string {
 // (valid_publish_topic), every other `…_topic` key and an availability
 // entry's `topic` are subscribed to (valid_subscribe_topic). It returns ""
 // for a key that is not a topic. Read from the platform schemas of
-// components/mqtt at 2026.11.3 (apart from vacuum below, every
+// components/mqtt at 2026.12.2 (apart from vacuum below, every
 // `valid_publish_topic` is on a
 // `*_command_topic`, `set_position_topic` or `set_fan_speed_topic`).
 // The one platform exception: vacuum's `state_topic` is validated as a
-// publish topic (components/mqtt/vacuum.py:182 at 2026.11.3).
+// publish topic (components/mqtt/vacuum.py:180 at 2026.12.2).
 func topicKindFor(platform, key string) string {
 	if platform == "vacuum" && key == "state_topic" {
 		return "publish"
@@ -111,7 +112,7 @@ func topicKindFor(platform, key string) string {
 	return ""
 }
 
-// qosProblem is valid_qos_schema (util.py:368-371): probatio.Coerce(int)
+// qosProblem is valid_qos_schema (util.py:370-373): probatio.Coerce(int)
 // then In([0, 1, 2]). Coerce(int) truncates a float (int(1.5) is 1) and
 // parses a decimal string.
 func qosProblem(v any) string {
@@ -144,7 +145,7 @@ func qosProblem(v any) string {
 	return ""
 }
 
-// encodingProblem is valid_encoding (util.py:340-350) as far as it can be
+// encodingProblem is valid_encoding (util.py:342-352) as far as it can be
 // repeated without Python's codec registry: cv.string refuses null, a list
 // and an object. An encoding name Python does not know is refused by core
 // too, but is not judged here.
@@ -200,6 +201,56 @@ var coreValueRules = map[string]func(any) string{
 	"encoding":                encodingProblem,
 	"message_expiry_interval": expiryProblem,
 	"expire_after":            expireAfterProblem,
+	"tilt_start_angle":        tiltAngleProblem,
+	"tilt_end_angle":          tiltAngleProblem,
+	"open_tilt_position":      openTiltPositionProblem,
+	"tilt_closed_value":       strictIntProblem,
+	"tilt_min":                strictIntProblem,
+	"tilt_max":                strictIntProblem,
+	"tilt_opened_value":       strictIntProblem,
+}
+
+// strictIntProblem is cover's bare `int` on `tilt_closed_value`,
+// `tilt_min`, `tilt_max` and `tilt_opened_value`
+// (components/mqtt/cover.py:260-264 at 2026.12.2): an isinstance check, see
+// [strictIntRangeProblem].
+func strictIntProblem(v any) string { return strictIntRangeProblem(v, math.Inf(-1), math.Inf(1)) }
+
+// tiltAngleProblem is cover's `All(int, Range(min=-90, max=90))` on
+// `tilt_start_angle` and `tilt_end_angle` (components/mqtt/cover.py:265-270
+// at 2026.12.2).
+func tiltAngleProblem(v any) string { return strictIntRangeProblem(v, -90, 90) }
+
+// openTiltPositionProblem is cover's `All(int, Range(min=0, max=100))` on
+// `open_tilt_position` (components/mqtt/cover.py:271-273 at 2026.12.2).
+func openTiltPositionProblem(v any) string { return strictIntRangeProblem(v, 0, 100) }
+
+// strictIntRangeProblem is `All(int, Range(min, max))`: the bare type `int`
+// is an isinstance check, not a coercion, so a string ("45"), a float
+// (45.5) and null are refused and a bool passes as 0 or 1 (bool is an int
+// in Python). Measured with probatio 0.13.0, core's pin. A whole float64 is
+// taken as an int: it is what encoding/json writes as `45`, and a body
+// decoded from foreign JSON cannot tell `45.0`, which core refuses, from
+// `45`.
+func strictIntRangeProblem(v any, low, high float64) string {
+	var n float64
+	switch x := v.(type) {
+	case float64:
+		if math.IsInf(x, 0) || x != math.Trunc(x) {
+			return "not an integer"
+		}
+		n = x
+	case bool:
+		if x {
+			n = 1
+		}
+	default:
+		return "not an integer"
+	}
+	if n < low || n > high {
+		return fmt.Sprintf("outside %v..%v", low, high)
+	}
+	return ""
 }
 
 // copyExpandable copies exactly the maps [ExpandBody] and

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command hadoctor inspects a whole MQTT capture and reports what a single
 // payload cannot show.
@@ -152,7 +152,7 @@ type capture struct {
 
 // registryKey is how Home Assistant's entity registry names an entity of
 // this integration: its platform and its unique id
-// (components/mqtt/entity.py:1892-1895). The same unique id on two
+// (components/mqtt/entity.py:1896-1899). The same unique id on two
 // platforms is two entities.
 type registryKey struct {
 	platform, uniqueID string

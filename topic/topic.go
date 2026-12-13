@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package topic is the only place that turns a [model.Slot] into a string.
 //
@@ -17,8 +17,8 @@
 // German umlauts to ae/oe/ue/ss, so "Größe" becomes "groesse" rather than
 // "gr_e". The expansion is this module's convention, the family's
 // (openccu-loom's), not Home Assistant's: core's own slugify
-// (homeassistant/util/__init__.py:39-44 at 2026.11.3) calls python-slugify
-// 9.1.3 (package_constraints.txt:64), which folds the umlauts and writes
+// (homeassistant/util/__init__.py:39-44 at 2026.12.2) calls python-slugify
+// 9.2.0 (package_constraints.txt:67), which folds the umlauts and writes
 // "grosse".
 //
 // [SmartHome] is the one layout this package ships with a topic schema of its

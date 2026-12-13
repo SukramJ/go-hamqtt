@@ -1,6 +1,6 @@
 # go-hamqtt
 
-<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+<!-- core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned) -->
 
 The shared data model, Home Assistant MQTT discovery layer and publisher
 runtime for the `go-*2mqtt` family: what a device is, what its datapoints
@@ -365,14 +365,14 @@ with a finding is the next section.
 ## Validation and containment
 
 Home Assistant does not refuse a device document because one of its
-components is wrong. Read at core 2026.11.3 (whose schemas are built with
+components is wrong. Read at core 2026.12.2 (whose schemas are built with
 `probatio`; the classes were last exercised against real schemas at
 2026.10.0b2, see the header of `discovery/inspect.go`):
 
 | Home Assistant refuses… | for | where (`homeassistant/components/…`) |
 | --- | --- | --- |
 | the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
-| **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:394-439`; `entity_category`: `mqtt/util.py:353-365` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
+| **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:395-440`; `entity_category`: `mqtt/util.py:355-367` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
 | **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`) |
 | **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/entity.py:547-572` |
 

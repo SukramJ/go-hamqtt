@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -90,13 +90,13 @@ func (e *ValidationError) Is(target error) bool {
 // the module is built with: a go-ha-catalog bump that adds or drops a key
 // moves it, and TestValidateVerdictsAreGolden shows that move in the pull
 // request that makes the bump. What that verdict is NOT is a statement that Home
-// Assistant would discard the device. Home Assistant (core 2026.11.3)
+// Assistant would discard the device. Home Assistant (core 2026.12.2)
 // validates a device document as a whole only for its `device` and `origin`
 // blocks, its shared options, its child devices, and each component's
 // `platform` and `unique_id` (components/mqtt/schemas.py:261-350, applied in
 // components/mqtt/discovery.py:364-373). Everything else is validated per
 // component by the platform's schema, and a failure there costs that one
-// entity (components/mqtt/entity.py:394-439); an unknown key is stripped, not
+// entity (components/mqtt/entity.py:395-440); an unknown key is stripped, not
 // refused, because those schemas are `extra=REMOVE_EXTRA`. So a consumer that
 // withholds the whole document on any error from Validate withholds every
 // entity of the device for a finding that would have cost Home Assistant one
@@ -187,7 +187,7 @@ func ValidateIgnoring(b *Bundle, ignore map[string]bool) error {
 // are the same rules: this function is what [Validate] calls. That includes
 // the device form's `unique_id` rule: a body without one is an issue here,
 // although the per-entity form makes the key optional (core
-// components/mqtt/schemas.py:243 at 2026.11.3) and Home Assistant creates
+// components/mqtt/schemas.py:243 at 2026.12.2) and Home Assistant creates
 // the entity. ValidateBody is frozen; [InspectBody] judges the per-entity
 // form as Home Assistant does.
 func ValidateBody(platform hacatalog.Platform, body map[string]any) error {
@@ -433,7 +433,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	options, hasOptions := body["options"]
 
 	// An issue here, but Home Assistant creates the entity and logs one
-	// warning (sensor/entity.py:547-572 at core 2026.11.3). This is the
+	// warning (sensor/entity.py:547-572 at core 2026.12.2). This is the
 	// finding that made a consumer withhold every appliance's document;
 	// [Inspect] reports it as a warning.
 	if stateClass != "" && deviceClass != "" {
@@ -468,7 +468,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	// through AMBIGUOUS_UNITS — most importantly the legacy micro sign U+00B5
 	// to U+03BC — in sensor/entity.py's
 	// __native_unit_of_measurement_compat (sensor/entity.py:436-448 at
-	// 2026.11.3), which is a `.get(unit, unit)`:
+	// 2026.12.2), which is a `.get(unit, unit)`:
 	// it *accepts* the legacy spelling and rewrites it. So this is a warning,
 	// not an issue. Publishing the canonical spelling is still the right thing
 	// — it is what Home Assistant stores, so the two agree without a
@@ -537,7 +537,7 @@ var loadCatalog = sync.OnceValues(func() (catalogTables, error) {
 // IsSupportedComponent reports whether Home Assistant's MQTT integration
 // supports platform as a discovery component — the components it
 // subscribes discovery topics for (SUPPORTED_COMPONENTS, core
-// `components/mqtt/const.py:430`, as go-ha-catalog carries it). False when
+// `components/mqtt/const.py:459`, as go-ha-catalog carries it). False when
 // the catalog cannot be read.
 func IsSupportedComponent(platform string) bool {
 	t, err := loadCatalog()
@@ -546,7 +546,7 @@ func IsSupportedComponent(platform string) bool {
 
 // IsCoreID reports whether s is one node or object id Home Assistant's
 // discovery TOPIC_MATCHER accepts, `[a-zA-Z0-9_-]+` (core
-// `components/mqtt/discovery.py:75-78` at 2026.11.3). A config whose ids
+// `components/mqtt/discovery.py:75-78` at 2026.12.2). A config whose ids
 // fall outside it is ignored with a warning (`:604-615`).
 func IsCoreID(s string) bool {
 	if s == "" {

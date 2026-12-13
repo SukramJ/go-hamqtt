@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package publisher is the publish loop the consuming projects would
 // otherwise each write again: the deduplicated retained publish (compared
@@ -209,9 +209,9 @@ type Config struct {
 	// of on every topic the legacy forms name.
 	//
 	// The blind round is not free: Home Assistant checks the discovery
-	// topic before it looks at the payload (core 2026.11.3
-	// components/mqtt/entity.py:1355-1390, the entity update path; the
-	// empty-payload branch follows at :1393), so every empty retraction that
+	// topic before it looks at the payload (core 2026.12.2
+	// components/mqtt/entity.py:1363-1398, the entity update path; the
+	// empty-payload branch follows at :1400), so every empty retraction that
 	// reaches an entity already owned by a device document is logged as
 	// `Received a conflicting MQTT discovery message` — and the round
 	// repeats on every connection. Measured on 2026-10-12: 79 such
@@ -258,7 +258,7 @@ type Config struct {
 	// birth message. Empty means [DefaultBirthTopic], `homeassistant/status`:
 	// core builds its default birth topic from the constant default prefix,
 	// not from the configured discovery prefix
-	// (components/mqtt/const.py:284-285, :365-370 at 2026.11.3), so a
+	// (components/mqtt/const.py:286-287, :367-372 at 2026.12.2), so a
 	// runtime with another [Config.Prefix] still hears the default birth.
 	// Set it to what the operator configured as the birth topic in the MQTT
 	// integration's options, when that differs.
@@ -649,13 +649,15 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // return value is what lets a consumer count the difference.
 //
 // The gate records what was sent, not what Home Assistant applied. Core
-// 2026.11.3 handles a discovery message whose entity is still being added
-// by queueing it; for a device document it queues the first such
-// component and returns, dropping the components after it
-// (homeassistant/components/mqtt/discovery.py:749-757). A document changed
-// while Home Assistant is still adding its previous version's entities —
-// most likely during Home Assistant's own startup — can therefore be
-// applied only in part, and publishing the same bytes again sends nothing.
+// handles a discovery message whose entity is still being added by
+// queueing it. Up to 2026.12.1, for a device document it queued the first
+// such component and returned, dropping the components after it; 2026.12.2
+// queues it and continues with the rest
+// (homeassistant/components/mqtt/discovery.py:749-757 at 2026.12.2, core
+// #197663). Against an older core, a document changed while Home Assistant
+// is still adding its previous version's entities — most likely during
+// Home Assistant's own startup — can therefore be applied only in part,
+// and publishing the same bytes again sends nothing.
 // [Runtime.Republish], which a birth replay runs, bypasses the gate and
 // cures it; so does the next document that differs.
 //
@@ -815,7 +817,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	if !coreID(b.NodeID) {
 		// Home Assistant ignores <prefix>/device/<id>/config for an id
 		// outside its TOPIC_MATCHER (components/mqtt/discovery.py:75-78,
-		// :604-611 at 2026.11.3): the document would be published, counted
+		// :604-611 at 2026.12.2): the document would be published, counted
 		// as declared and never read (HQ-P1-disc-51).
 		return false, fmt.Errorf("publisher: bundle %q: %w: node id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
 			b.NodeID, discovery.ErrUnpublishable)
@@ -914,7 +916,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // stays one document's. Identity follows Home Assistant's device
 // registry: two device blocks are the same device when any identifier or
 // any connection — a MAC compared in its normalised form — is the same
-// (helpers/device_registry.py:506-535, :1543-1570 at 2026.11.3), so a
+// (helpers/device_registry.py:570-599, :1607-1634 at 2026.12.2), so a
 // republish with the identifiers reordered or the MAC written in another
 // case is the same device. Home Assistant would overwrite the first
 // device's document, merge two devices into one, or ignore the second
@@ -968,7 +970,7 @@ const identityClaim = "\x01"
 func identifierClaim(id string) string { return identityClaim + "i\x00" + id }
 
 // connectionClaim normalises a MAC connection as Home Assistant's
-// format_mac does (helpers/device_registry.py:506-523 at 2026.11.3).
+// format_mac does (helpers/device_registry.py:570-587 at 2026.12.2).
 func connectionClaim(kind, value string) string {
 	if kind == "mac" {
 		value = formatMAC(value)
@@ -1116,7 +1118,7 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // superset or a subset of the holder's. Every document of the device can
 // then move one at a time — Home Assistant merges the superset into the
 // device and finds the same device by the subset
-// (helpers/device_registry.py:2831-2835, :3606-3617 at 2026.11.3). A key
+// (helpers/device_registry.py:2902-2906, :3688-3699 at 2026.12.2). A key
 // topic does not hold yet still needs the identical set, so the exception
 // never reaches the claims of another device: an identifier or connection
 // another document holds for a different device is refused as before. The
@@ -1454,7 +1456,7 @@ func (r *Runtime) PublishComponent(
 	// The ids and the platform are topic segments: as for a bundle's node
 	// id, Home Assistant ignores a config whose ids fall outside its
 	// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-615 at
-	// 2026.11.3) and never receives one under a platform it does not
+	// 2026.12.2) and never receives one under a platform it does not
 	// subscribe (SUPPORTED_COMPONENTS only,
 	// components/mqtt/discovery.py:833-857), and a
 	// `/` in the node id would make the supersede step below retract

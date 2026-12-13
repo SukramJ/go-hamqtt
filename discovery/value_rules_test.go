@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -31,6 +33,36 @@ var r3iValueCases = map[string]struct{ refuse, accept []string }{
 	"expire_after": {
 		refuse: []string{`-1`, `-1.5`, `"x"`, `"-3"`, `[1]`, `null`},
 		accept: []string{`0`, `5`, `-0.5`, `true`, `"7"`},
+	},
+	// components/mqtt/cover.py:265-273, measured with probatio 0.13.0.
+	"tilt_start_angle": {
+		refuse: []string{`91`, `-91`, `45.5`, `"45"`, `null`, `[45]`},
+		accept: []string{`45`, `-90`, `90`, `true`, `false`},
+	},
+	"tilt_end_angle": {
+		refuse: []string{`91`, `-91`, `45.5`, `"45"`, `null`, `[45]`},
+		accept: []string{`45`, `-90`, `90`, `true`, `false`},
+	},
+	// components/mqtt/cover.py:260-264, the bare `int`.
+	"tilt_closed_value": {
+		refuse: []string{`1.5`, `"0"`, `null`, `[0]`},
+		accept: []string{`0`, `-7`, `250`, `true`},
+	},
+	"tilt_min": {
+		refuse: []string{`1.5`, `"0"`, `null`, `[0]`},
+		accept: []string{`0`, `-7`, `250`, `true`},
+	},
+	"tilt_max": {
+		refuse: []string{`1.5`, `"100"`, `null`, `[100]`},
+		accept: []string{`100`, `-7`, `250`, `false`},
+	},
+	"tilt_opened_value": {
+		refuse: []string{`1.5`, `"100"`, `null`, `[100]`},
+		accept: []string{`100`, `-7`, `250`, `false`},
+	},
+	"open_tilt_position": {
+		refuse: []string{`101`, `-1`, `50.5`, `"50"`, `null`},
+		accept: []string{`0`, `100`, `50`, `true`},
 	},
 }
 
@@ -127,4 +159,19 @@ func r3iHasKind(fs Findings, k FindingKind) bool {
 		}
 	}
 	return false
+}
+
+// The catalog's hvac_mode enum is the HVACMode member set of core 2026.12.2
+// (components/climate/const.py, read at the tag): the climate rule reads it,
+// and an empty or drifted table would let every modes value through.
+func TestHVACModesAreCores(t *testing.T) {
+	t.Parallel()
+	tables, err := loadInspectTables()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
+	if !slices.Equal(tables.hvacModes, want) {
+		t.Errorf("hvac_mode = %v, want %v", tables.hvacModes, want)
+	}
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -347,7 +347,7 @@ func TestDeviceFromInfoRoundTripsAChildDevice(t *testing.T) {
 // per-entity form: the device block keeps describing the parent, and
 // `child_device` carries the part's identifiers and name and nothing else
 // (MQTT_ENTITY_CHILD_DEVICE_INFO_SCHEMA, components/mqtt/schemas.py:163-170
-// at core 2026.11.3).
+// at core 2026.12.2).
 func TestRenderComponentCarriesTheChildDevice(t *testing.T) {
 	t.Parallel()
 

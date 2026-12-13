@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package main
 
@@ -11,7 +11,7 @@ import (
 
 // A component inherits the document's shared state topic, also through its
 // own topic base (components/mqtt/discovery.py:395-418, :683, :735 at
-// 2026.11.3), so a shared state topic nothing publishes is a dead state
+// 2026.12.2), so a shared state topic nothing publishes is a dead state
 // topic of that component (HQ-P2-tool-52: before the fix hadoctor saw no
 // state topic and reported nothing).
 func TestAnInheritedStateTopicIsJudged(t *testing.T) {
