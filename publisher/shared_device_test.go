@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -33,9 +33,9 @@ func withChild(b *discovery.Bundle, id string) *discovery.Bundle {
 // device — a hub card split over several node ids — and Home Assistant's
 // device registry merges them into that device, because it looks a device
 // up by any of its identifiers or connections
-// (helpers/device_registry.py:1543-1570, :2645-2649 at 2026.11.3) and
+// (helpers/device_registry.py:1607-1634, :2732-2736 at 2026.12.2) and
 // merges the identifiers and connections a later call brings into it
-// (helpers/device_registry.py:2831-2835, :3606-3617).
+// (helpers/device_registry.py:2902-2906, :3688-3699).
 // Without the flag the second document is refused; with it on all of them
 // every document goes out and the claim index holds the device once per
 // document.
@@ -56,7 +56,7 @@ func TestSharedDeviceDocumentsAllPublish(t *testing.T) {
 
 	// The same set in another order, and a MAC in another spelling, is the
 	// same identity: format_mac normalises it before the registry compares
-	// (helpers/device_registry.py:506-535 at 2026.11.3).
+	// (helpers/device_registry.py:570-599 at 2026.12.2).
 	a := sharedDoc("mac_a", true, "m1", "m2")
 	a.Device.Connections = [][2]string{{"mac", "AA:BB:CC:DD:EE:FF"}}
 	b := sharedDoc("mac_b", true, "m2", "m1")
@@ -176,8 +176,9 @@ func TestSharedDeviceNeedsTheFlagOnBothDocuments(t *testing.T) {
 // document's claims and nothing else: the others stay on the broker and
 // keep the device claimed, so an unflagged document for it is still
 // refused. Home Assistant keeps the device too — the MQTT integration
-// removes a device only once no entity, trigger, tag or child device is
-// left on it (components/mqtt/util.py:502-533 at 2026.11.3). Once the
+// removes a device only once no entity (disabled ones included), trigger,
+// tag or child device is left on it (components/mqtt/util.py:489-519 at
+// 2026.12.2). Once the
 // last shared document is gone the identity is free again.
 func TestRetractingOneSharedDocumentKeepsTheOthers(t *testing.T) {
 	t.Parallel()
@@ -246,7 +247,7 @@ func TestSharedDocumentLeavingTheShare(t *testing.T) {
 // republish, so the set is a superset (a MAC is added) or a subset (an
 // identifier is dropped) of what the others still carry: Home Assistant
 // merges the superset into the device and finds the same device by the
-// subset (helpers/device_registry.py:2831-2835, :3606-3617 at 2026.11.3).
+// subset (helpers/device_registry.py:2902-2906, :3688-3699 at 2026.12.2).
 // Refusing it, as an identical-set rule alone would, leaves no document
 // able to move first.
 func TestSharedDeviceSetMigratesOneDocumentAtATime(t *testing.T) {
@@ -304,7 +305,7 @@ func TestSharedDeviceSetMigratesOneDocumentAtATime(t *testing.T) {
 // The move never reaches another device's claims: a superset that takes in
 // an identifier or connection another device's document holds is refused,
 // shared or not — Home Assistant would merge the two devices or refuse the
-// document (helpers/device_registry.py:4184-4194 at 2026.11.3) — and so are
+// document (helpers/device_registry.py:4268-4278 at 2026.12.2) — and so are
 // two documents moving to sets neither of which contains the other.
 func TestSharedDeviceSetMigrationKeepsOtherDevicesOut(t *testing.T) {
 	t.Parallel()

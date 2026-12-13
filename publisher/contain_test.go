@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -18,7 +18,7 @@ import (
 
 // containBundle is a device of two entities, one of which Home Assistant
 // refuses: a sensor with `entity_category: config` fails the platform
-// schema (mqtt/util.py:353-365, mqtt/sensor.py:90 at core 2026.11.3).
+// schema (mqtt/util.py:355-367, mqtt/sensor.py:90 at core 2026.12.2).
 func containBundle() *discovery.Bundle {
 	return &discovery.Bundle{
 		NodeID: "ccu_dev1",

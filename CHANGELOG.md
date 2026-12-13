@@ -1,6 +1,6 @@
 # Changelog
 
-<!-- core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned) -->
+<!-- core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned) -->
 
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
@@ -32,9 +32,40 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-13
+
+### Added
+
+- `Inspect` judges the new cover tilt keys as Home Assistant 2026.12.2
+  does (components/mqtt/cover.py:107-113, :134-154, :199-228, :260-280),
+  each a component error: `tilt_start_angle` and `tilt_end_angle` outside
+  -90..90, `open_tilt_position` outside 0..100, or any of them not an
+  integer (`45.5`, `"45"`, null); `closed_tilt_positions` that is not a
+  non-empty list of distinct 0 and 100; one angle without the other, two
+  equal angles, the legacy `tilt_opened_value` / `tilt_closed_value`
+  beside any of the four new keys, and an open tilt position that is one
+  of the closed ones once core has derived both. `tilt_opened_value`,
+  `tilt_closed_value`, `tilt_min` and `tilt_max` must be integers as well.
+- `Inspect` refuses a climate's `modes` entry that is not one of Home
+  Assistant's HVAC modes, written exactly (`"OFF"` and `"sparkle"` are
+  refused; climate.py:274-284 at 2026.12.2). The modes come from
+  go-ha-catalog's `hvac_mode` enum.
+
 ### Changed
 
 - Go 1.27.5 (`go.mod`).
+- go-ha-catalog v0.5.0 → v0.6.1, Home Assistant core 2026.12.2. Every core
+  citation was compared with 2026.11.3 and 2026.12.0 and re-pinned; a range
+  whose lines moved points at their new place, and the ones whose code
+  changed (`cv.icon`, `discovery.py:749-757`, `util.py:489-519`) were read
+  again.
+- go-mqtt v1.9.0 → v1.9.1.
+- `Inspect` judges `icon` as `cv.icon` at 2026.12.2
+  (helpers/config_validation.py:479-486): the value is stripped first, so
+  `" mdi:work "` passes, and whitespace left inside it (`"mdi: work"`) is
+  refused.
+- `discovery.CoverFields` gains `ClosedTiltPositions` (`[]int`),
+  `OpenTiltPosition`, `TiltStartAngle` and `TiltEndAngle` from the catalog.
 
 ## [0.43.0] - 2026-12-02
 

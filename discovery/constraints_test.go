@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -18,7 +18,7 @@ import (
 )
 
 // constraintCases are the probes of HQ-P1-disc-102, -104, -105, -108 and
-// -114: each a body Home Assistant core 2026.11.3 judges differently from
+// -114: each a body Home Assistant core 2026.12.2 judges differently from
 // what Inspect used to say.
 var constraintCases = []struct {
 	name string
@@ -53,7 +53,7 @@ var constraintCases = []struct {
 		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "JSON light qos 5 (light/schema_json.py:116-118)",
+		name: "JSON light qos 5 (light/schema_json.py:106-108)",
 		edit: func(b *discovery.Bundle) {
 			b.Components["lamp"] = discovery.Component{
 				Platform: hacatalog.PlatformLight, UniqueID: "hc_lamp", CommandTopic: "hc/set/lamp",
@@ -73,14 +73,14 @@ var constraintCases = []struct {
 		want: []want{{"lamp", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "icon without prefix (config_validation.py:451-458)",
+		name: "icon without prefix (config_validation.py:479-486)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.Icon = "thermometer" })
 		},
 		want: []want{{"door", discovery.KindKeyValue, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "entity_picture that is not a URL (config_validation.py:826-847)",
+		name: "entity_picture that is not a URL (config_validation.py:862-883)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.EntityPicture = "/local/x.png" })
 		},
@@ -176,7 +176,7 @@ var constraintCases = []struct {
 		want: []want{{"", discovery.KindViaDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "a default_entity_id of another domain (entity.py:1870-1885)",
+		name: "a default_entity_id of another domain (entity.py:1874-1889)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "sensor.door" })
 		},
@@ -380,5 +380,184 @@ func TestRenderListsNoZeroIdentifier(t *testing.T) {
 	}
 	if !slices.Equal(b.Device.Identifiers, []string{"serial:X1"}) {
 		t.Errorf("identifiers = %q", b.Device.Identifiers)
+	}
+}
+
+// TestInspectJudgesClosedTiltPositionsAsCore pins cover's
+// closed_tilt_positions to core's chain
+// `All(EnsureList(), [In([0, 100])], Length(min=1), Unique(), sorted)`
+// (components/mqtt/cover.py:274-280). Each verdict was measured with
+// probatio 0.13.0, core's pin: a JSON number or false equal to 0 or 100
+// passes, a string, true, 50, a duplicate (also 0 beside 0.0), [] and null
+// are refused.
+func TestInspectJudgesClosedTiltPositionsAsCore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		value   any
+		refused bool
+	}{
+		{[]any{0.0, 100.0}, false},
+		{[]any{100.0, 0.0}, false},
+		{0.0, false},
+		{100.0, false},
+		{[]any{false}, false},
+		{false, false},
+		{[]any{true}, true},
+		{[]any{"0"}, true},
+		{"100", true},
+		{[]any{50.0}, true},
+		{[]any{0.0, 0.0}, true},
+		{[]any{0.0, false}, true},
+		{[]any{}, true},
+		{nil, true},
+		{[]any{nil}, true},
+	}
+	for _, tc := range cases {
+		b := inspectBundle()
+		b.Components["blind"] = discovery.Component{
+			Platform: hacatalog.PlatformCover, UniqueID: "hc_blind", CommandTopic: "hc/set/blind",
+			// open_tilt_position 50 is none of the closed positions core
+			// allows, so validate_options (cover.py:223-228) cannot refuse
+			// and the verdict is the schema's alone.
+			Extra: map[string]any{"closed_tilt_positions": tc.value, "open_tilt_position": 50.0},
+		}
+		refused := false
+		for _, f := range discovery.Inspect(b, discovery.InspectOptions{}) {
+			if f.Component == "blind" && f.Kind == discovery.KindKeyValue {
+				refused = true
+			}
+		}
+		if refused != tc.refused {
+			t.Errorf("closed_tilt_positions %#v: refused %v, core refuses %v", tc.value, refused, tc.refused)
+		}
+	}
+}
+
+// TestInspectJudgesIconAsCore pins `cv.icon` at core 2026.12.2
+// (helpers/config_validation.py:479-486): the value is stripped, then needs
+// a colon and no whitespace. The whitespace and strip cases follow core's
+// commit f7daa8f90e2 (#187651); the bare colon, which core accepts, the
+// separators U+001C–U+001F and the no-break space, which Python counts as
+// whitespace, and a name without a prefix are added here.
+func TestInspectJudgesIconAsCore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		icon    string
+		refused bool
+	}{
+		{"mdi:work", false},
+		{" mdi:work", false},
+		{"mdi:work\n", false},
+		{"\tmdi:work  ", false},
+		{"\x1cmdi:work\x1f", false},
+		{":", false},
+		{"mdi:wo rk", true},
+		{"mdi:\twork", true},
+		{"mdi: work", true},
+		{"mdi:wo rk", true},
+		{"mdi:wo\x1drk", true},
+		{"thermometer", true},
+	}
+	for _, tc := range cases {
+		b := inspectBundle()
+		set(b, "door", func(c *discovery.Component) { c.Icon = tc.icon })
+		refused := false
+		for _, f := range discovery.Inspect(b, discovery.InspectOptions{}) {
+			if f.Component == "door" && f.Kind == discovery.KindKeyValue {
+				refused = true
+			}
+		}
+		if refused != tc.refused {
+			t.Errorf("icon %q: refused %v, core refuses %v", tc.icon, refused, tc.refused)
+		}
+	}
+}
+
+// TestInspectJudgesCoverTiltOptionsAsCore pins the tilt part of cover's
+// validate_options and resolve_tilt_positions (components/mqtt/cover.py:134-154,
+// :199-228 at 2026.12.2). Each verdict was measured by running those lines of
+// core unchanged over the same configs (all values the schema accepts).
+func TestInspectJudgesCoverTiltOptionsAsCore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		extra   map[string]any
+		refused bool
+	}{
+		{map[string]any{}, false},
+		{map[string]any{"tilt_start_angle": -45.0}, true},
+		{map[string]any{"tilt_end_angle": 45.0}, true},
+		{map[string]any{"tilt_start_angle": 30.0, "tilt_end_angle": 30.0}, true},
+		{map[string]any{"tilt_start_angle": -90.0, "tilt_end_angle": 90.0}, false},
+		{map[string]any{"tilt_start_angle": 0.0, "tilt_end_angle": 90.0}, false},
+		{map[string]any{"tilt_start_angle": -90.0, "tilt_end_angle": 0.0}, false},
+		{map[string]any{"tilt_start_angle": -45.0, "tilt_end_angle": 90.0}, false},
+		{map[string]any{"tilt_start_angle": -30.0, "tilt_end_angle": 30.0, "open_tilt_position": 0.0}, true},
+		{map[string]any{"tilt_opened_value": 100.0}, false},
+		{map[string]any{"tilt_opened_value": 100.0, "open_tilt_position": 50.0}, true},
+		{map[string]any{"tilt_closed_value": 0.0, "tilt_start_angle": -90.0, "tilt_end_angle": 90.0}, true},
+		{map[string]any{"open_tilt_position": 0.0}, false},
+		{map[string]any{"open_tilt_position": 0.0, "closed_tilt_positions": []any{0.0}}, true},
+		{map[string]any{"open_tilt_position": 100.0, "closed_tilt_positions": []any{0.0, 100.0}}, true},
+		{map[string]any{"open_tilt_position": 50.0, "closed_tilt_positions": []any{0.0, 100.0}}, false},
+		{map[string]any{"closed_tilt_positions": []any{100.0}}, true},
+		{map[string]any{"closed_tilt_positions": []any{0.0}}, false},
+		{map[string]any{"tilt_start_angle": -10.0, "tilt_end_angle": 30.0}, false},
+		{map[string]any{"tilt_start_angle": -25.0, "tilt_end_angle": 75.0}, false},
+		{map[string]any{"tilt_start_angle": -75.0, "tilt_end_angle": 25.0}, false},
+		{map[string]any{"tilt_start_angle": true, "tilt_end_angle": false}, false},
+	}
+	for _, tc := range cases {
+		b := inspectBundle()
+		b.Components["blind"] = discovery.Component{
+			Platform: hacatalog.PlatformCover, UniqueID: "hc_blind", CommandTopic: "hc/set/blind",
+			Extra: tc.extra,
+		}
+		var got []string
+		for _, f := range discovery.Inspect(b, discovery.InspectOptions{}) {
+			if f.Component == "blind" && f.Severity == discovery.SeverityError {
+				got = append(got, f.Message)
+			}
+		}
+		if (len(got) > 0) != tc.refused {
+			t.Errorf("cover %v: refused %v %q, core refuses %v", tc.extra, len(got) > 0, got, tc.refused)
+		}
+	}
+}
+
+// TestInspectJudgesClimateModesAsCore pins climate's
+// `All(EnsureList(), [Coerce(HVACMode)])` (components/mqtt/climate.py:274-284
+// at 2026.12.2), measured with probatio 0.13.0.
+func TestInspectJudgesClimateModesAsCore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		modes   any
+		refused bool
+	}{
+		{[]any{"off", "heat"}, false},
+		{"auto", false},
+		{[]any{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}, false},
+		{[]any{}, false},
+		{nil, false},
+		{[]any{"OFF"}, true},
+		{[]any{"off", "sparkle"}, true},
+		{[]any{1.0}, true},
+		{[]any{nil}, true},
+		{[]any{true}, true},
+	}
+	for _, tc := range cases {
+		b := inspectBundle()
+		b.Components["hvac"] = discovery.Component{
+			Platform: hacatalog.PlatformClimate, UniqueID: "hc_hvac",
+			Extra: map[string]any{"modes": tc.modes, "mode_command_topic": "hc/set/hvac"},
+		}
+		refused := false
+		for _, f := range discovery.Inspect(b, discovery.InspectOptions{}) {
+			if f.Component == "hvac" && f.Kind == discovery.KindKeyValue && slices.Contains(f.Keys, "modes") {
+				refused = true
+			}
+		}
+		if refused != tc.refused {
+			t.Errorf("climate modes %#v: refused %v, core refuses %v", tc.modes, refused, tc.refused)
+		}
 	}
 }

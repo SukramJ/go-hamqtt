@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command genfields generates discovery/gen_fields.go: one struct per MQTT
 // platform carrying the discovery keys that platform accepts and [Component]
@@ -123,7 +124,7 @@ package discovery
 			if t.keys[k].Required {
 				req = " // required"
 			}
-			fmt.Fprintf(&buf, "\t%s %s `json:\"%s,omitempty\"`%s\n", goName(k), goType(t.keys[k]), k, req)
+			fmt.Fprintf(&buf, "\t%s %s `json:\"%s,omitempty\"`%s\n", goName(k), goTypeFor(k, t.keys[k]), k, req)
 		}
 		buf.WriteString("}\n\n")
 	}
@@ -149,6 +150,19 @@ var FieldsIndex = map[string]any{
 	}
 
 	return os.WriteFile("discovery/gen_fields.go", buf.Bytes(), 0o600)
+}
+
+// intListKeys are the list keys whose members core validates as ints, which
+// the catalog's Type "list" does not say: cover's `closed_tilt_positions` is
+// `[probatio.In([0, 100])]` (components/mqtt/cover.py:274-280), and a JSON
+// string member is refused. discovery.intInLists names the same set.
+var intListKeys = map[string]bool{"closed_tilt_positions": true}
+
+func goTypeFor(key string, entry hacatalog.SchemaKey) string {
+	if intListKeys[key] {
+		return "[]int"
+	}
+	return goType(entry)
 }
 
 // goType picks the Go type from the catalog's record of what the key's

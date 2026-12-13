@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package discovery renders a device and its entities into Home Assistant's
 // MQTT discovery format, and validates the result before anyone publishes it.
@@ -80,7 +80,7 @@ type DeviceInfo struct {
 	// Legal in the per-entity form only. Home Assistant accepts
 	// `child_device` in MQTT_ENTITY_DEVICE_INFO_SCHEMA and leaves it out of
 	// MQTT_DEVICE_INFO_SCHEMA, the device block of a device document
-	// (components/mqtt/schemas.py:193-211 at core 2026.11.3), where child
+	// (components/mqtt/schemas.py:193-211 at core 2026.12.2), where child
 	// devices are the top-level `child_devices` list [Bundle.ChildDevices]
 	// renders. Both schemas are strict, so a core before 2026.11.0 — which
 	// declares the key in neither — refuses the block, and with it the
@@ -409,7 +409,7 @@ type Bundle struct {
 	// Assistant's own rule rather than a convenience: the component ids of
 	// a device document are one namespace across the device and its child
 	// devices (validate_device_discovery_components,
-	// components/mqtt/schemas.py:319-350 at core 2026.11.3), so a key cannot
+	// components/mqtt/schemas.py:319-350 at core 2026.12.2), so a key cannot
 	// occur twice anyway — and it is what lets [Bundle.Remove], [Contain],
 	// [Bundle.KeepSet] and every publisher sweep keep working on one map.
 	// [Bundle.MarshalJSON] sorts the components into `components` and
@@ -434,7 +434,7 @@ type Bundle struct {
 	// connections (a MAC compared in its normalised form). A document that
 	// shares one identifier but not the whole set may describe another
 	// device, which the registry would merge into the first or refuse
-	// (helpers/device_registry.py:4184-4194 at 2026.11.3), and is still
+	// (helpers/device_registry.py:4268-4278 at 2026.12.2), and is still
 	// refused, as are a (platform, unique_id) pair in two documents and a
 	// node id another device's document holds. Child devices are not
 	// shared: a child device's identifiers stay the claim of one document.
@@ -497,7 +497,7 @@ type bundleWire struct {
 }
 
 // childDeviceWire is one `child_devices` entry: _CHILD_DEVICE_DISCOVERY_SCHEMA
-// (components/mqtt/schemas.py:289-295 at core 2026.11.3), the child's
+// (components/mqtt/schemas.py:289-295 at core 2026.12.2), the child's
 // identity plus its own required `components`.
 type childDeviceWire struct {
 	Identifiers []string             `json:"identifiers"`
@@ -511,7 +511,7 @@ type childDeviceWire struct {
 //
 // A tombstone goes wherever its key is assigned, like any other component.
 // Home Assistant flattens both lists into one before it looks at a single
-// component (components/mqtt/discovery.py:635-651 at core 2026.11.3), and a
+// component (components/mqtt/discovery.py:635-651 at core 2026.12.2), and a
 // component's discovery id is its key alone, so a removal marker is found
 // from either place.
 //
@@ -524,7 +524,7 @@ func (b Bundle) MarshalJSON() ([]byte, error) {
 	if wire.Components == nil {
 		// `null` is not an object, and DEVICE_DISCOVERY_SCHEMA refuses the
 		// whole document over it (core `components/mqtt/schemas.py:300-302`
-		// at 2026.11.3); an empty object is the same intent, accepted.
+		// at 2026.12.2); an empty object is the same intent, accepted.
 		wire.Components = map[string]Component{}
 	}
 	if len(b.ChildDevices) == 0 && len(b.ChildOf) == 0 {

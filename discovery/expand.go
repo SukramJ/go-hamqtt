@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -26,7 +26,7 @@ const topicBase = "~"
 //
 // document says whether body is a device document (`device/…/config`) or a
 // per-entity config. The abbreviations follow core
-// `components/mqtt/discovery.py:195-264` at 2026.11.3: the top level and its
+// `components/mqtt/discovery.py:195-264` at 2026.12.2: the top level and its
 // `availability` entries; then — for an entity config and a document alike —
 // `origin`, `device` and its `child_device`, every `child_devices` entry,
 // and each component of `components` (top level and availability only). The
@@ -62,7 +62,7 @@ func ExpandBody(body map[string]any, document bool) map[string]any {
 	}
 	// Core flattens the components of the document and of every child
 	// device into one list and replaces the topic base on each
-	// (`discovery.py:636-652`, `:735-736` at 2026.11.3).
+	// (`discovery.py:636-652`, `:735-736` at 2026.12.2).
 	baseEach(out)
 	for _, c := range ensureList(out["child_devices"]) {
 		if child, ok := c.(map[string]any); ok {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 go-hamqtt authors.
-// core citations: 2026.11.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -72,7 +72,7 @@ type want struct {
 }
 
 // inspectCases is every finding kind with the Home Assistant core
-// (2026.11.3) reference that decides its scope and severity. The same
+// (2026.12.2) reference that decides its scope and severity. The same
 // table feeds the containment tests and the Validate-equivalence corpus.
 var inspectCases = []struct {
 	name string
@@ -154,7 +154,7 @@ var inspectCases = []struct {
 		want: []want{{"door", discovery.KindUniqueIDMissing, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "tag is not in ENTITY_PLATFORMS (mqtt/const.py:395-426): no unique_id needed",
+		name: "tag is not in ENTITY_PLATFORMS (mqtt/const.py:424-455): no unique_id needed",
 		edit: func(b *discovery.Bundle) {
 			b.Components["scanner"] = discovery.Component{
 				Platform: hacatalog.PlatformTag,
@@ -164,7 +164,7 @@ var inspectCases = []struct {
 		want: nil,
 	},
 	{
-		name: "duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:1055-1081)",
+		name: "duplicate (platform, unique_id) is ignored by the entity platform (helpers/entity_platform.py:1048-1074)",
 		edit: func(b *discovery.Bundle) {
 			b.Components["power2"] = b.Components["power"]
 		},
@@ -178,7 +178,7 @@ var inspectCases = []struct {
 		want: []want{{"power", discovery.KindUnknownKey, discovery.ScopeComponent, discovery.SeverityWarning, true}},
 	},
 	{
-		name: "missing Required key refuses the entity (mqtt/entity.py:434-436)",
+		name: "missing Required key refuses the entity (mqtt/entity.py:435-437)",
 		edit: func(b *discovery.Bundle) { set(b, "door", func(c *discovery.Component) { c.StateTopic = "" }) },
 		want: []want{{"door", discovery.KindRequiredKey, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
@@ -271,14 +271,14 @@ var inspectCases = []struct {
 		want: []want{{"finish", discovery.KindNumericExpectation, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/sensor.py:90): component error",
+		name: "sensor entity_category config is refused by the platform schema (mqtt/util.py:355-367, mqtt/sensor.py:90): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "power", func(c *discovery.Component) { c.EntityCategory = hacatalog.EntityCategoryConfig })
 		},
 		want: []want{{"power", discovery.KindEntityCategory, discovery.ScopeComponent, discovery.SeverityError, false}},
 	},
 	{
-		name: "binary_sensor entity_category config is refused by the platform schema (mqtt/util.py:353-365, mqtt/binary_sensor.py:63)",
+		name: "binary_sensor entity_category config is refused by the platform schema (mqtt/util.py:355-367, mqtt/binary_sensor.py:63)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.EntityCategory = hacatalog.EntityCategoryConfig })
 		},
@@ -292,7 +292,7 @@ var inspectCases = []struct {
 		want: nil,
 	},
 	{
-		name: "entity_category outside the enum (helpers/entity.py:247): component error",
+		name: "entity_category outside the enum (helpers/entity.py:248): component error",
 		edit: func(b *discovery.Bundle) {
 			set(b, "delay", func(c *discovery.Component) { c.EntityCategory = "settings" })
 		},
@@ -415,7 +415,7 @@ func TestInspectUnencodableComponent(t *testing.T) {
 // go-homeconnect2mqtt 0.15.0 every entity of every appliance: Validate
 // reports `state_class: measurement` on a `timestamp` sensor as a blocking
 // issue, and a consumer withholding the document on it lost the device.
-// Home Assistant only logs a warning (sensor/entity.py:547-572 at 2026.11.3).
+// Home Assistant only logs a warning (sensor/entity.py:547-572 at 2026.12.2).
 func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	t.Parallel()
 	b := homeconnectBundle()
@@ -472,7 +472,7 @@ func TestInspectFindingHelpers(t *testing.T) {
 }
 
 // TestNonNumericSensorClassesMatchCore pins the derived set against
-// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566 in core 2026.11.3).
+// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566 in core 2026.12.2).
 // The set is derived from the catalog rather than hand-kept; if a catalog
 // update changes it, this is where that becomes visible.
 func TestNonNumericSensorClassesMatchCore(t *testing.T) {
