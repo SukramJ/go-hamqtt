@@ -478,7 +478,7 @@ changes nothing publishes the same bytes as before.
 | `topic.FunctionHA`, `SmartHome.HA`, `topic.IsReservedFunction` | the adapter function `<name>/ha/<item…>` for Home-Assistant-native documents that cannot be templated onto `status`/`set`. `IsFunction` deliberately does not report it — a consumer refusing an operator identifier that `IsFunction` accepts would otherwise stop starting for a site literally named `ha`; new guards call `IsReservedFunction` |
 | `discovery.StatusAttributesTemplate` | `{{ value_json.val \| tojson }}`: a status object's value as an entity's attributes |
 | `StdContext.AvailabilityFrom`, `discovery.BindingSlot` | `Availability` with the device level resolved from the entity's binding (or any slot) instead of the device UID, for a tree that keys `online` on the bare serial or MAC |
-| `Instance` | retained `<name>/info` (`name`, `version`, `spec`, `go`, `host`, `pid`, `started`, `maintenance`, project fields — static `Extra` and per-render `ExtraFunc`), `maintenance/set/loglevel`, `maintenance/set/restart` (any non-retained payload, empty included as she sends it; only when `Supervised` answers true), retained `maintenance/stats` every 60 s with `rss` always present (`/proc` on Linux, the Go runtime's mapped memory elsewhere) |
+| `Instance` | retained `<name>/info` (`name`, `version`, `spec`, `go`, `host`, `pid`, `started`, `maintenance`, project fields — static `Extra` and per-render `ExtraFunc`), `maintenance/set/loglevel`, `maintenance/set/restart` (any non-retained payload, empty included as she sends it; only when `Supervised` answers true), the project's own `maintenance/set/<key>` commands (`Commands`, such as a bridge's `report`), the project's own retained `maintenance/<item>` documents (`PublishMaintenance`, such as `maintenance/report`), retained `maintenance/stats` every 60 s with `rss` always present (`/proc` on Linux, the Go runtime's mapped memory elsewhere) |
 
 The device's `online` item is a status item like any other, so it is written
 with `PublishStatus`; an `online`/`offline` marker would not match what
@@ -539,7 +539,8 @@ from them is peer data:
   `SweepRequest.Inspect` callback receives — written by whoever could
   publish there, not necessarily by this bridge;
 - the birth message on Home Assistant's status topic;
-- a maintenance request (`loglevel`, `restart`).
+- a maintenance request (`loglevel`, `restart`, and a project command
+  from `InstanceConfig.Commands`, whose payload its handler receives).
 
 **Broker ACL.** Who may publish where is what keeps that peer data honest,
 so a deployment restricts publishing on these topics:
