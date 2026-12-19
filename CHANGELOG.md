@@ -32,6 +32,20 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Added
+
+- `InstanceConfig.Commands`: a project's own maintenance commands beside
+  `loglevel` and `restart`. `<name>/maintenance/set/<key>` runs the
+  `MaintenanceHandler` with the payload normalised like any `set`; an
+  empty or retained one never arrives. A key that is not one safe topic
+  level, has no handler, or names `loglevel` or `restart` is dropped with
+  `publisher.instance.invalid_command` at warn. The go-*2mqtt bridges use
+  it for `maintenance/set/report`, which cuts a diagnostic device report.
+- `Instance.PublishMaintenance`: a project's own retained document under
+  `<name>/maintenance/<item...>`, such as the head of the last diagnostic
+  report at `maintenance/report`. `set` and `stats` stay the instance's;
+  with maintenance disabled it returns `ErrMaintenanceDisabled`.
+
 ## [0.44.0] - 2026-12-13
 
 ### Added

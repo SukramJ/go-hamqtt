@@ -456,3 +456,75 @@ func TestSheRestartWithEmptyPayloadFires(t *testing.T) {
 		t.Errorf("level = %v", level.Level())
 	}
 }
+
+// TestMaintenanceProjectCommands: a project command runs its handler with the
+// payload normalised like a `set`, an empty or retained one never arrives,
+// and a key that would shadow `loglevel` or `restart`, or would not be one
+// topic level, is dropped at construction with a warning.
+func TestMaintenanceProjectCommands(t *testing.T) {
+	t.Parallel()
+
+	var got []string
+	var level slog.LevelVar
+	rig := newMaintenanceRig(t, InstanceConfig{
+		SetLogLevel: LevelVarSetter(&level),
+		Commands: map[string]MaintenanceHandler{
+			"report":   func(_ context.Context, v SetValue) { got = append(got, v.Text) },
+			"loglevel": func(context.Context, SetValue) { t.Error("loglevel shadowed") },
+			"a/b":      func(context.Context, SetValue) { t.Error("multi-level key routed") },
+			"":         func(context.Context, SetValue) { t.Error("empty key routed") },
+			"nil":      nil,
+		},
+	}, CommandConfig{DeliverRetained: true})
+
+	rig.send("zendure/maintenance/set/report", "SN123", false)
+	rig.send("zendure/maintenance/set/report", `{"val":"SN456"}`, false)
+	rig.send("zendure/maintenance/set/report", "", false)
+	rig.send("zendure/maintenance/set/report", "SN789", true)
+	rig.send("zendure/maintenance/set/loglevel", "debug", false)
+	rig.send("zendure/maintenance/set/a/b", "1", false)
+	rig.send("zendure/maintenance/set/nil", "1", false)
+
+	if strings.Join(got, ",") != "SN123,SN456" {
+		t.Errorf("report handler got %q", got)
+	}
+	if level.Level() != slog.LevelDebug {
+		t.Errorf("loglevel = %v", level.Level())
+	}
+	logs := rig.log.String()
+	for _, key := range []string{"key=loglevel", "key=a/b", `key=""`, "key=nil"} {
+		if !strings.Contains(logs, "msg=publisher.instance.invalid_command "+key) {
+			t.Errorf("%s not dropped with a warning:\n%s", key, logs)
+		}
+	}
+	if !strings.Contains(logs, "msg=publisher.maintenance.unknown topic=zendure/maintenance/set/a/b") {
+		t.Errorf("a/b not unknown:\n%s", logs)
+	}
+}
+
+// TestPublishMaintenance: a project document lands retained under
+// `maintenance/`, the instance's own items are refused, and nothing is
+// published when maintenance is off.
+func TestPublishMaintenance(t *testing.T) {
+	t.Parallel()
+
+	f := newFake()
+	i := testInstance(t, f, InstanceConfig{})
+	if err := i.PublishMaintenance(context.Background(), []byte(`{"code":"ok"}`), "report"); err != nil {
+		t.Fatal(err)
+	}
+	got := lastPublish(t, f)
+	if got.topic != "zendure/maintenance/report" || !got.retain || string(got.payload) != `{"code":"ok"}` {
+		t.Errorf("published %s retain %v %s", got.topic, got.retain, got.payload)
+	}
+	for _, item := range [][]string{nil, {"set", "x"}, {"stats"}, {"a/b"}, {"report", ""}, {"a+b"}} {
+		if err := i.PublishMaintenance(context.Background(), nil, item...); err == nil {
+			t.Errorf("item %q accepted", item)
+		}
+	}
+
+	off := testInstance(t, newFake(), InstanceConfig{MaintenanceDisabled: true})
+	if err := off.PublishMaintenance(context.Background(), nil, "report"); !errors.Is(err, ErrMaintenanceDisabled) {
+		t.Errorf("disabled: %v", err)
+	}
+}

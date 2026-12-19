@@ -55,6 +55,13 @@ var reservedInfoKeys = map[string]bool{
 	"host": true, "pid": true, "started": true, "maintenance": true,
 }
 
+// reservedCommands are the maintenance commands the instance answers itself.
+var reservedCommands = map[string]bool{"loglevel": true, "restart": true}
+
+// reservedItems are the maintenance items the instance publishes or routes
+// itself; [Instance.PublishMaintenance] refuses them.
+var reservedItems = map[string]bool{topic.FunctionSet: true, "stats": true}
+
 // InstanceConfig parameterises an [Instance].
 type InstanceConfig struct {
 	// Layout names the instance's topics. Required.
@@ -112,6 +119,14 @@ type InstanceConfig struct {
 	// StatsInterval is the period of `maintenance/stats`. Zero means
 	// [DefaultStatsInterval]; [StatsOff] switches it off.
 	StatsInterval time.Duration
+	// Commands are the project's own maintenance commands beside
+	// `loglevel` and `restart`: `<name>/maintenance/set/<key>` runs the
+	// handler, such as a bridge's `report`, which cuts a diagnostic
+	// report. A key must be one topic level that [topic.Safe] keeps; one
+	// that is not, or that names `loglevel` or `restart`, is dropped with
+	// a warning at construction, like a reserved key in Extra. Nil is
+	// fine.
+	Commands map[string]MaintenanceHandler
 
 	// QoS applies to `info` and the stats. [QoSUnset] is QoS 0, as spec §4
 	// asks for everything.
@@ -119,6 +134,15 @@ type InstanceConfig struct {
 	// Logger receives the diagnostics. Nil means [slog.Default].
 	Logger *slog.Logger
 }
+
+// MaintenanceHandler runs one of [InstanceConfig.Commands]. v is the payload
+// normalised like any `set` (spec §5.3): `{"val":"x"}` and `x` are the same,
+// and an empty payload never arrives. It runs on a worker of the command
+// router, and ctx ends when it returns, so work that takes long — reading a
+// device, writing a report — belongs on a goroutine of its own, under a
+// context of the consumer's. The payload is peer data: whoever may
+// publish on `<name>/maintenance/set/#` chose it.
+type MaintenanceHandler func(ctx context.Context, v SetValue)
 
 // Instance publishes what mqtt-smarthome 2.0 says about the running adapter
 // itself rather than its items: the retained `<name>/info` (spec §6), and
@@ -134,6 +158,7 @@ type Instance struct {
 	qos      byte
 	interval time.Duration
 	extra    map[string]any
+	commands map[string]MaintenanceHandler
 	env      instanceEnv
 
 	// now reads the clock for the restart latch; a test pins it.
@@ -209,6 +234,16 @@ func NewInstance(tr Transport, cfg InstanceConfig) *Instance {
 		}
 		extra[k] = v
 	}
+	commands := make(map[string]MaintenanceHandler, len(cfg.Commands))
+	for k, h := range cfg.Commands {
+		if reservedCommands[k] || k == "" || topic.Safe(k) != k || h == nil {
+			logger.Warn("publisher.instance.invalid_command",
+				slog.String("key", k),
+				slog.String("effect", "dropped: a project command is one safe topic level, has a handler, and is neither loglevel nor restart"))
+			continue
+		}
+		commands[k] = h
+	}
 	return &Instance{
 		tr:       tr,
 		cfg:      cfg,
@@ -216,6 +251,7 @@ func NewInstance(tr Transport, cfg InstanceConfig) *Instance {
 		qos:      resolveQoS("publisher.InstanceConfig.QoS", cfg.QoS, QoSAtMostOnce),
 		interval: interval,
 		extra:    extra,
+		commands: commands,
 		now:      time.Now,
 		env: instanceEnv{
 			host:      os.Hostname,
@@ -294,6 +330,8 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 //     otherwise, and within [InstanceConfig.RestartLatch] of the start.
 //     Any payload fires it, the empty one included. Shutdown runs once; a
 //     later restart is ignored.
+//   - A key of [InstanceConfig.Commands] runs its handler with the payload
+//     normalised like any `set`; an empty one is ignored.
 //   - Anything else under `maintenance/set/` is logged at warn and ignored
 //     (spec §7).
 //
@@ -321,10 +359,10 @@ func (i *Instance) Register(r *CommandRouter) error {
 	// handle rather than Handle: [CommandConfig.NormalizeSet] would drop the
 	// empty restart before it got here.
 	return r.handle(i.cfg.Layout.Maintenance(topic.FunctionSet)+"/#",
-		func(_ context.Context, cmd Command) { i.handleMaintenance(r, cmd) })
+		func(ctx context.Context, cmd Command) { i.handleMaintenance(ctx, r, cmd) })
 }
 
-func (i *Instance) handleMaintenance(r *CommandRouter, cmd Command) {
+func (i *Instance) handleMaintenance(ctx context.Context, r *CommandRouter, cmd Command) {
 	if cmd.Retained {
 		if n, ok := i.retainedDrop.tick(); ok {
 			i.log.Debug("publisher.maintenance.retained_drop", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
@@ -339,6 +377,12 @@ func (i *Instance) handleMaintenance(r *CommandRouter, cmd Command) {
 	case "restart":
 		i.restart(cmd)
 	default:
+		if h, ok := i.commands[cmd.Remainder]; ok {
+			if v, ok := r.parseSet(cmd); ok {
+				h(ctx, v)
+			}
+			return
+		}
 		if n, ok := i.unknown.tick(); ok {
 			i.log.Warn("publisher.maintenance.unknown",
 				peerAttr("topic", cmd.Topic), peerAttr("payload", string(cmd.Payload)),
@@ -417,6 +461,37 @@ func (i *Instance) restart(cmd Command) {
 			i.log.Debug("publisher.maintenance.restart_pending", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
 		}
 	}
+}
+
+// ErrMaintenanceDisabled is returned by [Instance.PublishMaintenance] when
+// [InstanceConfig.MaintenanceDisabled] switched the maintenance topics off.
+var ErrMaintenanceDisabled = errors.New("publisher: maintenance topics are disabled")
+
+// PublishMaintenance publishes body on `<name>/maintenance/<item...>`,
+// retained, at the instance's QoS: a project's own maintenance document
+// beside `stats`, such as the head of a bridge's last diagnostic report at
+// `maintenance/report`. An empty body clears the retained document.
+//
+// The item must have at least one level, each one that [topic.Safe] keeps,
+// and must not start with `set` or `stats`, which the instance owns. It
+// returns [ErrMaintenanceDisabled] when maintenance is off, so nothing
+// appears under a tree `info.maintenance` says is absent.
+func (i *Instance) PublishMaintenance(ctx context.Context, body []byte, item ...string) error {
+	if !i.Maintenance() {
+		return ErrMaintenanceDisabled
+	}
+	if len(item) == 0 || reservedItems[item[0]] {
+		return fmt.Errorf("publisher: maintenance item %q is not the project's", strings.Join(item, "/"))
+	}
+	for _, s := range item {
+		if s == "" || topic.Safe(s) != s {
+			return fmt.Errorf("publisher: maintenance item %q is not a safe topic path", strings.Join(item, "/"))
+		}
+	}
+	if err := i.tr.Publish(ctx, i.cfg.Layout.Maintenance(item...), body, i.qos, true); err != nil {
+		return fmt.Errorf("publisher: publish maintenance/%s: %w", strings.Join(item, "/"), err)
+	}
+	return nil
 }
 
 // LevelVarSetter adapts a [slog.LevelVar] to [InstanceConfig.SetLogLevel].
