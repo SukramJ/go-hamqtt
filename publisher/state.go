@@ -36,10 +36,10 @@ import (
 // by nothing.
 //
 // Deliberately without a timestamp. openccu-loom's per-datapoint envelope
-// carried `modified_at` and `refreshed_at`, which change on every emission;
-// a publisher that writes every value it receives can afford them. Here
-// either field would make every payload unique and turn [StatePublisher]'s
-// dedup gate into a no-op: a sensor re-reporting 21.5 °C every ten seconds
+// carried `modified_at` and `refreshed_at`, and the second changes on every
+// emission; a publisher that writes every value it receives can afford that.
+// Here it would make every payload unique and turn [StatePublisher]'s dedup
+// gate into a no-op: a sensor re-reporting 21.5 °C every ten seconds
 // would write to the broker every ten seconds forever. A consumer that needs
 // the timestamp on the wire should marshal its own struct and hand the bytes
 // to [StatePublisher.Publish], having chosen to opt out of dedup by doing
@@ -47,8 +47,8 @@ import (
 type Envelope struct {
 	// Value is the datapoint's value. Present even when nil: the
 	// [discovery.ValueTemplate] guard reads `value_json.value is not none`,
-	// so a null here renders as the empty state rather than a template
-	// error, which is how an observed-but-unset datapoint is expressed.
+	// so a null here renders as the empty state rather than the text
+	// `None`, which is how an observed-but-unset datapoint is expressed.
 	Value any `json:"value"`
 	// Available reports whether this datapoint itself is reachable. It is
 	// what [model.LevelSelf] availability resolves against, and the reason
@@ -378,7 +378,7 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 	if cfg.Clock == nil {
 		cfg.Clock = time.Now
 	}
-	// Status items are QoS 0 by the convention (spec §4); every other
+	// Status items are QoS 0 by the convention (mqtt-smarthome 2.0 §4); every other
 	// encoding keeps the package default of QoS 1.
 	stateDefault := QoSAtLeastOnce
 	if cfg.Encoding == discovery.StatusObjectEncoding {
@@ -635,7 +635,7 @@ func (p *StatePublisher) PublishComponentValue(
 // encoding is a property of the discovery config already on the broker: an
 // entity rendered with [discovery.EnvelopeEncoding] carries
 // [discovery.ValueTemplate], and a bare value published to its state topic
-// reads as a template error on every message. Taking the encoding from one
+// renders empty there: the value is lost. Taking the encoding from one
 // [StateConfig] is what keeps the two ends agreeing.
 //
 // available fills [Envelope.Available] and is ignored under

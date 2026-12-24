@@ -159,7 +159,8 @@ func nonTestFiles(t *testing.T) []string {
 }
 
 // warnBounded names the warnings bounded by something other than a tick:
-// once per process, or once per crossing of a queue bound.
+// once per process, per crossing of a queue bound, or per push to a closed
+// pool.
 var warnBounded = map[string]bool{
 	"publisher.maintenance.restart":         true, // inside shutdown.Do
 	"publisher.command.dropped_after_close": true, // once per push to a closed pool

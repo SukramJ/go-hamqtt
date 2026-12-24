@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -32,9 +33,8 @@ func newRunButton(methods ...string) *runButton {
 }
 
 // TestOneMethodBecomesTheCommandTopic. Before methods could be declared, such
-// an entity rendered with no command_topic at all — which button requires, so
-// the payload was invalid, and Home Assistant would have shown a button that
-// does nothing.
+// an entity rendered with no command_topic at all, which button requires
+// (components/mqtt/button.py:37): Home Assistant refuses such a config.
 func TestOneMethodBecomesTheCommandTopic(t *testing.T) {
 	t.Parallel()
 

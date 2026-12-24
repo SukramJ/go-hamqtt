@@ -204,8 +204,7 @@ func TestValidateIsUnchanged(t *testing.T) {
 // TestInspectNeverLosesABlockingComponentOfValidate: the new API is allowed
 // to judge differently, but not to fall silent. Every component that
 // Validate reports an issue for has at least one Inspect finding, except
-// for the reclassifications Inspect documents: a unique_id on a non-entity
-// platform and a state class on a non-sensor platform.
+// for a unique_id on the two platforms Home Assistant exempts.
 func TestInspectNeverLosesABlockingComponentOfValidate(t *testing.T) {
 	t.Parallel()
 	for name, b := range equivalenceCorpus() {

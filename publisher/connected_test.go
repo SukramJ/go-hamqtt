@@ -33,8 +33,9 @@ func connectedLevel(payload []byte) (int, bool) {
 
 // TestConnectedWillAndTransitions walks spec §3.1: the will is `0` retained
 // on `<name>/connected`, the first announce says 1 until the consumer says
-// its upstream is usable, every transition is published, a repeat is not, a
-// reconnect republishes the current level, and a graceful stop says 0.
+// its upstream is usable, every transition is published, a
+// reconnect republishes the current level, and a graceful stop says 0. That a
+// repeat is not published is this module's own rule.
 func TestConnectedWillAndTransitions(t *testing.T) {
 	t.Parallel()
 

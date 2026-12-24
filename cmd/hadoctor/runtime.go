@@ -57,9 +57,10 @@ var availabilityPayloads = map[string]bool{
 const maxMarkerPayload = 16
 
 // commandTopicKeys are the discovery keys naming a topic Home Assistant
-// publishes TO, whose name does not end in `command_topic`.
+// publishes TO that the suffix rule does not find: the bare `command_topic`
+// and two names of another form.
 //
-// The two exceptions are the reason this is a table plus a suffix rule rather
+// The two names are the reason this is a table plus a suffix rule rather
 // than a suffix rule alone: `cover.set_position_topic` and
 // `vacuum.set_fan_speed_topic` are command topics with a different naming
 // convention, and a check deriving them from the suffix alone would report a
@@ -133,7 +134,7 @@ func diagnoseRuntime(c *capture) []diagnosis {
 // diagnoseFormConflicts reports a unique id retained in both discovery forms
 // at once.
 //
-// The defect openccu-loom ADR 0070's second amendment measured against a live
+// The defect openccu-loom ADR 0070 measured against a live
 // Home Assistant 2026.9 instance. While a per-entity config is retained, a
 // device document's component with the same platform and discovery id is
 // refused: the document sits retained on the broker, the entity keeps its old

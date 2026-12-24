@@ -150,8 +150,7 @@ func TestCheckBundleAvailabilityNamesTheComponentKey(t *testing.T) {
 }
 
 // TestAvailabilityTopicsIsTheAssertionAFleetCanBePinnedOn pins the shape of
-// the measured assertion: "distinct availability values across all 200
-// payloads | exactly one".
+// the assertion for a fleet: all its configs name one availability topic.
 func TestAvailabilityTopicsIsTheAssertionAFleetCanBePinnedOn(t *testing.T) {
 	t.Parallel()
 	comps := []Component{

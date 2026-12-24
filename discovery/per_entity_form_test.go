@@ -157,7 +157,7 @@ func TestRenderComponentCarriesTheFrame(t *testing.T) {
 }
 
 // TestRenderComponentRefusesADeviceWithNoIdentity, because Home Assistant
-// registers such a device under nothing and every entity under it collides.
+// refuses its config (components/mqtt/schemas.py:133-140).
 func TestRenderComponentRefusesADeviceWithNoIdentity(t *testing.T) {
 	t.Parallel()
 

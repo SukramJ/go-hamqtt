@@ -98,8 +98,8 @@ func TestSelfWithoutABindingReadsTheEnvelopeFlag(t *testing.T) {
 }
 
 // TestRawEncodingDoesNotTemplateABarePayload pins the failure that had nothing
-// on the wire to show for it: a template against a raw payload renders
-// value_json undefined, which matches neither payload_available nor
+// on the wire to show for it: a template against a raw payload finds
+// no `value` in value_json, and the result matches neither payload_available nor
 // payload_not_available. Home Assistant ignores an availability payload it
 // does not recognise, so the entity stays unavailable forever.
 func TestRawEncodingDoesNotTemplateABarePayload(t *testing.T) {

@@ -3,6 +3,7 @@ binary_sensor.py:63	components/mqtt/binary_sensor.py:63-63	b3e7dfe180c16cf7
 binary_sensor/entity.py:38-42	components/binary_sensor/entity.py:38-42	c8fec793fd5a6b64
 climate.py:274-284	components/mqtt/climate.py:274-284	7e9b35b854476167
 components/climate/const.py:24-47	components/climate/const.py:24-47	02289536f6cf662a
+components/mqtt/button.py:37	components/mqtt/button.py:37-37	e70b41cc6076f66f
 components/mqtt/camera.py:46	components/mqtt/camera.py:46-46	f0b0931631faf529
 components/mqtt/climate.py:274-284	components/mqtt/climate.py:274-284	7e9b35b854476167
 components/mqtt/config.py:48	components/mqtt/config.py:48-48	86eecc4a1cfe9e94
@@ -60,6 +61,7 @@ components/mqtt/entity.py:2116-2130	components/mqtt/entity.py:2116-2130	ad3f846a
 components/mqtt/entity.py:395-440	components/mqtt/entity.py:395-440	47ab300a5624f4e9
 components/mqtt/entity.py:435-437	components/mqtt/entity.py:435-437	c513a7584dc5d005
 components/mqtt/entity.py:780-792	components/mqtt/entity.py:780-792	10f7f44afb15838a
+components/mqtt/entity.py:784-792	components/mqtt/entity.py:784-792	2c67e70c758424f4
 components/mqtt/event.py:118-125	components/mqtt/event.py:118-125	3247690d5c8f52e0
 components/mqtt/humidifier.py:132-136	components/mqtt/humidifier.py:132-136	35329ea90e05b2fd
 components/mqtt/light/schema.py:7-13	components/mqtt/light/schema.py:7-13	0bb0c0be319da019

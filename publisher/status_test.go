@@ -80,7 +80,8 @@ func TestStatusObjectGolden(t *testing.T) {
 }
 
 // TestStatusDedupComparesValNotTs: a re-observation of the same value is
-// nothing on the wire (mqtt-smarthome 2.0 §3.2), a changed value moves lc,
+// nothing on the wire (this module's choice where mqtt-smarthome 2.0 §3.2
+// leaves one), a changed value moves lc,
 // and lc never moves on its own.
 func TestStatusDedupComparesValNotTs(t *testing.T) {
 	t.Parallel()

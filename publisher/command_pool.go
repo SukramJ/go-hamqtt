@@ -69,7 +69,7 @@ type commandQueue struct {
 	// the run.
 	overflowing     bool
 	overflowDropped uint64
-	// dropped counts every refused job of the router, across restarts.
+	// dropped counts the refused and discarded jobs of the router, across restarts.
 	dropped *atomic.Uint64
 }
 
