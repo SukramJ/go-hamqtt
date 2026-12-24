@@ -24,7 +24,7 @@ var (
 	// or the previous one: "schemas.py:300-302, :325-328", or a comment line
 	// that starts with ":604-611 at …".
 	coreFollowOn = regexp.MustCompile(`(?:^|[\s(,])(?://\s*)?:\d+(?:-\d+)?\b`)
-	// A file's pin note: "core citations: 2026.12.2", in whatever comment
+	// A file's pin note: "core citations: 2026.12.3", in whatever comment
 	// syntax the file has, with an optional qualifier before the colon.
 	citationPin = regexp.MustCompile(`core citations[^:\n]*: (\d{4}\.\d+\.\d+)`)
 	// A core version written next to a citation.

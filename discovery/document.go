@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -14,7 +14,7 @@ import (
 )
 
 // sharedOptions is core's SHARED_OPTIONS (components/mqtt/schemas.py:75-87
-// at 2026.12.2): the document-level keys every component inherits unless it
+// at 2026.12.3): the document-level keys every component inherits unless it
 // sets the key itself (discovery.py:395-418, called per component at :683).
 var sharedOptions = []string{
 	"availability", "availability_mode", "availability_template", "availability_topic",
@@ -23,14 +23,14 @@ var sharedOptions = []string{
 }
 
 // deprecatedViaHub is CONF_DEPRECATED_VIA_HUB (components/mqtt/const.py:277 at
-// 2026.12.2). The device schemas drop it with cv.removed(…,
+// 2026.12.3). The device schemas drop it with cv.removed(…,
 // raise_if_present=False) before they validate (schemas.py:193-211), so a
 // device block that carries it is accepted.
 const deprecatedViaHub = "via_hub"
 
 // DocumentComponent is one component of a device document as Home Assistant
 // builds it from the document before it validates the entity
-// (components/mqtt/discovery.py:631-700 at 2026.12.2).
+// (components/mqtt/discovery.py:631-700 at 2026.12.3).
 type DocumentComponent struct {
 	// ID is the component's key in its `components` object.
 	ID string
@@ -148,7 +148,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 //
 // It applies the rules Home Assistant applies to the raw document before it
 // builds a component (components/mqtt/discovery.py:329-375,
-// schemas.py:88-350 at 2026.12.2), each a refusal of the whole document
+// schemas.py:88-350 at 2026.12.3), each a refusal of the whole document
 // ([ScopeDocument], [SeverityError]): a migration request is recognised
 // first and yields no finding (discovery.py:125-139, :361-362); then the
 // key sets of the document, its `device`, `origin` and each `child_devices`
@@ -390,7 +390,7 @@ func (in *inspector) documentFrame(doc map[string]any) bool {
 }
 
 // deviceBlock checks the values of a `device` block
-// (_MQTT_DEVICE_INFO_SCHEMA_BASE, schemas.py:171-191 at 2026.12.2) and
+// (_MQTT_DEVICE_INFO_SCHEMA_BASE, schemas.py:171-191 at 2026.12.3) and
 // reports through refuse.
 func (in *inspector) deviceBlock(dev map[string]any, where string, refuse func([]string, string, ...any)) {
 	if _, ok := stringListStrict(dev["identifiers"]); !ok {
@@ -399,7 +399,7 @@ func (in *inspector) deviceBlock(dev map[string]any, where string, refuse func([
 	for i, c := range ensureList(dev["connections"]) {
 		pair, ok := c.([]any)
 		// probatio.Length(2) is a minimum (schemas.py:177-179); core reads
-		// the first two elements (entity.py:1510).
+		// the first two elements (entity.py:1518).
 		if !ok || len(pair) < 2 {
 			refuse([]string{where + ".connections"}, "%s.connections[%d] is not a [type, value] pair", where, i)
 			continue
@@ -427,7 +427,7 @@ func (in *inspector) deviceBlock(dev map[string]any, where string, refuse func([
 }
 
 // originBlock checks the values of an `origin` block
-// (MQTT_ORIGIN_INFO_SCHEMA, schemas.py:213-221 at 2026.12.2).
+// (MQTT_ORIGIN_INFO_SCHEMA, schemas.py:213-221 at 2026.12.3).
 func (in *inspector) originBlock(org map[string]any, where string, refuse func([]string, string, ...any)) {
 	if v, ok := org["name"]; !ok {
 		refuse([]string{where + ".name"}, "%s.name is required", where)
@@ -449,7 +449,7 @@ func (in *inspector) originBlock(org map[string]any, where string, refuse func([
 
 // sharedValues checks the document's own availability and shared options
 // against the validators DEVICE_DISCOVERY_SCHEMA names (schemas.py:88-128,
-// :297-311 at 2026.12.2).
+// :297-311 at 2026.12.3).
 func (in *inspector) sharedValues(doc map[string]any, refuse func([]string, string, ...any)) {
 	for _, k := range []string{"state_topic", "availability_topic"} {
 		if v, ok := doc[k]; ok {
@@ -510,7 +510,7 @@ func (in *inspector) sharedValues(doc map[string]any, refuse func([]string, stri
 
 // isMigration reports whether body is a migration request core handles
 // before any schema (_async_process_discovery_migration,
-// components/mqtt/discovery.py:125-139 at 2026.12.2): `migr_discvry` or
+// components/mqtt/discovery.py:125-139 at 2026.12.3): `migr_discvry` or
 // `migrate_discovery` equal to true (1 is, in Python) and nothing else. Any
 // other body with the key is then validated as a document, which refuses the
 // key.
@@ -590,7 +590,7 @@ func anyList(ss []string) []any {
 	return out
 }
 
-// duplicates is core's _duplicates (schemas.py:314-316 at 2026.12.2): each
+// duplicates is core's _duplicates (schemas.py:314-316 at 2026.12.3): each
 // repeated value once, sorted, here quoted for the message.
 func duplicates(values []string) []string {
 	count := map[string]int{}

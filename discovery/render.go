@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -583,7 +583,7 @@ func platformAccepts(p hacatalog.Platform) (map[string]bool, error) {
 // It exists for a consumer whose fleet is already published in that form.
 // Its retained configs are on brokers, Home Assistant keeps an entity bound to
 // the topic it was discovered on and ignores a config for it from another
-// (components/mqtt/entity.py:1363-1398), and moving an established fleet
+// (components/mqtt/entity.py:1371-1406), and moving an established fleet
 // across is a migration in which the order of the steps matters (openccu-loom
 // ADR 0070, amendment of 2026-09-10).
 //

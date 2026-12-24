@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -270,7 +270,7 @@ func TestBundleComponentOmitsTheFrame(t *testing.T) {
 // TestNameNullIsNotTheSameAsAnAbsentName pins a distinction that decides how
 // every entity of a device is labelled.
 //
-// Home Assistant tells the two apart (components/mqtt/entity.py:2116-2129):
+// Home Assistant tells the two apart (components/mqtt/entity.py:2124-2137):
 // with a null the entity has no name and is shown under the device's name
 // alone; with an absent key it takes a default or derived name. A consumer
 // publishing one composite entity per device needs the null, or the device name

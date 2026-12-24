@@ -1,6 +1,6 @@
 # go-hamqtt
 
-<!-- core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned) -->
+<!-- core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned) -->
 
 The shared data model, Home Assistant MQTT discovery layer and publisher
 runtime for the `go-*2mqtt` family: what a device is, what its datapoints
@@ -367,7 +367,7 @@ with a finding is the next section.
 ## Validation and containment
 
 Home Assistant does not refuse a device document because one of its
-components is wrong. Read at core 2026.12.2 (whose schemas are built with
+components is wrong. Read at core 2026.12.3 (whose schemas are built with
 `probatio`; the classes were last exercised against real schemas at
 2026.10.0b2, see the header of `discovery/inspect.go`):
 

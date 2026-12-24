@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -69,7 +69,7 @@ type selfEnvelope struct {
 //
 // Three mistakes are possible in this one payload, and all three are silent
 // — Home Assistant ignores an availability payload that matches neither
-// token (core components/mqtt/entity.py:780-792 at 2026.12.2), so the entity
+// token (core components/mqtt/entity.py:780-792 at 2026.12.3), so the entity
 // never becomes available:
 //
 //   - The explicit [model.RoleAvailability] binding is read through

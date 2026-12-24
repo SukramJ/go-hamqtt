@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Structure: parallel to homeassistant/components/mqtt/util.py (Home Assistant Core) — one function per
 // validator, so that a new core release is compared validator by validator.
@@ -19,7 +19,7 @@ import (
 // The value validators of core's MQTT schemas that go-ha-catalog does not
 // carry (it records a key's type, never the validator function). Each
 // returns "" for a value core accepts and otherwise the reason it refuses
-// it, cited to the line at 2026.12.2.
+// it, cited to the line at 2026.12.3.
 
 // topicProblem is valid_topic (components/mqtt/util.py:253-292): cv.string
 // (a number is coerced, null, a list and an object are refused), not empty,
@@ -99,11 +99,11 @@ func publishTopicProblem(v any) string {
 // included: an availability entry's is checked where the entry is, and
 // camera's and tag's own (components/mqtt/camera.py:46, tag.py:47, a
 // subscribe topic) is not checked here. Read from the platform schemas of
-// components/mqtt at 2026.12.2 (apart from vacuum below, every
+// components/mqtt at 2026.12.3 (apart from vacuum below, every
 // `valid_publish_topic` is on a `*_command_topic`, `set_position_topic` or
 // `set_fan_speed_topic`). The one platform exception: vacuum's `state_topic`
 // is validated as a publish topic (components/mqtt/vacuum.py:180 at
-// 2026.12.2).
+// 2026.12.3).
 func topicKindFor(platform, key string) string {
 	if platform == "vacuum" && key == "state_topic" {
 		return "publish"
@@ -217,16 +217,16 @@ var coreValueRules = map[string]func(any) string{
 
 // strictIntProblem is cover's plain int check on `tilt_closed_value`,
 // `tilt_min`, `tilt_max` and `tilt_opened_value`
-// (components/mqtt/cover.py:260-264 at 2026.12.2): an isinstance check, see
+// (components/mqtt/cover.py:260-264 at 2026.12.3): an isinstance check, see
 // [strictIntRangeProblem].
 func strictIntProblem(v any) string { return strictIntRangeProblem(v, math.Inf(-1), math.Inf(1)) }
 
 // tiltAngleProblem is cover's int from -90 to 90 on `tilt_start_angle` and
-// `tilt_end_angle` (components/mqtt/cover.py:265-270 at 2026.12.2).
+// `tilt_end_angle` (components/mqtt/cover.py:265-270 at 2026.12.3).
 func tiltAngleProblem(v any) string { return strictIntRangeProblem(v, -90, 90) }
 
 // openTiltPositionProblem is cover's int from 0 to 100 on
-// `open_tilt_position` (components/mqtt/cover.py:271-273 at 2026.12.2).
+// `open_tilt_position` (components/mqtt/cover.py:271-273 at 2026.12.3).
 func openTiltPositionProblem(v any) string { return strictIntRangeProblem(v, 0, 100) }
 
 // strictIntRangeProblem is an int within bounds: a bare type in a schema is

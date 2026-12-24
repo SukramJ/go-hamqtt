@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package dump
 
@@ -8,7 +8,7 @@ import "testing"
 
 // TestParseTopicDeviceWithNodeID: core reads `device/<node>/<obj>/config`
 // as a device document (components/mqtt/discovery.py:75-78, :854 at
-// 2026.12.2); read as platform `device`, the tools would judge a document
+// 2026.12.3); read as platform `device`, the tools would judge a document
 // as an entity config.
 func TestParseTopicDeviceWithNodeID(t *testing.T) {
 	t.Parallel()

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -189,7 +189,7 @@ func TestBirthIgnoresTheDeathMessage(t *testing.T) {
 
 // TestBirthRetainedReplayCounts pins that the retained delivery at subscribe
 // time is treated as a real event. Home Assistant's birth message is not
-// retained by default (components/mqtt/const.py:317, :367-372 at 2026.12.2)
+// retained by default (components/mqtt/const.py:317, :367-372 at 2026.12.3)
 // but can be configured so, and then the replay is the only signal a consumer
 // that connects after Home Assistant gets.
 func TestBirthRetainedReplayCounts(t *testing.T) {
@@ -254,7 +254,7 @@ func TestCloseTakesTheBirthSubscriptionDown(t *testing.T) {
 
 // TestBirthTopicIsHomeAssistantsNotThePrefix: core's default birth topic is
 // homeassistant/status whatever the discovery prefix
-// (components/mqtt/const.py:287, :367-372 at 2026.12.2), and both topic and
+// (components/mqtt/const.py:287, :367-372 at 2026.12.3), and both topic and
 // payload are configurable.
 func TestBirthTopicIsHomeAssistantsNotThePrefix(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -71,7 +71,7 @@ type want struct {
 }
 
 // inspectCases are bundles with the findings Inspect must give and the Home
-// Assistant core (2026.12.2) reference that decides their scope and severity.
+// Assistant core (2026.12.3) reference that decides their scope and severity.
 // The same table feeds the containment tests and the Validate-equivalence
 // corpus.
 var inspectCases = []struct {
@@ -414,7 +414,7 @@ func TestInspectUnencodableComponent(t *testing.T) {
 // TestInspectReportsTheHomeconnectCaseAsAWarning: Validate reports
 // `state_class: measurement` on a `timestamp` sensor as a blocking issue, and a
 // consumer withholding the document on it loses the device. Home Assistant only
-// logs a warning (sensor/entity.py:547-572 at 2026.12.2).
+// logs a warning (sensor/entity.py:547-572 at 2026.12.3).
 func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	t.Parallel()
 	b := homeconnectBundle()
@@ -471,7 +471,7 @@ func TestInspectFindingHelpers(t *testing.T) {
 }
 
 // TestNonNumericSensorClassesMatchCore pins the derived set against
-// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566 in core 2026.12.2).
+// NON_NUMERIC_DEVICE_CLASSES (sensor/const.py:561-566 in core 2026.12.3).
 // The set is derived from the catalog rather than hand-kept; if a catalog
 // update changes it, this is where that becomes visible.
 func TestNonNumericSensorClassesMatchCore(t *testing.T) {

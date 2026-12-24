@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package main
 
@@ -118,7 +118,7 @@ func TestARetainedMigrationRequestIsNotAnEntity(t *testing.T) {
 
 // TestAFormConflictNeedsTheSamePlatform: Home Assistant's entity registry
 // keys an entity by its platform and unique id
-// (components/mqtt/entity.py:1896-1899), so a sensor and a binary sensor
+// (components/mqtt/entity.py:1904-1907), so a sensor and a binary sensor
 // sharing a unique id across the two forms are two entities, not a
 // conflict.
 func TestAFormConflictNeedsTheSamePlatform(t *testing.T) {

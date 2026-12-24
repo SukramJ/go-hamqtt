@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -89,7 +89,7 @@ func (e *ValidationError) Is(target error) bool {
 // the module is built with: a go-ha-catalog bump that adds or drops a key
 // moves it, and TestValidateVerdictsAreGolden shows that move in the pull
 // request that makes the bump. What that verdict is NOT is a statement that Home
-// Assistant would discard the device. Home Assistant (core 2026.12.2)
+// Assistant would discard the device. Home Assistant (core 2026.12.3)
 // validates a device document as a whole only for its `device` and `origin`
 // blocks, its shared options, its child devices, and each component's
 // `platform` and `unique_id` (components/mqtt/schemas.py:261-350, applied in
@@ -183,7 +183,7 @@ func ValidateIgnoring(b *Bundle, ignore map[string]bool) error {
 // are the same rules: this function is what [Validate] calls. That includes
 // the device form's `unique_id` rule: a body without one is an issue here,
 // although the per-entity form makes the key optional (core
-// components/mqtt/schemas.py:243 at 2026.12.2) and Home Assistant creates
+// components/mqtt/schemas.py:243 at 2026.12.3) and Home Assistant creates
 // the entity. ValidateBody is frozen; [InspectBody] judges the per-entity
 // form as Home Assistant does.
 func ValidateBody(platform hacatalog.Platform, body map[string]any) error {
@@ -224,7 +224,7 @@ func componentBody(comp Component) (map[string]any, error) {
 // far as a bundle can observe it: the pair (platform, unique_id).
 //
 // The registry's index is a three-part key, not the `unique_id` alone
-// (helpers/entity_registry.py:1141 at 2026.12.2): the entity component
+// (helpers/entity_registry.py:1141 at 2026.12.3): the entity component
 // (`sensor`, `number`), which the registry calls the domain; the integration
 // (`mqtt`), which it calls the platform; and the `unique_id`. A lookup takes the
 // three together (helpers/entity_registry.py:1420-1428), and so does the check
@@ -245,7 +245,7 @@ func componentBody(comp Component) (map[string]any, error) {
 // form. The document schema only requires the id to be present
 // (components/mqtt/schemas.py:266-271); a config that arrives for a known
 // component on another topic is recognised by component and discovery id
-// (components/mqtt/entity.py:1363-1398); and the one check of its own on the
+// (components/mqtt/entity.py:1371-1406); and the one check of its own on the
 // `unique_id`, against disabled entities, uses the same three parts
 // (components/mqtt/entity.py:192-217). A bundle's components are taken apart
 // into one config each and then handled as per-entity configs are.
@@ -412,7 +412,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	options, hasOptions := body["options"]
 
 	// An issue here, but Home Assistant creates the entity and logs one
-	// warning (sensor/entity.py:547-572 at core 2026.12.2); [Inspect] reports
+	// warning (sensor/entity.py:547-572 at core 2026.12.3); [Inspect] reports
 	// it as a warning.
 	if stateClass != "" && deviceClass != "" {
 		if allowed, known := relations.SensorDeviceClassStateClasses[deviceClass]; known {
@@ -443,7 +443,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	// The silent rewrite. Home Assistant maps a handful of unit spellings
 	// through AMBIGUOUS_UNITS — most importantly the legacy micro sign U+00B5
 	// to U+03BC — in __native_unit_of_measurement_compat
-	// (sensor/entity.py:436-448 at 2026.12.2), and passes any other through:
+	// (sensor/entity.py:436-448 at 2026.12.3), and passes any other through:
 	// it *accepts* the legacy spelling and rewrites it. So this is a warning,
 	// not an issue. Publishing the canonical spelling is still the right thing
 	// — it is what Home Assistant stores, so the two agree without a
@@ -521,7 +521,7 @@ func IsSupportedComponent(platform string) bool {
 
 // IsCoreID reports whether s is one node or object id Home Assistant's
 // discovery TOPIC_MATCHER accepts, `[a-zA-Z0-9_-]+` (core
-// `components/mqtt/discovery.py:75-78` at 2026.12.2). A config whose ids
+// `components/mqtt/discovery.py:75-78` at 2026.12.3). A config whose ids
 // fall outside it is ignored with a warning (`:604-615`).
 func IsCoreID(s string) bool {
 	if s == "" {

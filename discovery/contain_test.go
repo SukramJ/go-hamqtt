@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -41,7 +41,7 @@ func componentJSON(t *testing.T, c discovery.Component) string {
 // TestContainPublishesTheHomeconnectDocument: Validate refuses one component's
 // `state_class` for its `device_class: timestamp`, and a consumer that
 // withholds the document on it loses the whole appliance. Home Assistant only
-// logs a warning about that (sensor/entity.py:547-572 at 2026.12.2), so
+// logs a warning about that (sensor/entity.py:547-572 at 2026.12.3), so
 // containment withholds nothing: every component is published. The state class
 // is kept even with StripWarnings: Home Assistant keeps it too and compiles
 // statistics for it, so stripping it would end the entity's statistics.
@@ -77,7 +77,7 @@ func TestContainPublishesTheHomeconnectDocument(t *testing.T) {
 
 // TestContainWithholdsOneRefusedComponent is the same document with a
 // component Home Assistant really refuses (a timestamp sensor with a unit
-// raises on every state, sensor/entity.py:538-545 at core 2026.12.2): that one is withheld
+// raises on every state, sensor/entity.py:538-545 at core 2026.12.3): that one is withheld
 // and reported, the rest are published unchanged.
 func TestContainWithholdsOneRefusedComponent(t *testing.T) {
 	t.Parallel()
@@ -108,7 +108,7 @@ func TestContainWithholdsOneRefusedComponent(t *testing.T) {
 
 // TestContainCuresADocumentScopeFinding: a missing unique_id makes Home
 // Assistant refuse the whole document (mqtt/schemas.py:266-271 at core
-// 2026.12.2), but it is
+// 2026.12.3), but it is
 // caused by one component, so withholding that component makes the rest
 // acceptable again.
 func TestContainCuresADocumentScopeFinding(t *testing.T) {

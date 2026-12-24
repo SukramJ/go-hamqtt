@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -661,7 +661,7 @@ func (p *StatePublisher) PublishValue(ctx context.Context, topic string, value a
 // A pulse is an occurrence, not a state: a broker replays a retained one to
 // every new subscription, where a subscriber that acts on each delivery
 // takes it for a new event. Home Assistant's event platform drops such a
-// replay (components/mqtt/event.py:118-125 at 2026.12.2); other subscribers
+// replay (components/mqtt/event.py:118-125 at 2026.12.3); other subscribers
 // need not.
 //
 // No dedup and no memory. Two identical keypresses are two events, not one,
@@ -1223,12 +1223,12 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 //
 // A string longer than 255 characters is published as it is; Home Assistant
 // sets the entity to `unknown` and logs a warning for every such state
-// (components/mqtt/util.py:424-443 at 2026.12.2), so a bridge relaying free
+// (components/mqtt/util.py:424-443 at 2026.12.3), so a bridge relaying free
 // device text shortens it first.
 //
 // A non-finite float renders as `None`, the payload Home Assistant's MQTT
 // sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
-// const.py:396 at 2026.12.2); `NaN` or `+Inf` would be rejected by its
+// const.py:396 at 2026.12.3); `NaN` or `+Inf` would be rejected by its
 // numeric parse on every message.
 func RenderRawValue(v any) ([]byte, error) {
 	if nonFinite(v) {

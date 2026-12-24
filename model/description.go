@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package model
 
@@ -211,7 +211,7 @@ type Description struct {
 	//
 	// It is not the same as leaving Name and NameKey empty, and that is the
 	// whole point. Home Assistant tells the two apart
-	// (components/mqtt/entity.py:2116-2129): a null leaves the entity without a
+	// (components/mqtt/entity.py:2124-2137): a null leaves the entity without a
 	// name, while an absent key makes it take the platform's default name or
 	// one derived from the device class. An empty [Localized] is the absence of
 	// an opinion, so the render pipeline drops the key — which is the second of

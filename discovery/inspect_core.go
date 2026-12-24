@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -15,7 +15,7 @@ import (
 )
 
 // textMaxLength is MAX_LENGTH_STATE_STATE (const.py, used by
-// components/mqtt/text.py:61-69 at 2026.12.2), also text's default `max`.
+// components/mqtt/text.py:61-69 at 2026.12.3), also text's default `max`.
 const textMaxLength = 255
 
 // coreValues applies the value validators core's entity schemas name and
@@ -66,7 +66,7 @@ func (in *inspector) coreValues(key string, body map[string]any, allowed map[str
 }
 
 // text applies valid_text_size_configuration (components/mqtt/text.py:61-69
-// at 2026.12.2): min ≤ max, max ≤ 255; absent bounds default to 0 and 255.
+// at 2026.12.3): min ≤ max, max ≤ 255; absent bounds default to 0 and 255.
 func (in *inspector) text(key string, body map[string]any) {
 	bound := func(name string, fallback float64) (float64, bool) {
 		raw, present := body[name]
@@ -91,7 +91,7 @@ func (in *inspector) text(key string, body map[string]any) {
 // entityBlocks checks the `device` and `origin` blocks of a per-entity
 // config ([InspectBody]). A device block that fails
 // MQTT_ENTITY_DEVICE_INFO_SCHEMA (components/mqtt/schemas.py:193-201 at
-// 2026.12.2) refuses the entity; an origin that fails
+// 2026.12.3) refuses the entity; an origin that fails
 // MQTT_ORIGIN_INFO_SCHEMA makes core drop the config before any schema
 // (discovery.py:378-392). A `via_device` naming one of the device's own
 // identifiers is dropped with a warning (schemas.py:143-160).
@@ -156,7 +156,7 @@ func (in *inspector) entityBlocks(key string, body map[string]any) {
 }
 
 // positiveInt is cv.positive_int (helpers/config_validation.py:180 at
-// 2026.12.2): Coerce(int) — a number truncated toward zero, a bool as 0 or 1,
+// 2026.12.3): Coerce(int) — a number truncated toward zero, a bool as 0 or 1,
 // a string only as an integer literal — then not negative.
 func positiveInt(v any) bool {
 	switch x := v.(type) {

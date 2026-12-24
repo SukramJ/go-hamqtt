@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -42,7 +42,7 @@ func TestBundleWithoutChildDevicesEncodesAsBefore(t *testing.T) {
 
 // TestBundleRendersChildDevices pins the document shape Home Assistant reads
 // (DEVICE_DISCOVERY_SCHEMA and _CHILD_DEVICE_DISCOVERY_SCHEMA,
-// components/mqtt/schemas.py:289-311 at core 2026.12.2): the device's own
+// components/mqtt/schemas.py:289-311 at core 2026.12.3): the device's own
 // components stay in `components`, and each child device is one
 // `child_devices` entry with its identifiers, name and components.
 func TestBundleRendersChildDevices(t *testing.T) {
@@ -134,7 +134,7 @@ func TestBundleRefusesAnUndeclaredChildDevice(t *testing.T) {
 }
 
 // TestChildDeviceAdmitsEntityPlatformsOnly: _CHILD_DEVICE_COMPONENT_CONFIG_SCHEMA
-// (components/mqtt/schemas.py:282-287 at core 2026.12.2) admits
+// (components/mqtt/schemas.py:282-287 at core 2026.12.3) admits
 // ENTITY_PLATFORMS, so a device trigger or a tag on a child device refuses
 // the document.
 func TestChildDeviceAdmitsEntityPlatformsOnly(t *testing.T) {

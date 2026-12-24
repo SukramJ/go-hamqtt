@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -15,7 +15,7 @@ import (
 // Device identity is that of Home Assistant's device registry: two device
 // blocks are one device when any identifier or any connection (a MAC
 // normalised by format_mac) is the same
-// (helpers/device_registry.py:570-599, :1607-1634 at 2026.12.2). So two
+// (helpers/device_registry.py:570-599, :1607-1634 at 2026.12.3). So two
 // documents of distinct devices sharing a MAC or an alternate identifier
 // would become one device there, and this runtime refuses the second; the same
 // device republished with its identifiers reordered or its MAC in another

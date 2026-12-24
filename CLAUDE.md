@@ -108,8 +108,8 @@ change that makes `model` depend on `topic` breaks the whole premise.
 - **Suppression hides the entity, not the datapoint.** The suppressed slots
   must keep publishing, because the suppressing entity's discovery references
   those topics.
-- **Home Assistant core is read at one version: 2026.12.2**, the snapshot
-  go-ha-catalog v0.6.1 carries (`hacatalog.SnapshotVersion`). Every
+- **Home Assistant core is read at one version: 2026.12.3**, the snapshot
+  go-ha-catalog v0.6.2 carries (`hacatalog.SnapshotVersion`). Every
   core citation names that version, in its sentence or in its file's pin note, and `TestCoreCitationsArePinned` turns red when
   the catalog's snapshot moves: a catalog bump re-reads every citation,
   with `make cite-check CORE=<core export>` listing every cited range whose

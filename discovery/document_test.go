@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -34,12 +34,12 @@ func refusedWhole(fs discovery.Findings) bool {
 	return false
 }
 
-// controlDocument is a device document Home Assistant 2026.12.2 accepts,
+// controlDocument is a device document Home Assistant 2026.12.3 accepts,
 // abbreviated as third-party publishers send it.
 const controlDocument = `{"dev":{"ids":["d1"],"name":"Dev"},"o":{"name":"pub"},
  "cmps":{"t":{"p":"sensor","uniq_id":"d1_t","stat_t":"dev/t"}}}`
 
-// Each of these documents is refused WHOLE by Home Assistant core 2026.12.2 —
+// Each of these documents is refused WHOLE by Home Assistant core 2026.12.3 —
 // DEVICE_DISCOVERY_SCHEMA and validate_device_discovery_components
 // (components/mqtt/schemas.py:89-350), measured by running core's own code —
 // and InspectDocument must say so with a document-scope error.
@@ -84,7 +84,7 @@ func TestInspectDocumentRefusesWhatCoreRefusesWhole(t *testing.T) {
 }
 
 // A migration request is handled before any schema
-// (components/mqtt/discovery.py:125-139, :361-362 at 2026.12.2): it is not
+// (components/mqtt/discovery.py:125-139, :361-362 at 2026.12.3): it is not
 // a broken document, and one with any other key fails the migration schema
 // and is then refused as a document.
 func TestInspectDocumentSkipsAMigrationRequest(t *testing.T) {
@@ -105,7 +105,7 @@ func TestInspectDocumentSkipsAMigrationRequest(t *testing.T) {
 
 // Core copies the document's shared options into every component that does not
 // set them, then applies the component's `~`
-// (components/mqtt/discovery.py:395-417, :683, :735 at 2026.12.2). A sensor
+// (components/mqtt/discovery.py:395-417, :683, :735 at 2026.12.3). A sensor
 // that inherits its state_topic is not missing one, and a shared topic written
 // relative to a component's base resolves against it.
 func TestDocumentComponentsInheritSharedOptions(t *testing.T) {
@@ -246,7 +246,7 @@ func TestNumericTopicBaseFollowsPython(t *testing.T) {
 // (Coerce(int)), message_expiry_interval true (isinstance(True, int)),
 // expire_after -0.5 (truncated to 0), both migration keys at once, and a shared
 // option the platform does not know (stripped). And vacuum's state_topic is a
-// publish topic (components/mqtt/vacuum.py:180 at 2026.12.2).
+// publish topic (components/mqtt/vacuum.py:180 at 2026.12.3).
 func TestCoreCoercionsAreNotRefused(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{

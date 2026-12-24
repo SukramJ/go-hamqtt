@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -87,7 +87,7 @@ func TestInboundErrorsCutPeerStrings(t *testing.T) {
 
 // The runtime names the topic it watches, and it is Home Assistant's default
 // whatever the discovery prefix (components/mqtt/const.py:287, :367-372 at
-// 2026.12.2), so a consumer subscribing on its own need not derive it from
+// 2026.12.3), so a consumer subscribing on its own need not derive it from
 // the prefix.
 func TestRuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
 	t.Parallel()
@@ -188,7 +188,7 @@ func TestRawNamedScalarsRenderAsTheirKind(t *testing.T) {
 // id gives a five-level topic core never subscribes and has the supersede
 // step retract another document's <prefix>/device/a/b/config; ids outside
 // core's TOPIC_MATCHER, or a platform core does not subscribe, give a config
-// nobody reads (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.2).
+// nobody reads (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.3).
 // Refused before anything is sent, as PublishBundle refuses its node id.
 func TestPublishComponentRefusesIllegalSegments(t *testing.T) {
 	t.Parallel()

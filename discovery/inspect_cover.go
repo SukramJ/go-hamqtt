@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -12,14 +12,14 @@ import (
 )
 
 // coverLegacyTilt and coverTiltPositions are LEGACY_TILT_OPTIONS and
-// TILT_POSITION_OPTIONS (components/mqtt/cover.py:107-113 at 2026.12.2).
+// TILT_POSITION_OPTIONS (components/mqtt/cover.py:107-113 at 2026.12.3).
 var (
 	coverLegacyTilt    = []string{"tilt_opened_value", "tilt_closed_value"}
 	coverTiltPositions = []string{"tilt_start_angle", "tilt_end_angle", "open_tilt_position", "closed_tilt_positions"}
 )
 
 // cover applies the tilt part of cover's validate_options
-// (components/mqtt/cover.py:199-228 at 2026.12.2): the two angles come
+// (components/mqtt/cover.py:199-228 at 2026.12.3): the two angles come
 // together and differ, the legacy tilt values do not mix with the four new
 // keys, and the open tilt position, as resolve_tilt_positions (:134-154)
 // derives it, is none of the closed ones. validate_options runs only on a
@@ -72,7 +72,7 @@ func (in *inspector) cover(key string, body map[string]any) {
 }
 
 // resolveTiltPositions is resolve_tilt_positions (components/mqtt/cover.py:134-154
-// at 2026.12.2) over a body the schema accepted: the open position is the
+// at 2026.12.3) over a body the schema accepted: the open position is the
 // configured one, else derived from the two angles with Python's round
 // (half to even) and clamped to 0..100, else 100; the closed positions are
 // the configured ones, else the end whose angle is flattest (both on a tie),
@@ -140,7 +140,7 @@ func presentKeys(body map[string]any, keys []string) []string {
 }
 
 // climate applies climate's `modes` validator
-// (components/mqtt/climate.py:274-284 at 2026.12.2): one value or a list, and
+// (components/mqtt/climate.py:274-284 at 2026.12.3): one value or a list, and
 // every entry must be an HVACMode value, written exactly
 // ("OFF" and 1 are refused; null and [] pass as an empty list). The values
 // are go-ha-catalog's `hvac_mode` enum, the HVACMode members of the same

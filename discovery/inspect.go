@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -22,12 +22,12 @@ import (
 // # What Home Assistant refuses, and at which granularity
 //
 // Every classification in this file is read off Home Assistant core
-// 2026.12.2, whose schemas are built with `probatio`. The schema rules were
+// 2026.12.3, whose schemas are built with `probatio`. The schema rules were
 // run against core's own schemas, imported into a Python process, at
-// 2026.10.0b2 (`a2ebb12561f`); at 2026.12.2 they are read, except the cover
+// 2026.10.0b2 (`a2ebb12561f`); at 2026.12.3 they are read, except the cover
 // tilt and climate `modes` rules, measured with probatio 0.13.0. The rules
 // that are not schema rules were read only. The file:line references below
-// are into 2026.12.2.
+// are into 2026.12.3.
 //
 // A device document is validated as a whole for very little. The MQTT
 // integration's `_parse_device_payload`
@@ -129,7 +129,7 @@ const (
 	KindDeviceIdentity FindingKind = "device_identity"
 	// KindChildDevice: document, error. The document's child devices are
 	// not ones Home Assistant accepts, each a refusal of the whole document
-	// (references at core 2026.12.2):
+	// (references at core 2026.12.3):
 	//
 	//   - the device block carries a `child_device`: MQTT_DEVICE_INFO_SCHEMA
 	//     is strict and does not declare the key
@@ -157,7 +157,7 @@ const (
 	// with scheme http, https or homeassistant,
 	// no control character and no whitespace in the host (core
 	// `components/mqtt/schemas.py:189`, `:218`,
-	// `helpers/config_validation.py:173-175`, `:862-888` at 2026.12.2), and
+	// `helpers/config_validation.py:173-175`, `:862-888` at 2026.12.3), and
 	// the document's `qos` must be 0, 1 or 2 (`schemas.py:308`). One
 	// failing value drops the whole document (`discovery.py:363-373`).
 	KindDocumentValue FindingKind = "document_value"
@@ -210,7 +210,7 @@ const (
 	KindDeviceClass FindingKind = "device_class"
 	// KindStateClass: component. A state class that is not one of the
 	// sensor state classes is an error: the schema coerces it into the enum
-	// after lowercasing it (sensor/const.py:600-602 at 2026.12.2) and
+	// after lowercasing it (sensor/const.py:600-602 at 2026.12.3) and
 	// refuses the entity. A state class impossible for the sensor's device
 	// class is a warning, NOT strippable: the sensor entity logs it once and
 	// keeps the state class (sensor/entity.py:547-572), and the recorder
@@ -275,7 +275,7 @@ const (
 	KindAvailabilityKey FindingKind = "availability_key"
 	// KindKeyGroup: component, error. The platform schema puts keys in a
 	// `probatio.Exclusive` group (at most one of them: `availability` and
-	// `availability_topic`, schemas.py:91-111 at 2026.12.2; `image_topic`
+	// `availability_topic`, schemas.py:91-111 at 2026.12.3; `image_topic`
 	// and `url_topic`) or an `Inclusive` group (all or none: a climate's or
 	// fan's `preset_modes` and `preset_mode_command_topic`), and the body
 	// breaks it; the platform refuses the entity. The groups are
@@ -302,20 +302,20 @@ const (
 	// KindComponentID: component, warning. A component key outside
 	// `[a-zA-Z0-9_-]`. Home Assistant accepts it, but its device cleanup
 	// splits the stored discovery id `"<node> <component>"` on spaces
-	// (components/mqtt/discovery.py:317-320 at 2026.12.2), so a key with a
+	// (components/mqtt/discovery.py:317-320 at 2026.12.3), so a key with a
 	// space is misparsed and its entity is not removed with the device.
 	KindComponentID FindingKind = "component_id"
 	// KindViaDevice: document, warning. The device's `via_device` names one
 	// of its own identifiers; Home Assistant logs a warning and drops the
-	// key (components/mqtt/schemas.py:143-160 at 2026.12.2).
+	// key (components/mqtt/schemas.py:143-160 at 2026.12.3).
 	KindViaDevice FindingKind = "via_device"
 	// KindDefaultEntityID: component, warning. A `default_entity_id` of
 	// another domain is rewritten to the entity's own with a warning
-	// (components/mqtt/entity.py:1874-1889 at 2026.12.2); one without a
+	// (components/mqtt/entity.py:1882-1897 at 2026.12.3); one without a
 	// dot has no object id and seeds no name.
 	KindDefaultEntityID FindingKind = "default_entity_id"
 	// KindTopic is a topic value core's topic validators refuse
-	// (components/mqtt/util.py:253-338 at 2026.12.2): not a string, empty,
+	// (components/mqtt/util.py:253-338 at 2026.12.3): not a string, empty,
 	// over 65 535 bytes, a NUL, a control character or a non-character, a
 	// misplaced wildcard on a subscribed topic, any wildcard on a published
 	// one. The entity is refused; at the document level, the document.
@@ -434,7 +434,7 @@ type InspectOptions struct {
 // references, and each [FindingKind] for its classification.
 //
 // Inspect also checks rules [Validate] never did, each read off Home
-// Assistant core 2026.12.2, among them the entity category a platform
+// Assistant core 2026.12.3, among them the entity category a platform
 // refuses, a number's bounds and step, a sensor's unit against its device
 // class and state class, a non-numeric sensor that carries a unit,
 // `last_reset_value_template`, and the keys of an `availability` entry.
@@ -509,7 +509,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 
 	// In the order the encoded document carries the components and Home
 	// Assistant processes them: the device's own, then each child's
-	// (components/mqtt/discovery.py:635-652 at 2026.12.2), so a duplicate
+	// (components/mqtt/discovery.py:635-652 at 2026.12.3), so a duplicate
 	// unique_id is blamed on the component core would refuse.
 	in.seen = map[identityKey]string{}
 	own, perChild := b.encodedChildren()
@@ -541,7 +541,7 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 //
 // The one rule that differs from a device document's component is
 // `unique_id`: optional in this form (components/mqtt/schemas.py:243 at
-// 2026.12.2, where the device form's check_unique_id does not run), so its
+// 2026.12.3, where the device form's check_unique_id does not run), so its
 // absence is a warning — unless the body's device block names a
 // `child_device`, which requires one. [ValidateBody] keeps applying the
 // device form's rule, unchanged.
@@ -575,7 +575,7 @@ var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // The hand-maintained tables. Each is the smallest set the rule needs, cited
 // to the core line it mirrors, and each belongs in go-ha-catalog rather than
-// here — go-ha-catalog v0.6.1 (snapshot 2026.12.2) carries no table for any
+// here — go-ha-catalog v0.6.2 (snapshot 2026.12.3) carries no table for any
 // of them. They are not covered by generate-check: a core bump that moves
 // one needs a reader.
 var (
@@ -590,12 +590,12 @@ var (
 	}
 	// discriminatorLower are the dispatching platforms whose discriminator
 	// core lowercases before it picks the variant: a light's `schema`
-	// (components/mqtt/light/schema.py:7-13 at 2026.12.2). An infrared
+	// (components/mqtt/light/schema.py:7-13 at 2026.12.3). An infrared
 	// entity's `schema` is matched as written (infrared.py:67-93).
 	discriminatorLower = map[string]bool{string(hacatalog.PlatformLight): true}
 	// deviceClassExact are the platforms whose `device_class` validator does
 	// NOT lowercase the value: humidifier's is a plain `probatio.In`
-	// (components/mqtt/humidifier.py:132-136 at 2026.12.2). Every other
+	// (components/mqtt/humidifier.py:132-136 at 2026.12.3). Every other
 	// MQTT platform with a device class coerces it through `probatio.Lower`
 	// into its enum (sensor/const.py:568-570, binary_sensor/const.py:
 	// 102-104, components/mqtt/number.py:88-90, and the cover, switch,
@@ -620,7 +620,7 @@ type inspectTables struct {
 	sensor        hacatalog.Sensor
 	// nonEntity are the SUPPORTED_COMPONENTS that are not ENTITY_PLATFORMS
 	// (`device_automation` and `tag`): check_unique_id does not apply to
-	// them (components/mqtt/schemas.py:266-270 at 2026.12.2), and a child
+	// them (components/mqtt/schemas.py:266-270 at 2026.12.3), and a child
 	// device cannot carry them. Derived from the catalog's two lists.
 	nonEntity map[string]bool
 	// nonNumeric is derived rather than hand-kept: the sensor device
@@ -629,7 +629,7 @@ type inspectTables struct {
 	// that.
 	nonNumeric map[string]bool
 	// hvacModes is go-ha-catalog's `hvac_mode` enum, the values climate's
-	// `modes` accepts (components/mqtt/climate.py:274-284 at 2026.12.2).
+	// `modes` accepts (components/mqtt/climate.py:274-284 at 2026.12.3).
 	hvacModes []string
 }
 
@@ -812,20 +812,20 @@ func (in *inspector) body(key string, body map[string]any) {
 	}
 	// A platform and nothing else is the removal marker: Home Assistant
 	// removes the entity and validates nothing (discovery.py:665-669,
-	// components/mqtt/entity.py:1400-1408).
+	// components/mqtt/entity.py:1408-1416).
 	if isRemoval(body) {
 		return
 	}
 
 	// cv.string coerces a number to its text (schemas.py:243, :262 at
-	// 2026.12.2), so a numeric unique_id from Extra is a unique_id.
+	// 2026.12.3), so a numeric unique_id from Extra is a unique_id.
 	uniqueID, _ := coreString(body["unique_id"])
 	switch {
 	case uniqueID == "" && !in.t.nonEntity[platform] && in.perEntity:
 		device, _ := body["device"].(map[string]any)
 		if _, child := device["child_device"]; child {
 			// validate_child_device_has_unique_id
-			// (components/mqtt/schemas.py:249-258 at 2026.12.2).
+			// (components/mqtt/schemas.py:249-258 at 2026.12.3).
 			in.comp(KindUniqueIDMissing, key, SeverityError, []string{"unique_id"},
 				key+": unique_id is required when device.child_device is set")
 		} else {
@@ -1044,7 +1044,7 @@ func (in *inspector) constraints(key string, body map[string]any, allowed map[st
 	}
 }
 
-// coreIcon is `cv.icon` at core 2026.12.2 (helpers/config_validation.py:479-486):
+// coreIcon is `cv.icon` at core 2026.12.3 (helpers/config_validation.py:479-486):
 // the value as str(), stripped, must hold a colon and no whitespace left
 // inside. Whitespace is Python's `\s` and str.strip() set, which is
 // unicode.IsSpace plus U+001C–U+001F (pyWhitespace).
@@ -1284,7 +1284,7 @@ func (in *inspector) entityCategory(key, platform string, body map[string]any) {
 // sensor entity's own add-time and state-time rules, in that order.
 func (in *inspector) sensor(key string, body map[string]any) {
 	// Both are coerced through probatio.Lower first (sensor/const.py:568-570,
-	// :600-602 at 2026.12.2).
+	// :600-602 at 2026.12.3).
 	stateClass := strings.ToLower(str(body, "state_class"))
 	deviceClass := strings.ToLower(str(body, "device_class"))
 	// A blank unit is popped before anything reads it (sensor.py:106-110).
@@ -1437,7 +1437,7 @@ func nonEmpty(values []string) []string {
 }
 
 // coreURL mirrors core's cv.url / cv.configuration_url
-// (`helpers/config_validation.py:862-888` at 2026.12.2): the value is
+// (`helpers/config_validation.py:862-888` at 2026.12.3): the value is
 // trimmed, holds no control character, parses with a scheme from the
 // allowed set, has no whitespace in its host and a port that parses.
 // configuration adds the homeassistant scheme. Core also refuses a URL

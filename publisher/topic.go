@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -42,7 +42,7 @@ type ConfigTopic struct {
 	// device document has one only in its four-level form,
 	// `<prefix>/device/<node_id>/<object_id>/config`, which Home Assistant
 	// reads as a device document too (core
-	// `components/mqtt/discovery.py:75-78`, `:854` at 2026.12.2).
+	// `components/mqtt/discovery.py:75-78`, `:854` at 2026.12.3).
 	ObjectID string
 	// Bundle reports the device-document form.
 	Bundle bool
@@ -70,7 +70,7 @@ func (t ConfigTopic) Topic(prefix string) string {
 // all: it subscribes only to the components it supports, and its
 // TOPIC_MATCHER takes only `[a-zA-Z0-9_-]+` for the node and object ids
 // (core `components/mqtt/discovery.py:75-78`, `:604-614`, `:843-856` at
-// 2026.12.2); anything else it logs as an illegal topic or never sees.
+// 2026.12.3); anything else it logs as an illegal topic or never sees.
 // [ParseConfigTopic] accepts such topics anyway, so a sweep can still clear
 // them; a tool or an ownership predicate that should judge only what Home
 // Assistant reads checks this.
