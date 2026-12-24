@@ -157,8 +157,8 @@ type Deriver interface {
 
 // EntitySource produces the entities of a device.
 //
-// It is an interface rather than a catalog loader because the consumers get
-// their entity sets three fundamentally different ways: a static catalog, a
+// It is an interface rather than a catalog loader because consumers may get
+// their entity sets in fundamentally different ways: a static catalog, a
 // profile read from the device itself, and expansion over discovered hardware.
 // Only the first is a file.
 type EntitySource interface {

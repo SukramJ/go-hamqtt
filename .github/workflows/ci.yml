@@ -3,8 +3,9 @@
 #
 # GitHub Actions CI for go-hamqtt.
 #
-# Every step calls a make target, so CI and the local gate run one copy of
-# each check with one set of pinned tool versions (the Makefile's).
+# The jobs call make targets (test runs the command of `make test`), so CI
+# and the local gate run one copy of each check with one set of pinned tool
+# versions (the Makefile's).
 #
 # Jobs: lint (go vet + gofumpt + golangci-lint + the generated-file and
 # go.mod tidiness checks),

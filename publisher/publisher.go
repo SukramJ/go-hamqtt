@@ -8,8 +8,8 @@
 // ordering Home Assistant enforces, the orphan sweep over retained discovery
 // configs, and the birth/LWT availability policy.
 //
-// It exists because each project of the family carried a near-identical copy
-// of this loop (openccu-loom ADR 0070), and what goes wrong in such a copy
+// It exists because several projects carried near-identical copies of this
+// loop (openccu-loom ADR 0070), and what goes wrong in such a copy
 // shows only in a broker capture: a daemon's Last Will that no entity
 // references leaves a retained "online" standing after a crash, and an
 // availability topic inside Home Assistant's own birth tree is read by
@@ -17,9 +17,9 @@
 //
 // The transport is an interface declared here rather than
 // [sukramj.dev/go-mqtt] itself, and it speaks in plain bytes and a plain QoS
-// byte. Two reasons: the consumers wrap their client differently — one
-// publishes through a circuit breaker and subscribes around it — so a
-// concrete client type would fit none of them; and the whole runtime has to
+// byte. Two reasons: consumers wrap their client differently — one may
+// publish through a circuit breaker and subscribe around it — so a
+// concrete client type would not fit them all; and the whole runtime has to
 // be exercisable without a broker, which is what the fake in this package's
 // own tests does. A go-mqtt client is adapted in one call, see
 // [sukramj.dev/go-hamqtt/publisher/gomqtt].
@@ -152,13 +152,13 @@ type Config struct {
 	// [discovery.StdContext]. It makes StatusTopic checkable instead of
 	// free-form.
 	//
-	// This is the one string every entity's availability list references,
-	// and under the default `availability_mode: "all"` a single typo greys
-	// out the whole fleet with nothing on the wire naming the cause. The
-	// declaring side renders it from [topic.Layout.Bridge] and the
-	// publishing side used to take a literal, so the module structurally
-	// could not compare them — and a mismatch is invisible until an
-	// operator asks why every entity is unavailable.
+	// This is the string the bridge level of an availability list references,
+	// and under `availability_mode: "all"`, this module's default, a single
+	// typo greys out every entity that has the level, with nothing on the
+	// wire naming the cause. The declaring side renders it from
+	// [topic.Layout.Bridge] and the publishing side used to take a literal,
+	// so the module structurally could not compare them — and a mismatch is
+	// invisible until an operator asks why every entity is unavailable.
 	//
 	// With Layout set, an empty StatusTopic is filled from it, and a
 	// StatusTopic that disagrees with it is a programming error [New]
@@ -209,8 +209,9 @@ type Config struct {
 	// empty-payload branch follows at :1400), so every empty retraction that
 	// reaches an entity already owned by a device document is logged as a
 	// conflicting discovery message (:1386-1396) — and the round repeats on
-	// every connection, long after the migration has completed: measured at 79
-	// such WARNING lines per restart for a bridge with three appliances.
+	// every connection, long after the migration has completed: 79 such
+	// WARNING lines per restart for a bridge with three appliances, measured
+	// on 2026-10-12.
 	//
 	// With it set, the first supersede step on a connection opens one
 	// snapshot window over the discovery prefix ([Config.SweepWindow]) and
@@ -289,16 +290,16 @@ type Config struct {
 // DefaultSweepWindow is how long a snapshot subscription listens before it
 // decides what is an orphan.
 //
-// Two seconds, openccu-loom's window: meant to be long enough for a broker
-// to flush a retained QoS 1 queue of a few thousand configs to a fresh
-// subscriber, and short enough to sit in a boot path. A window that ends
-// early does not mis-delete — the sweep retracts strictly what it saw — it
-// only leaves orphans for the next boot.
+// Two seconds: meant to be long enough for a broker to flush a retained QoS 1
+// queue of a few thousand configs to a fresh subscriber, and short enough to
+// sit in a boot path. A window that ends early does not mis-delete — the
+// sweep retracts strictly what it saw — it only leaves orphans for the next
+// boot.
 const DefaultSweepWindow = 2 * time.Second
 
 // DefaultBirthCooldown is the [Config.BirthCooldown] a zero value means.
-// Ten seconds: far below how often a Home Assistant restart can happen, far
-// above the time a replay of a few hundred configs takes.
+// Ten seconds: shorter than the interval between two Home Assistant restarts,
+// long enough to collapse a burst of births into one replay.
 const DefaultBirthCooldown = 10 * time.Second
 
 // ErrNoStatusTopic is returned by the availability calls when
@@ -313,11 +314,11 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //
 // # A Runtime is a statement about one connection
 //
-// This is the contract. Everything a Runtime remembers — `superseded`,
-// `declared`, `announced` — is a statement about what A BROKER holds, while
-// the memo itself is per PROCESS. At QoS 0 those are not the same statement:
-// [Transport.Publish] returns when the bytes have been written and flushed
-// to a socket, which may then die before the broker ever applied them.
+// This is the contract. What a Runtime remembers in `superseded`, `declared`
+// and `announced` is a statement about what A BROKER holds, while the memo
+// itself is per PROCESS. At QoS 0 those are not the same statement:
+// [Transport.Publish] returns when the bytes have been written and flushed to
+// a socket, which may then die before the broker ever applied them.
 //
 // The consequence, as measured on a connection cut during a migration: a
 // round of retractions was flushed to the dying connection and memoised as
@@ -358,7 +359,7 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // sweepSlot serialises snapshot windows end-to-end; there must never be two,
 // because a transport keys its subscriptions by filter and the second window's
 // teardown would unsubscribe the filter out from under the first. mu guards
-// the three maps below and is never held across a [Transport] call — a
+// the maps below and is never held across a [Transport] call — a
 // publish blocks on a broker acknowledgement, and holding the claim lock
 // across it would stall every other publisher and the sweep behind one slow
 // PUBACK.
@@ -372,8 +373,7 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // not keep, and then skip that payload the next time it is offered. The
 // runtime's own replay ([Runtime.Republish], and the birth resync that calls
 // it) is not a second caller in this sense; it stamps its writes so that a
-// publish racing it keeps its dedup gate open. Every consumer in the family
-// drives a config topic from one source.
+// publish racing it keeps its dedup gate open.
 type Runtime struct {
 	tr  Transport
 	cfg Config
@@ -442,8 +442,8 @@ type Runtime struct {
 	// epoch counts resets, so a snapshot whose window spanned one is not
 	// stored as the new connection's.
 	epoch uint64
-	// claimed is every config topic this process has published since it
-	// started, and it only ever grows — a topic retracted afterwards stays
+	// claimed is every config topic this Runtime has published since it
+	// was built, and it only ever grows — a topic retracted afterwards stays
 	// in it. It is not a dedup structure; it is the ownership evidence
 	// [SweepRequest.SelfClaimed] reads. See [Runtime.Claimed].
 	claimed map[string]bool
@@ -603,9 +603,8 @@ func New(tr Transport, cfg Config) *Runtime {
 // answers a question that had no answer: [Config.LegacyEntityTopics]
 // replaces the default rather than extending it, so naming one form silently
 // stops retracting the other, and the failure that follows is a migration
-// that looks entirely clean — the bundle publishes, this module logs
-// nothing, and the only evidence is a WARNING per entity from Home Assistant
-// and a fleet of entities that kept their old configs.
+// that looks clean: the bundle publishes, this module logs nothing, and Home
+// Assistant logs a WARNING for each entity that kept its old config.
 //
 // A consumer that stated nothing sees the default named explicitly, because
 // "unset" and "the five-segment form" are one behaviour and only one of the
@@ -629,12 +628,11 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // Publish writes one retained discovery config, and reports whether it
 // reached the broker.
 //
-// The dedup gate is the point. A consumer's boot snapshot re-renders every
-// entity it drives, and on a steady-state restart every single payload is
-// byte-identical to the retained one already on the broker — nine thousand
-// writes that change nothing, against a Home Assistant that re-reads and
-// re-validates each. Comparing the bytes turns that into zero, and the false
-// return value is what lets a consumer count the difference.
+// The dedup gate compares the payload with what this Runtime wrote last on
+// the topic, on this connection: a consumer that renders its whole fleet
+// again writes only the payloads that differ, and the false return value
+// lets it count the rest. A new Runtime starts without that record, so the
+// first snapshot after a process start writes every config once.
 //
 // The gate records what was sent, not what Home Assistant applied. Core
 // handles a discovery message whose entity is still being added by
@@ -650,8 +648,8 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // cures it; so does the next document that differs.
 //
 // An empty payload is a retraction and leaves the topic out of the declared
-// set rather than recording it, so that set keeps naming exactly the entities
-// this process drives — which is the set the sweep and the birth resync both
+// set rather than recording it, so that set keeps naming exactly the topics
+// this Runtime drives — which is the set the sweep and the birth resync both
 // read. Prefer [Runtime.Retract], which says so at the call site.
 //
 // The topic is claimed before the publish, not after: see the note on
@@ -854,8 +852,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	}()
 
 	// Checked before the retraction, not after: a repeat publish must not
-	// tear down the per-entity topics a second time, and on a steady-state
-	// boot this is the common path.
+	// tear down the per-entity topics a second time.
 	r.mu.Lock()
 	previous, declared := r.declared[topic]
 	r.mu.Unlock()
@@ -1747,16 +1744,16 @@ func (r *Runtime) resetLocked() {
 	r.epoch++
 }
 
-// Claimed lists every config topic this process has published since it
-// started, sorted — including the ones it has since retracted.
+// Claimed lists every config topic this Runtime has published since it was
+// built, sorted — including the ones it has since retracted.
 //
-// It is deliberately not [Runtime.Declared]. Declared is what this process
+// It is deliberately not [Runtime.Declared]. Declared is what this Runtime
 // drives right now; Claimed is what it has ever written, which is the one
 // ownership fact about a retained config that no sibling instance can forge
 // and no payload can be made to carry. [SweepRequest.SelfClaimed] is what
 // reads it, and the note there says what that does and does not buy.
 //
-// Its size is bounded by the number of distinct config topics the process
+// Its size is bounded by the number of distinct config topics the Runtime
 // has ever published, not by the fleet it drives now: nothing removes an
 // entry before the Runtime is dropped, [Runtime.Reset] included. A consumer
 // whose entities come and go under fresh topics (per-client trackers, say)

@@ -81,8 +81,7 @@ func BundleAvailabilityTopics(b *Bundle) []string {
 // whose topic nobody writes, and this check names it.
 //
 // A consumer whose device-level availability points at a state topic plus a
-// template — one measured plane does exactly that — accepts it here the same
-// way, because that topic is one it publishes.
+// template accepts it here the same way, because that topic is one it publishes.
 //
 // # What it cannot do
 //

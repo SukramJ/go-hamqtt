@@ -25,10 +25,11 @@
 // credentials, a network path and a transport dependency this module does not
 // have and should not grow; a dump is something an operator can produce with
 // mosquitto_sub, export from Home Assistant's diagnostics, or capture in a
-// test. The broker-facing tool is hadoctor's job, and it can pipe into this.
+// test. hadoctor reads the same dump, of every topic.
 //
 // Exit status is 1 when any payload carries a blocking finding — something
-// Home Assistant would reject or silently strip — and 0 when the only
+// Home Assistant would reject or silently strip, or a state class impossible
+// for its device class, which it only logs — and 0 when the only
 // findings are advisories, which are values Home Assistant accepts and then
 // rewrites, or wires to do the wrong thing. The two runtime-layer wiring
 // checks are in runtime.go; the cross-payload half of the runtime layer
@@ -198,9 +199,9 @@ func checkBundle(topic, node string, raw map[string]any, prefix string) []findin
 		return out
 	}
 
-	// The document's own frame may carry an availability list that applies
-	// to every component, so it is checked once here rather than missed
-	// entirely — a wrongly-treed topic there affects the whole device.
+	// The document's own frame may carry an availability list that applies to
+	// every component without its own, so it is checked once here rather than
+	// missed entirely — a wrongly-treed topic there affects the whole device.
 	out = checkAvailabilityTree(topic, node, discovery.ExpandBody(raw, true), prefix)
 	for _, c := range discovery.DocumentComponents(raw) {
 		label := node + "/" + c.ID
@@ -228,8 +229,10 @@ func checkBundle(topic, node string, raw map[string]any, prefix string) []findin
 
 // inspectedKinds are the [discovery.Inspect] errors the frozen
 // [discovery.ValidateBody] does not report: the rules added after it was
-// frozen, each read off Home Assistant core. The others (unknown and
-// required keys, device class, platform, unique id) ValidateBody reports in its own words, so they are not printed twice.
+// frozen, each read off Home Assistant core. Unknown and required
+// keys, the device class, the platform and a missing unique id ValidateBody
+// reports in its own words, so they are not printed twice. A unique id two
+// components of one document share is not reported.
 var inspectedKinds = map[discovery.FindingKind]bool{
 	discovery.KindTopic:              true,
 	discovery.KindKeyValue:           true,
@@ -260,7 +263,8 @@ func inspected(topic, entity string, fs discovery.Findings) []finding {
 
 // collect turns one validation result into findings, keeping the distinction
 // the validator draws: an issue is something Home Assistant would reject or
-// strip, a warning is something it accepts and rewrites.
+// strip (or, for an impossible state class, log), a warning is something it
+// accepts and rewrites.
 func collect(topic, entity string, err error) []finding {
 	if err == nil {
 		return nil

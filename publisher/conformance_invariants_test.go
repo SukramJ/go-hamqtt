@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -264,10 +264,10 @@ func TestConformanceDeviceAvailabilityIsWhereTheAvailabilityPlaneWrites(t *testi
 // `hadoctor` exists to find on a live broker, asserted here before anything
 // ships.
 //
-// Every topic a retained config points at — its state topic and every entry
-// of its availability list — must be a topic some plane of this process
-// actually writes. An availability source that never publishes is not
-// neutral: under `availability_mode: all`, the default, the entity stays
+// Every topic a retained config points at — its state topic and every entry of
+// its availability list — must be a topic some plane of this process actually
+// writes. An availability source that never publishes is not neutral: under
+// `availability_mode: all`, this module's default, the entity stays
 // unavailable, and the only evidence is its absence from the dashboard.
 func TestConformanceNoConfigNamesATopicNothingPublishes(t *testing.T) {
 	f := newFleet(t)
@@ -463,12 +463,10 @@ func TestConformanceBirthReplaysDiscoveryAndNotState(t *testing.T) {
 // three planes.
 //
 // Retracting the discovery config is what removes the entity, and it is not
-// enough. A retained `online` that outlives the device it describes is read
-// by Home Assistant on every restart and the entity behind it stays
-// permanently available, showing the last value it ever saw; a retained state
-// value behind a retracted config is the same ghost with a number on it. The
-// three trees are separate and the broker keeps handing out whatever is left
-// in each.
+// enough. A retained `online` and a retained state value outlive it, and a
+// config that names their topics again shows the entity available at once with
+// the old value. The three trees are separate and the broker keeps handing out
+// whatever is left in each.
 //
 // The order is asserted too: the config goes first. Clearing availability
 // first only makes the entity unavailable for the moment in between, which an
@@ -536,12 +534,12 @@ func TestConformanceRetractionLeavesNoGhost(t *testing.T) {
 // only ever clears what this process itself wrote.
 //
 // Between those two correct decisions sat a ghost. On the boot after a device
-// was removed while the daemon was down, the sweep found the orphan config
-// and retracted it, the availability plane's memory was empty, and the
-// retained `online` beside the config survived — so Home Assistant kept a
-// device that no longer exists permanently available, showing its last value.
-// The sweep was also the LAST moment it could be found: the config body names
-// the availability topic, and the sweep used to discard the payload it read.
+// was removed while the daemon was down, the sweep found the orphan config and
+// retracted it, the availability plane's memory was empty, and the retained
+// `online` beside the config survived, to make the entity of any later config
+// on that topic available at once. The sweep was also the LAST moment it could
+// be found: the config body names the availability topic, and the sweep used
+// to discard the payload it read.
 //
 // [SweepRequest.Inspect] is what closes it. This test drives the composition
 // the doc comment prescribes: collect during the pass, retract after it

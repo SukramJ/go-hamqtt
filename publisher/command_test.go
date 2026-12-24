@@ -96,10 +96,10 @@ func (b *cmdBroker) Unsubscribe(_ context.Context, filter string) error {
 //     MQTT 3.1.1 §3.3.5 and 5.0 §3.3.4 permit it, and it was measured
 //     with Mosquitto 2.1.2 on v3.1.1 and v5 alike, with two separate
 //     clients so No-Local is not in play.
-//   - The CLIENT then re-matches every arriving copy against its whole
-//     local filter list and calls EVERY matching handler, without
-//     correlating a copy with the subscription it arrived on
-//     (go-mqtt's TCPClient.dispatch).
+//   - The CLIENT then re-matches every arriving copy without a
+//     Subscription Identifier against its whole local filter list and calls
+//     EVERY matching handler, without correlating a copy with the
+//     subscription it arrived on (go-mqtt v1.9.1 pump.go:863-960).
 //
 // So N overlapping routes cost N copies x N handler invocations, of which N
 // reach a handler — which is why the router refuses overlapping routes
@@ -452,10 +452,11 @@ func TestCommandRouterPayloadIsClonedForTheHandler(t *testing.T) {
 
 // TestCommandRouterOneHandlerPerMessage is the regression for the measured
 // double-dispatch, and it is the pair that reproduced it against Mosquitto
-// 2.1.2: `gh/+/+/+/+/set` and `gh/+/+/+/week_profile/set` overlap, the
-// broker sends one copy per matching subscription, and go-mqtt calls every
-// locally matching handler for each copy — so the specificity winner was
-// chosen once per COPY and the profile selection ran twice.
+// 2.1.2: `gh/+/+/+/+/set` and `gh/+/+/+/week_profile/set` overlap, the broker
+// sends one copy per matching subscription, and go-mqtt calls every locally
+// matching handler for each copy without a Subscription Identifier — so the
+// specificity winner was chosen once per COPY and the profile selection ran
+// twice.
 //
 // The router now refuses the pair, and what a consumer keeps instead is one
 // route per shape with the discrimination inside the handler. Both halves

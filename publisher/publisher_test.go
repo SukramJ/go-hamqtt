@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -220,7 +220,7 @@ func TestPublishComponentRetractsTheDocument(t *testing.T) {
 
 // TestPublishComponentRefusesIncompleteInput pins that the per-entity form
 // cannot be addressed without its three segments and its platform: each
-// missing one produces a topic Home Assistant silently ignores.
+// missing one produces a topic Home Assistant creates no entity from.
 func TestPublishComponentRefusesIncompleteInput(t *testing.T) {
 	t.Parallel()
 	f := newFake()

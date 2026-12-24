@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -15,7 +15,7 @@ import (
 )
 
 // gapDevice and gapEntity are the measured consumer's shapes, kept minimal:
-// every test below reads one projected key, not a whole payload.
+// the tests below read single projected keys, not a whole payload.
 func gapDevice() *model.Device {
 	return &model.Device{
 		Identity: model.Identity{IDs: []model.Identifier{{Value: "openccu-loom_0001abc"}}},
@@ -200,10 +200,10 @@ func TestOptimisticIsProjectedFromTheDescription(t *testing.T) {
 	}
 }
 
-// TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt. Home
-// Assistant's schemas are extra=REMOVE_EXTRA: a key on the wrong platform is
-// dropped with no error on the wire and no log line, so projecting it there
-// is invisible noise the validator would then report as a finding.
+// TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt. Home Assistant's
+// platform schemas, vacuum's apart, are extra=REMOVE_EXTRA: a key on the wrong
+// platform is dropped with no error on the wire and no log line, so projecting
+// it there is invisible noise the validator would then report as a finding.
 func TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt(t *testing.T) {
 	t.Parallel()
 

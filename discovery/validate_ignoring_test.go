@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -104,8 +104,8 @@ func TestIgnoringDoesNotReachOtherChecks(t *testing.T) {
 	}
 }
 
-// TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm, which is the form
-// the consumer with this key actually publishes.
+// TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm: the ignore set
+// means the same for a single entity's config.
 func TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm(t *testing.T) {
 	t.Parallel()
 

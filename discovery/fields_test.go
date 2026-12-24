@@ -17,12 +17,12 @@ import (
 )
 
 // TestFieldsStructsCarryOnlyLegalKeys holds each struct to its platform's key
-// set. Home Assistant's discovery schema is extra=REMOVE_EXTRA: a key a
-// platform does not declare is dropped without an error on the wire or a line
-// in any log, so a typo costs a feature and leaves nothing to debug. The
-// catalog knows the exact key set per platform, so a struct claiming a key that
-// platform does not accept is a compile-time-shaped bug this test turns into a
-// test failure.
+// set. Home Assistant's platform schemas, vacuum's apart, are
+// extra=REMOVE_EXTRA: a key a platform does not declare is dropped without an
+// error on the wire or a line in any log, so a typo costs a feature and leaves
+// nothing to debug. The catalog knows the exact key set per platform, so a
+// struct claiming a key that platform does not accept is a compile-time-shaped
+// bug this test turns into a test failure.
 func TestFieldsStructsCarryOnlyLegalKeys(t *testing.T) {
 	t.Parallel()
 
@@ -198,9 +198,9 @@ func TestPtrKeepsAZeroOnTheWire(t *testing.T) {
 	}
 }
 
-// TestComponentCarriesThePerEntityFrame covers the discovery form five of the
-// six consuming projects still publish: one retained config per entity, each
-// repeating the device and origin blocks a bundle would carry once.
+// TestComponentCarriesThePerEntityFrame covers the per-entity discovery form:
+// one retained config per entity, each repeating the device and origin blocks a
+// bundle would carry once.
 //
 // Home Assistant declares `device` on 31 of the 32 platforms and `origin` on
 // 30, so these are ordinary keys there — a consumer on that form could not

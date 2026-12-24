@@ -117,8 +117,8 @@ type ChildDeviceInfo struct {
 // vocabulary — its object's state topic, its own words for online — overrides
 // [Context.Availability], which is an interface method for that reason.
 //
-// Topic deliberately has no `omitempty`, unlike every other key this package
-// emits: Home Assistant requires a valid subscribe topic in every entry
+// Topic deliberately has no `omitempty`, unlike the optional keys beside it:
+// Home Assistant requires a valid subscribe topic in every entry
 // (components/mqtt/schemas.py:113), so an entry without one is refused either
 // way and the empty string is the more legible diagnostic.
 type AvailabilityEntry struct {
@@ -147,35 +147,37 @@ type AvailabilityEntry struct {
 // [AvailabilityEntry], and `TestNoComponentKeySerialisesAZeroValue` enforces
 // both:
 //
-//   - every key carries `omitempty`, so a field nobody set emits nothing; and
-//   - every scalar is a pointer — see [Ptr] — so a field somebody set to
+//   - every optional key carries `omitempty`, so a field nobody set emits
+//     nothing; and
+//   - every number and bool is a pointer — see [Ptr] — so a field somebody set to
 //     `false` or `0` emits that.
 //
 // The first rule is not cosmetic. Home Assistant's discovery schemas are
-// `extra=REMOVE_EXTRA`: a key the platform does not declare is dropped during
-// validation with nothing on the wire and no line in any log, and the entity
-// comes up looking correct. A single missing `omitempty` on a key shared by
-// most platforms therefore puts a silently-dropped key on every entity of the
-// platforms that lack it — measured on one consumer's own payload builder,
-// where `state_topic` and `optimistic` without `omitempty` made all six of its
-// `button` configs carry `"state_topic": ""` and `"optimistic": false`.
+// `extra=REMOVE_EXTRA` (vacuum's keeps the key and nothing reads it,
+// components/mqtt/vacuum.py:190-192): a key the platform does not declare is
+// dropped during validation with nothing on the wire and no line in any log,
+// and the entity comes up looking correct. A single missing `omitempty` on a
+// key shared by most platforms therefore puts a silently-dropped key on every
+// entity of the platforms that lack it: `state_topic` and `optimistic`
+// without `omitempty` make a `button` config carry `"state_topic": ""` and
+// `"optimistic": false`.
 //
 // The second rule is why `omitempty` is not a blanket good. A bare `bool` with
 // `omitempty` cannot say `false` at all, and for `optimistic`, `retain`,
 // `enabled_by_default` and `force_update` that is the interesting value.
 //
-// The two rules together are also why a key whose *empty* value is meaningful
-// gets neither, and needs a decision of its own rather than a tag: see
-// UnitOfMeasure below, where the empty string is a no-op Home Assistant pops
-// during schema validation, and NameNull, where an explicit JSON null is read
-// differently from an absent key and so is carried by a separate bool.
+// The two rules together are also why a key whose *empty* value may be
+// meaningful needs a decision of its own rather than a tag: see UnitOfMeasure
+// below, where the empty string is a no-op Home Assistant pops during schema
+// validation, and NameNull, where an explicit JSON null is read differently
+// from an absent key and so is carried by a separate bool.
 type Component struct {
 	// Platform is the bundle's discriminator: a component inside a document
 	// has no topic to say what it is. `omitempty` is what lets
 	// [RenderComponent] drop it for the per-entity form, whose topic already
 	// carries it and on whose platforms Home Assistant declares no such key.
-	// Inside a bundle it is never empty — [Bundle.Remove] refuses to write a
-	// component without one.
+	// Inside a bundle it is required: [Bundle.Remove] refuses to write a
+	// component without one, and [Inspect] reports one.
 	Platform hacatalog.Platform `json:"platform,omitempty"`
 	Name     string             `json:"name,omitempty"`
 	UniqueID string             `json:"unique_id,omitempty"`

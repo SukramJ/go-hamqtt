@@ -62,7 +62,7 @@ func (b Bucket) String() string {
 
 // Valid reports whether b is a declared bucket. [BucketUnset] is one: a
 // hub-level datapoint has no paramset, and refusing it would make the model
-// unable to address half of a consumer's tree.
+// unable to address a consumer's hub-level tree.
 func (b Bucket) Valid() bool { return b >= BucketUnset && b <= BucketCustom }
 
 // Slot is a datapoint's coordinate — never a topic string.
@@ -70,7 +70,7 @@ func (b Bucket) Valid() bool { return b >= BucketUnset && b <= BucketCustom }
 // The model addresses datapoints by coordinate and asks the topic layer to
 // render them, which is what keeps the topic schema a consumer's decision
 // rather than the model's. A model that formatted its own topics could not
-// serve the consuming projects with their different schemas.
+// serve consumers with different schemas.
 //
 // Path is a slice and Channel a string on purpose. A Homematic parameter is
 // one segment on a numbered channel; a Home Connect feature is a dotted name

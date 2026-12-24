@@ -15,18 +15,16 @@ import (
 // call a consumer receives, as JSON already unmarshalled into a
 // map[string]any.
 //
-// They live here because every consumer of this module needs the same coercions
-// and for the same reason: Home Assistant's templating decides what type
-// reaches the wire, and a caller cannot control it. A `{{ value }}` template
-// sends the string "42" where the author meant a number, `payload_on` sends the
-// string the config names or "ON", and an automation written by hand sends a
-// JSON bool. A consumer that accepted only the declared Go type would reject a
-// command that Home Assistant considers well formed, and the operator would see
-// a control that does nothing.
+// They live here because a consumer that takes commands needs these
+// coercions, and for one reason: Home Assistant's templating decides what
+// type reaches the wire, and a caller cannot control it. A `{{ value }}`
+// template sends the string "42" where the author meant a number,
+// `payload_on` sends the string the config names or "ON", and an automation
+// written by hand sends a JSON bool. A consumer that accepted only the
+// declared Go type would reject a command that Home Assistant considers well
+// formed, and the operator would see a control that does nothing.
 //
-// Nothing here touches a published string. These are the read side, which
-// is why the reference consumer's golden payload pins correctly say
-// nothing about them.
+// Nothing here touches a published string. These are the read side.
 
 // ErrMissingParam is returned when a required key is absent from the
 // request body. Wrapped with the offending key so a log line names it.

@@ -15,9 +15,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// inspectBundle is a device with one component of each platform the new
-// rules look at, every one of them clean, so a case can break exactly one
-// thing and see only that finding.
+// inspectBundle is a device whose components are all clean, so a case can break
+// exactly one thing and see only that finding.
 func inspectBundle() *discovery.Bundle {
 	return &discovery.Bundle{
 		NodeID: "dishwasher_1",
@@ -71,9 +70,10 @@ type want struct {
 	strip     bool
 }
 
-// inspectCases is every finding kind with the Home Assistant core
-// (2026.12.2) reference that decides its scope and severity. The same
-// table feeds the containment tests and the Validate-equivalence corpus.
+// inspectCases are bundles with the findings Inspect must give and the Home
+// Assistant core (2026.12.2) reference that decides their scope and severity.
+// The same table feeds the containment tests and the Validate-equivalence
+// corpus.
 var inspectCases = []struct {
 	name string
 	edit func(b *discovery.Bundle)

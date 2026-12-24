@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery
 
@@ -16,16 +16,16 @@ import (
 )
 
 // bridgeOnlyPublisher is the consumer that publishes one availability topic
-// and no per-device one — go-mtec2mqtt's shape, and go-daikin2mqtt's.
+// and no per-device one.
 func bridgeOnlyPublisher(bridge string) func(string) bool {
 	return func(t string) bool { return t == bridge }
 }
 
 // TestCheckAvailabilityRefusesTheDefaultOnABridgeOnlyConsumer is the measured
-// accident: a consumer that publishes no per-device availability topic says
-// nothing, takes the library's default, and every entity it has is
-// permanently unavailable — 100 for one bridge, 264 for another, with nothing
-// on the wire and nothing in any log.
+// accident: a consumer that published no per-device availability topic said
+// nothing, took the library's default, and every entity it had was
+// unavailable — 100 for one bridge, 264 for another, with nothing on the wire
+// and nothing in any log.
 //
 // Driven through the real render path rather than a hand-built component, so
 // it is the default itself that is being checked and not a literal.
@@ -85,8 +85,8 @@ func TestCheckAvailabilityAcceptsAConsumerThatPublishesBoth(t *testing.T) {
 }
 
 // TestCheckAvailabilityReadsBothSpellings pins that collapsing a one-entry
-// list into Home Assistant's singular keys — what one consumer's builder does
-// — does not slip past the check.
+// list into Home Assistant's singular keys, as a consumer's builder can, does
+// not slip past the check.
 func TestCheckAvailabilityReadsBothSpellings(t *testing.T) {
 	t.Parallel()
 	comp := Component{

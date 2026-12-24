@@ -41,7 +41,7 @@ func testInstance(t *testing.T, tr Transport, cfg InstanceConfig) *Instance {
 	return i
 }
 
-// TestInfoGolden pins `<name>/info` to the byte: the spec §6 fields, `go` as
+// TestInfoGolden pins `<name>/info` to the byte: the mqtt-smarthome 2.0 §6 fields, `go` as
 // the runtime key, `started` in UTC ISO 8601 with milliseconds, and the
 // project's own fields beside them.
 func TestInfoGolden(t *testing.T) {

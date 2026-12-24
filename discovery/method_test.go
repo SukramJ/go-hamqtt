@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -12,9 +12,9 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// runButton is the shape openccu-loom calls a CCU program's execute role: a
-// button whose instruction runs the program rather than writing any of the
-// parameters running it happens to touch.
+// runButton is the shape of a CCU program's execute role: a button whose
+// instruction runs the program rather than writing any of the parameters
+// running it happens to touch.
 type runButton struct {
 	model.Basic
 	methods []string

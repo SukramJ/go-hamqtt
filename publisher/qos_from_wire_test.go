@@ -71,10 +71,10 @@ func TestQoSFromWireRefusesAnythingElse(t *testing.T) {
 	}
 }
 
-// TestStatingOneStateQoSAndNotTheOtherWarns: PulseQoS is the only field in
-// the package whose default is QoS 0, so a plane that states its state QoS and forgets this one
-// publishes pulses at a level nobody chose — and only when the two differ,
-// which is why a single-configuration test never sees it.
+// TestStatingOneStateQoSAndNotTheOtherWarns: PulseQoS defaults to QoS 0
+// whatever the state QoS is, so a plane that states its state QoS and forgets
+// this one publishes pulses at a level nobody chose — and only when the two
+// differ, which is why a single-configuration test never sees it.
 func TestStatingOneStateQoSAndNotTheOtherWarns(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer

@@ -46,9 +46,9 @@ type DocumentComponent struct {
 	// lists and nested values below them may be shared with the input, so
 	// a caller that changes one in place copies it first.
 	Body map[string]any
-	// Inherited lists the shared options Body took from the document,
-	// sorted. A platform whose schema does not know one strips it
-	// silently (every platform's DISCOVERY_SCHEMA is REMOVE_EXTRA), so a
+	// Inherited lists the shared options Body took from the document, sorted.
+	// A platform whose schema does not know one strips it silently (vacuum's
+	// keeps it and nothing reads it, components/mqtt/vacuum.py:190-192), so a
 	// checker does not blame the component for it.
 	Inherited []string
 }

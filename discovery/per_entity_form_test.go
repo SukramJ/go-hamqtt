@@ -19,7 +19,7 @@ import (
 
 // loomContext is a consumer whose fleet is already published: its node id and
 // its device identifier are deliberately different strings, and it publishes no
-// entity-id seed at all. Both are measured properties of openccu-loom.
+// entity-id seed at all. Both were measured on openccu-loom.
 type loomContext struct {
 	discovery.StdContext
 }
@@ -111,10 +111,10 @@ func TestNodeIDAndIdentifierCanDiffer(t *testing.T) {
 	}
 }
 
-// TestRenderComponentCarriesTheFrame. Five of the six consuming projects
-// publish the per-entity form, and the first full consumer cannot switch:
-// its retained configs are on brokers and Home Assistant refuses a bundle
-// while a per-entity config for the same entity is still retained.
+// TestRenderComponentCarriesTheFrame. A consumer can stay on the per-entity
+// form: its retained configs are on brokers, and Home Assistant refuses a
+// bundle's entity while a per-entity config for the same entity is still
+// retained.
 //
 // The platform stays on the struct and leaves the bytes. Both are needed: a
 // per-entity consumer reads it to name the topic segment, and Home Assistant

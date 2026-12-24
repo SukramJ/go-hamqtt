@@ -128,8 +128,8 @@ type SweepRequest struct {
 	// wrote, and after a restart it wrote nothing. The config body is the
 	// one place that still names the entity's availability and state
 	// topics, and discarding it leaves a retained `online` standing
-	// forever — Home Assistant then keeps a device that no longer exists
-	// permanently available, showing its last value.
+	// that nothing clears: a later config that names the topic again is
+	// available at once, whether or not the device is there.
 	//
 	// Same contract as Owns: it is called from the transport's read loop,
 	// so it must be cheap and must not publish. Collect the topics here and
@@ -220,7 +220,7 @@ type SweepResult struct {
 //     [Runtime.PublishBundle] therefore does its own targeted retraction and
 //     does not wait for this pass.
 //
-// All three topic forms are recognised — see [ParseConfigTopic]. One snapshot
+// All topic forms are recognised — see [ParseConfigTopic]. One snapshot
 // window runs at a time per runtime; a second call waits, bounded by its own
 // context.
 //
@@ -329,8 +329,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// Returned before the retraction loop rather than skipped inside
 		// it: there is no branch further down that could be reached with
 		// ReportOnly set, so the promise in the doc comment is a property
-		// of the control flow and not of five conditions staying in
-		// agreement.
+		// of the control flow.
 		r.log.Debug("publisher.sweep.report_only",
 			slog.Int("inspected", result.Inspected),
 			slog.Int("unclaimed", len(topics)))

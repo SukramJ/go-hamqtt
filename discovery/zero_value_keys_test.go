@@ -16,19 +16,19 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// Home Assistant's MQTT discovery schemas are `extra=REMOVE_EXTRA`. A key a
-// platform does not declare is dropped during schema validation: nothing on
-// the wire says so, nothing in any log says so, and the entity comes up
-// looking right. [TestFieldsStructsCarryOnlyLegalKeys] catches a struct that
-// *names* such a key. This file catches the other half — a struct that names
-// a legal key but serialises it onto a platform that never asked, because the
-// field carries no `omitempty` and Go writes its zero value out.
+// Home Assistant's platform schemas, vacuum's apart, are `extra=REMOVE_EXTRA`.
+// A key a platform does not declare is dropped during schema validation:
+// nothing on the wire says so, nothing in any log says so, and the entity
+// comes up looking right. [TestFieldsStructsCarryOnlyLegalKeys] catches a
+// struct that *names* such a key. This file catches the other half — a struct
+// that names a legal key but serialises it onto a platform that never asked,
+// because the field carries no `omitempty` and Go writes its zero value out.
 //
 // For example a `button` config with `"state_topic": ""` and `"optimistic":
 // false`, neither of which `button` declares.
 
-// TestNoComponentKeySerialisesAZeroValue walks every discovery key this
-// package can put on the wire and requires that an unset field emits nothing.
+// TestNoComponentKeySerialisesAZeroValue walks the fields of every discovery
+// type of this package and requires that an unset field emits nothing.
 //
 // The two ways to satisfy it are the two the generator already applies: a
 // string or slice with `omitempty`, or a pointer for a scalar — see
@@ -106,9 +106,9 @@ func (p *pressButton) Methods() []string { return p.methods }
 //
 // Both keys are gated twice over: [RenderComponent] projects `state_topic`
 // and `optimistic` only where the catalog says the platform accepts them, and
-// [Component] carries both with `omitempty` behind that. The test pins both
-// gates — dropping either one alone still leaves the payload clean, so only
-// asserting on the encoded bytes proves anything.
+// [Component] carries both with `omitempty` behind that. Without the first the
+// bound topic is on the wire, without the second an empty one, so the test
+// looks at the encoded bytes.
 func TestButtonRendersNeitherStateTopicNorOptimistic(t *testing.T) {
 	t.Parallel()
 

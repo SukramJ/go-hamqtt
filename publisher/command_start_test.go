@@ -14,7 +14,7 @@ import (
 
 // doneCtxBroker models go-mqtt's Unsubscribe on a context that has already
 // ended: it returns ctx.Err() and changes nothing, so the registration stays
-// and is re-subscribed on every reconnect (go-mqtt v1.9.0 publish.go:453-472).
+// and is re-subscribed on every reconnect (go-mqtt v1.9.1 publish.go:466-472).
 // It also applies a SUBSCRIBE before it fails one, which is what a SUBSCRIBE
 // that ran into its context or ack timeout may have done at the broker.
 type doneCtxBroker struct {

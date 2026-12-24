@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -18,8 +18,8 @@ func runCLI(t *testing.T, args []string, in string) (code int, stdout, stderr st
 
 // TestATopicBaseIsExpandedBeforeTopicsAreRead: Home Assistant substitutes
 // the `~` topic base and expands abbreviated keys before it reads a topic.
-// Read literally, a Tasmota-style config named topics nobody publishes, and
-// the tool reported dead topics that were in the capture.
+// Read literally, such a config named topics nobody publishes, and the tool
+// reported dead topics that were in the capture.
 func TestATopicBaseIsExpandedBeforeTopicsAreRead(t *testing.T) {
 	t.Parallel()
 

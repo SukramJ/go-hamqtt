@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -339,9 +339,9 @@ func TestSweepReportsOnlyWhatItCleared(t *testing.T) {
 }
 
 // TestSweepReportOnlyLooksWithoutTouching pins what [SweepRequest.ReportOnly]
-// is for: a one-off scrub such as openccu-loom's must run before the first
-// snapshot, when the claim set is still empty and a retracting pass would
-// delete the entire retained discovery fleet.
+// is for: a one-off scrub of a consumer's must run before the first snapshot,
+// when the claim set is still empty and a retracting pass would delete the
+// entire retained discovery fleet.
 //
 // The assertion that matters is the negative one: not a single message leaves
 // the process, and the broker still holds every topic afterwards.

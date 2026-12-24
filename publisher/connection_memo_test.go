@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -37,8 +37,8 @@ func (f *generationalFake) reconnect() { f.gen.Add(1) }
 //
 // A retraction flushed to a dying socket at QoS 0 and memoised as done would
 // let the retry after the reconnect publish the document into a tree still
-// holding the per-entity configs. Home Assistant refuses that with one
-// WARNING in its own log and no entities.
+// holding the per-entity configs. Home Assistant refuses each entity of it
+// with a WARNING in its own log and keeps the per-entity one.
 //
 // Here the first attempt fails at the document, so the runtime holds a
 // superseded memo and no declared document — exactly the state the retry

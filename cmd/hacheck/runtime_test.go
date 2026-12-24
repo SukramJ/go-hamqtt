@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -25,9 +25,9 @@ const inertLWT = `{"topic":"homeassistant/sensor/mtec/power/config","payload":{`
 // and its severity.
 //
 // Advisory, because Home Assistant accepts the payload: the exit code means
-// "this payload will not work", and this one does work. It is simply wired to
-// wait on a topic nobody writes, and only an operator can say whether that
-// was deliberate.
+// "this payload will not work", and this one is accepted. It is wired to wait
+// on a topic nobody writes, and only an operator can say whether that was
+// deliberate.
 func TestAnAvailabilityTopicInsideTheDiscoveryTreeIsAdvisory(t *testing.T) {
 	t.Parallel()
 
@@ -46,9 +46,9 @@ func TestAnAvailabilityTopicInsideTheDiscoveryTreeIsAdvisory(t *testing.T) {
 
 // TestGatingOnHomeAssistantsOwnBirthTopicIsAllowed is the exclusion.
 //
-// `<prefix>/status` is Home Assistant's own birth topic, and an entity that
-// should disappear when the MQTT integration goes down is entitled to say so.
-// Only the rest of the tree is nobody's to write in.
+// `homeassistant/status` is Home Assistant's default birth topic, and an
+// entity that should disappear when the MQTT integration goes down is entitled
+// to say so. Only the rest of the tree is nobody's to write in.
 func TestGatingOnHomeAssistantsOwnBirthTopicIsAllowed(t *testing.T) {
 	t.Parallel()
 

@@ -3,8 +3,8 @@
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command genfields generates discovery/gen_fields.go: one struct per MQTT
-// platform carrying the discovery keys that platform accepts and [Component]
-// does not already declare.
+// platform, or per schema variant of one, carrying the discovery keys that
+// platform accepts and [Component] does not already declare.
 //
 // Home Assistant drops a key a platform does not know in silence. The catalog
 // has the exact key set per platform, so the structs come from it and a platform that
@@ -187,7 +187,7 @@ func goType(entry hacatalog.SchemaKey) string {
 	}
 	// The validator named no type: a bare range, a list of values, a custom
 	// callable. Fall back to what the schema's own default reveals, then to a
-	// string — the type every MQTT payload key ultimately is.
+	// string.
 	switch entry.Default.(type) {
 	case bool:
 		return "*bool"

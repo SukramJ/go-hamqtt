@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher_test
 
@@ -249,8 +249,8 @@ func Example_runtime() {
 	// The config first: it is what removes the entity. Clearing availability
 	// first only makes the entity unavailable for the moment in between,
 	// which an operator watching a restart reads as a fault. And all three
-	// trees, because a retained `online` or a retained value behind a
-	// retracted config is a ghost Home Assistant reads on every restart.
+	// trees, because a retained `online` or a retained value outlives the
+	// config, and a later config on its topic shows the old state at once.
 	_ = run.Retract(ctx, bundle.Topic(run.Prefix()))
 	_ = avail.Evict(ctx, deviceAvailability)
 	_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: dev.UID()}))

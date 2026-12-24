@@ -66,7 +66,7 @@ func TestMultiLevelNameIsKeptAndFlagged(t *testing.T) {
 }
 
 // TestSmartHomeGrammar pins every function's topic. Status, set and meta
-// share one item path (spec §3), which is what lets a consumer derive the
+// share one item path (mqtt-smarthome 2.0 §3), which is what lets a consumer derive the
 // command topic from the status topic it already knows.
 func TestSmartHomeGrammar(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -33,8 +33,8 @@ import (
 // `default_entity_id` on one platform published under another.
 //
 // So the fixture asserts agreement rather than behaviour. Every test below
-// takes the rendered config as the specification — it is the only artefact
-// Home Assistant actually reads — and checks that the plane responsible for
+// takes the rendered config as the specification — it is where Home Assistant
+// gets its topics from — and checks that the plane responsible for
 // each topic it names is the plane that writes it.
 
 // planeOp is one transport call, recorded in order across every plane.
@@ -54,11 +54,8 @@ type planeOp struct {
 
 // planeBroker is a broker that remembers, shared by all four planes.
 //
-// Named apart from this package's other two fixtures — `fakeTransport` of
-// the discovery loop and `availBroker` of the availability plane — because
-// it is deliberately the only one with a retained store AND a subscription
-// fan-out AND a cross-plane op log. The other two are narrower on purpose
-// and must not grow into this.
+// A type of its own beside `fakeTransport` and `cmdBroker`: it fails a publish
+// per topic, and its log is the one the planes share.
 type planeBroker struct {
 	mu       sync.Mutex
 	ops      []planeOp
@@ -99,7 +96,9 @@ func (b *planeBroker) Publish(_ context.Context, t string, payload []byte, qos b
 		}
 	}
 	b.mu.Unlock()
-	// Fanned out before Publish returns, exactly as a broker does.
+	// Fanned out before Publish returns, one of the orders a broker may
+	// deliver in. Unlike a broker's, a live copy keeps the sender's retain
+	// flag.
 	for _, h := range handlers {
 		h(t, payload, retain)
 	}
@@ -189,8 +188,7 @@ func (b *planeBroker) retainedTopics() []string {
 	return out
 }
 
-// holds reports whether the broker retains a non-empty payload on t, which is
-// the only question Home Assistant's own subscriber asks.
+// holds reports whether the broker retains a non-empty payload on t.
 func (b *planeBroker) holds(t string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -248,10 +246,9 @@ type fleet struct {
 // A wildcard, because that is what a consumer can actually install: the
 // alternative is one subscription per writable datapoint, re-derived on every
 // discovery change. `topic.Default` renders a command as the state topic plus
-// a `set` segment, so `<root>/#` is the honest shape — and it is precisely
-// that breadth that makes the state/command disjointness invariant worth
-// pinning, since a filter this wide matches every state topic too unless the
-// last segment is checked.
+// a `set` segment, so the last segment is what keeps the filter off the state
+// topics, which is why the state/command disjointness invariant is worth
+// pinning.
 func commandFilter() string { return conformRoot + "/+/+/+/set" }
 
 // newFleet wires discovery, state, command and availability over one broker,
@@ -528,8 +525,8 @@ func availabilityTopicsOf(c discovery.Component) []string {
 
 // assertFixtureCarriesTopics fails when the fixture has nothing to check.
 //
-// A conformance harness that iterates and skips is the one kind of test that
-// can go green by having lost its subject, and this one iterates three times:
+// A conformance harness that iterates and skips can go green by having lost its
+// subject, and this one iterates three times:
 // over state topics, over command topics and over availability entries. Each
 // has to be non-empty for the run to mean anything.
 func assertFixtureCarriesTopics(t *testing.T, b *discovery.Bundle) {

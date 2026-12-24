@@ -17,8 +17,8 @@ import (
 // Home Assistant spells it `device`, and it is not a platform name — it is
 // what makes the two discovery forms tellable apart from the topic alone.
 // Home Assistant declares 32 MQTT platforms and none of them is called that;
-// the closest, `device_automation` and `device_tracker`, produce a
-// four-segment topic anyway.
+// `device_automation` and `device_tracker` begin with it, so the segment is
+// compared whole.
 const BundleSegment = "device"
 
 // ConfigTopic is a retained Home Assistant discovery config topic, taken
@@ -110,17 +110,18 @@ func BundleConfigTopic(prefix, nodeID string) string {
 //
 // The sweep has to recognise all of them: a form it does not match is never
 // inspected, never retracted, and therefore retained forever. Segment count
-// plus the literal first segment separates them: four segments is an entity,
-// three beginning with `device` is a document, and three beginning with
-// anything else is an entity whose node-id level was omitted.
+// plus the literal first segment separates them: a first segment
+// `device` is a document, with three segments or four; any other first
+// segment is an entity, and three segments then mean that the node-id level
+// was omitted.
 //
-// The form without a node id is in use: some bridges publish
-// `<prefix>/<platform>/<unique_id>/config` for their whole fleet. Its
-// [ConfigTopic.NodeID] is empty, because the topic carries no node id and
-// inventing one would be a guess — which means an [SweepRequest.Owns] that
-// scopes on the node id declines it, as it should, and a consumer whose
-// fleet is on this form has to say so. [LegacyTopicByUniqueID] is the
-// publishing side of the same statement.
+// A consumer may publish its whole fleet in the form without a node id,
+// `<prefix>/<platform>/<unique_id>/config`. Its [ConfigTopic.NodeID] is
+// empty, because the topic carries no node id and inventing one would be a
+// guess — which means an [SweepRequest.Owns] that scopes on the node id
+// declines it, as it should, and a consumer whose fleet is on this form has
+// to say so. [LegacyTopicByUniqueID] is the publishing side of the same
+// statement.
 //
 // Ownership is deliberately not decided here. A parallel deployment —
 // zigbee2mqtt publishes per-entity configs of its own — produces topics that
@@ -186,7 +187,7 @@ func topicPrefix(prefix string) string {
 // device document, with every string a per-entity discovery topic could be
 // keyed on.
 //
-// A struct rather than four arguments because the set will grow — the three
+// A struct rather than four arguments because the set will grow — the
 // topic forms Home Assistant accepts are not a closed set of *keyings*, and a
 // consumer on a fourth one should not need this module to change signature.
 type LegacyEntity struct {

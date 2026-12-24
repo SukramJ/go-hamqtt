@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -17,8 +17,8 @@ import (
 // for: go-zendure2mqtt's configs were keyed
 // `<prefix>/<platform>/<unique_id>/config`, with no node-id level, so the
 // five-segment default retracts none of them — the device bundle would be
-// published while every per-entity config is still retained, which Home
-// Assistant refuses with one `WARNING` line and no entities.
+// published while every per-entity config is still retained, and Home
+// Assistant refuses each entity of it with a WARNING.
 func TestSupersededTopicsHonoursAStatedLegacyForm(t *testing.T) {
 	t.Parallel()
 

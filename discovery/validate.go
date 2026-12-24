@@ -111,16 +111,15 @@ func Validate(b *Bundle) error { return ValidateIgnoring(b, nil) }
 // ValidateIgnoring is [Validate] with a set of keys the consumer publishes on
 // purpose and Home Assistant is known to drop.
 //
-// Such a key exists: one consumer publishes `translation_key` so its
-// cross-stack parity tooling can compare against the Python integration it
-// mirrors. Home Assistant declares that key on no platform and discards it,
-// which the validator correctly reports — and on a real fleet that one key
-// accounted for every blocking finding on 164 of 9,996 entities, turning 64
-// of 398 device bundles Blocking(). A consumer wiring the validator into its
-// publish path would therefore withhold a sixth of its devices entirely,
-// because a consumer that withholds an invalid bundle publishes nothing for
-// it at all. (That withholding is the consumer's gate, not Home Assistant's:
-// Home Assistant itself strips the key and keeps the entity — see [Inspect].)
+// `translation_key` is such a key: Home Assistant declares it on no platform
+// and discards it, which the validator correctly reports. On the fleet
+// measured on 2026-09-11, that one key accounted for every blocking finding
+// on 164 of 9,996 entities, turning 64 of 398 device bundles Blocking(). A
+// consumer wiring the validator into its publish path would therefore
+// withhold a sixth of its devices entirely, because a consumer that withholds
+// an invalid bundle publishes nothing for it at all. (That withholding is the
+// consumer's gate, not Home Assistant's: Home Assistant itself strips the key
+// and keeps the entity — see [Inspect].)
 //
 // The set is a parameter rather than a field on Bundle: it is a property of
 // the consumer's judgement, not of the document, and the same document
@@ -128,8 +127,8 @@ func Validate(b *Bundle) error { return ValidateIgnoring(b, nil) }
 // the key. That is why [Validate] ignores nothing — a caller has to say so
 // deliberately.
 //
-// An ignored key is not checked for anything: not its type, not its
-// platform. The consumer has taken responsibility for it.
+// An ignored key is not checked against the platform's key set. The consumer
+// has taken responsibility for it.
 func ValidateIgnoring(b *Bundle, ignore map[string]bool) error {
 	if b == nil {
 		return fmt.Errorf("discovery: nil bundle")
@@ -268,8 +267,8 @@ func validateComponent(
 	// An availability entry with no topic is a level the consumer's
 	// [topic.Layout] could not render, and it is the one half of the
 	// unpublished-availability trap this module can see on its own: HA
-	// declares `topic` required inside the object, so the entity waits
-	// forever on a string that is not one. The other half — a perfectly
+	// requires a valid subscribe topic there (components/mqtt/schemas.py:113)
+	// and refuses the entity. The other half — a perfectly
 	// well-formed topic that nothing publishes — is invisible from here and
 	// needs [CheckAvailability], where the consumer says what it publishes.
 	for i, a := range comp.Availability {
@@ -382,8 +381,7 @@ func validateKeys(issues *issueList, key, platform string, body map[string]any, 
 		if name == "platform" {
 			continue
 		}
-		// A key the consumer declared it publishes on purpose. Not checked
-		// for anything — it has taken responsibility for it.
+		// A key the consumer declared it publishes on purpose.
 		if ignore[name] {
 			continue
 		}

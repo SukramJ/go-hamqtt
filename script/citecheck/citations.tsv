@@ -3,6 +3,7 @@ binary_sensor.py:63	components/mqtt/binary_sensor.py:63-63	b3e7dfe180c16cf7
 binary_sensor/entity.py:38-42	components/binary_sensor/entity.py:38-42	c8fec793fd5a6b64
 climate.py:274-284	components/mqtt/climate.py:274-284	7e9b35b854476167
 components/climate/const.py:24-47	components/climate/const.py:24-47	02289536f6cf662a
+components/mqtt/camera.py:46	components/mqtt/camera.py:46-46	f0b0931631faf529
 components/mqtt/climate.py:274-284	components/mqtt/climate.py:274-284	7e9b35b854476167
 components/mqtt/config.py:48	components/mqtt/config.py:48-48	86eecc4a1cfe9e94
 components/mqtt/const.py:277	components/mqtt/const.py:277-277	795b477c0b388907
@@ -117,6 +118,7 @@ components/mqtt/util.py:355-367	components/mqtt/util.py:355-367	0df990a29e9de9f0
 components/mqtt/util.py:424-443	components/mqtt/util.py:424-443	fd4cf1fdfeb83cb3
 components/mqtt/util.py:489-519	components/mqtt/util.py:489-519	e49d82e7b6eb1ab0
 components/mqtt/vacuum.py:180	components/mqtt/vacuum.py:180-180	51af60cf5cab2832
+components/mqtt/vacuum.py:190-192	components/mqtt/vacuum.py:190-192	31e230e7c5d623f1
 components/sensor/entity.py:438-448	components/sensor/entity.py:438-448	69420b6d7be843b1
 config_validation.py:479-486	helpers/config_validation.py:479-486	be666cd8b648f4a2
 config_validation.py:862-883	helpers/config_validation.py:862-883	5f4fb5f77f09c063
@@ -175,6 +177,7 @@ mqtt/discovery.py:364-373	components/mqtt/discovery.py:364-373	fec8c17482958f0f
 mqtt/discovery.py:75-78	components/mqtt/discovery.py:75-78	34737ae5164695f5
 mqtt/entity.py:395-440	components/mqtt/entity.py:395-440	47ab300a5624f4e9
 mqtt/entity.py:435-437	components/mqtt/entity.py:435-437	c513a7584dc5d005
+mqtt/entity.py:725-742	components/mqtt/entity.py:725-742	792b8baf0146cb0a
 mqtt/number.py:79-80	components/mqtt/number.py:79-80	f171fb27f3f38bbd
 mqtt/number.py:91-92	components/mqtt/number.py:91-92	b313477b7a9eafbb
 mqtt/number.py:98-100	components/mqtt/number.py:98-100	e66c51bce477f25f
@@ -246,6 +249,7 @@ sensor/entity.py:538-545	components/sensor/entity.py:538-545	38033d6e5e258723
 sensor/entity.py:538-572	components/sensor/entity.py:538-572	ddb22d48871df64f
 sensor/entity.py:547-572	components/sensor/entity.py:547-572	14144bb700b66453
 sensor/recorder.py:135-157	components/sensor/recorder.py:135-157	990a59a0650171ec
+tag.py:47	components/mqtt/tag.py:47-47	f0b0931631faf529
 text.py:62-69	components/mqtt/text.py:62-69	672b70f40127195c
 util.py:295-320	components/mqtt/util.py:295-320	a64ab47b3cf2eb5e
 util.py:332-338	components/mqtt/util.py:332-338	aa16b60c9a6190e4

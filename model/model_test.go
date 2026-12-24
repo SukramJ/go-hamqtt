@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package model_test
 
@@ -206,8 +206,8 @@ func TestPrecedenceYieldsWhenTheWinnerIsGone(t *testing.T) {
 	}
 }
 
-// TestNilPolicyIsLastWriteWins covers the majority of consumers, which have one
-// source and say nothing about origins.
+// TestNilPolicyIsLastWriteWins covers a consumer that has one source and says
+// nothing about origins.
 func TestNilPolicyIsLastWriteWins(t *testing.T) {
 	t.Parallel()
 

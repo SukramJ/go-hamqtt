@@ -45,7 +45,7 @@ func StatsInterval(seconds int) time.Duration {
 }
 
 // DefaultRestartLatch is the [InstanceConfig.RestartLatch] a zero value
-// means: thirty seconds, the latch openccu-loom puts on its own restart.
+// means.
 const DefaultRestartLatch = 30 * time.Second
 
 // reservedInfoKeys are the `<name>/info` fields the instance itself answers;
@@ -340,14 +340,13 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 // logged only when it differs from the last one applied. Topics and payloads
 // in them are cut to a few hundred bytes.
 //
-// Restart is the one `set`-shaped topic that accepts an empty payload, and
-// on purpose: spec §7 gives its payload as "any", so a management tool such
-// as she (github.com/hobbyquaker/she) may send none. Normalising it like a
-// `set` would drop that restart. The cost is that a live subscriber also
-// receives the empty message somebody publishes to clear a retained restart
-// topic; that is accepted, because the restart only happens behind the
-// consumer's Supervised answer, and a consumer's shutdown path is latched so
-// a second trigger is a no-op.
+// Restart is the one `set`-shaped topic that accepts an empty payload, and on
+// purpose: spec §7 gives its payload as "any", so a management tool such as
+// hobbyquaker/she may send none. Normalising it like a `set` would drop that
+// restart. The cost is that a live subscriber also receives the empty message
+// somebody publishes to clear a retained restart topic; that is accepted,
+// because the restart only happens behind the consumer's Supervised answer,
+// and Shutdown runs once.
 //
 // Retained messages are ignored on every maintenance topic, whatever the
 // router's own [CommandConfig.DeliverRetained] says: a retained restart

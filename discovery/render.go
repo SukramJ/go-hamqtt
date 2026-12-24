@@ -34,8 +34,8 @@ type Context interface {
 	// All three identity strings are Context methods for the same reason
 	// UniqueID always was: Home Assistant has no migration path for any of
 	// them. A consumer whose fleet is already published owns its spellings,
-	// and they need not agree with each other — one measured consumer's node
-	// id and device identifier are deliberately different strings, so
+	// and they need not agree with each other — a node id and a
+	// device identifier may deliberately be different strings, so
 	// deriving both from [model.Identity.UID] makes one of them wrong
 	// whichever way the identity is filled in.
 	//
@@ -100,9 +100,9 @@ type Encoding uint8
 const (
 	// EnvelopeEncoding publishes {"value": …, "available": …, …} and points
 	// Home Assistant at the value with a template. It is the default because
-	// it is the only shape that carries per-datapoint availability, which is
-	// what [model.LevelSelf] resolves against — the alternative needs a second
-	// topic per datapoint.
+	// it is the one of the three that carries per-datapoint availability,
+	// which is what [model.LevelSelf] resolves against — the alternative
+	// needs a second topic per datapoint.
 	EnvelopeEncoding Encoding = iota
 	// RawEncoding publishes the bare value. Simpler for anything else reading
 	// the same broker, at the cost of per-datapoint availability.
@@ -115,7 +115,8 @@ const (
 	//
 	// Under it the default projection also maps an enum's tokens to its
 	// labels: a select or enum sensor whose [model.Description.Options]
-	// carry labels gets the [EnumTemplates] pair reading [StatusValueField],
+	// carry labels gets the [EnumTemplates] pair reading [StatusValueField]
+	// (the command half where the platform declares `command_template`),
 	// because the convention publishes the token and `options` lists the
 	// labels — without the mapping every state would be outside the
 	// entity's own option list.
@@ -206,12 +207,12 @@ type Builder interface {
 //
 // # What Render refuses, and what it leaves to Validate
 //
-// Render refuses exactly one thing: two entities with the same
+// Render refuses what it cannot render: a device that is nil, has no
+// identifier or has a child device, an entity without a description or on an
+// unknown platform, an error from a [Builder], and two entities with the same
 // [model.Entity.Key], which the components map would otherwise swallow in
-// silence. That is a losslessness guard on the document — a bundle must contain
-// every entity it was handed — not a judgement about what Home Assistant will
-// accept. Every such judgement lives in [Validate], which the caller invokes
-// deliberately.
+// silence. What Home Assistant will accept is judged in [Validate], which the
+// caller invokes deliberately.
 //
 // The division is on purpose and it is worth stating, because the two do
 // disagree: Render will happily build a bundle that Validate then refuses. The

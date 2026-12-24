@@ -21,10 +21,9 @@ import (
 )
 
 // Errors reported by the command router. They are sentinels rather than
-// strings because every one of them names a wiring mistake a consumer can
-// only fix at its composition root, and a composition root that wants to
-// tolerate one — a plugin registering a route twice, say — needs
-// [errors.Is] to tell which.
+// strings because most of them name a wiring mistake a consumer fixes at its
+// composition root, and a composition root that wants to tolerate one — a
+// plugin registering a route twice, say — needs [errors.Is] to tell which.
 var (
 	// ErrRouterStarted is returned by [CommandRouter.Handle] after
 	// [CommandRouter.Start].
@@ -122,11 +121,10 @@ var (
 // DefaultCommandWorkers is how many command handlers the router runs
 // concurrently.
 //
-// Eight, openccu-loom's worker count: high enough that one device stalled
-// behind a retry stack does not stall unrelated devices, low enough to bound
-// the goroutine and downstream-request fan-out a single command burst can
-// produce. Order within one topic is preserved regardless of the count — see
-// [CommandRouter].
+// Eight: high enough that one device stalled behind a retry stack does not
+// stall unrelated devices, low enough to bound the goroutine and
+// downstream-request fan-out a single command burst can produce. Order within
+// one topic is preserved regardless of the count — see [CommandRouter].
 const DefaultCommandWorkers = 8
 
 // DefaultCommandQueueDepth is the per-worker backlog beyond which the router
@@ -246,10 +244,10 @@ type CommandHandler func(ctx context.Context, cmd Command)
 // the safe path without asking for it.
 //
 // Either way [CommandRouter.CheckDisjoint] remains the load-bearing guard,
-// and on two counts. No Local is v5-only — go-mqtt sets the bit only for
-// V50, so a v3.1.1 link silently ignores the option and the echo class is
-// wide open — and it says nothing about a second process in the same
-// deployment publishing the same tree.
+// and on two counts. No Local is v5-only: on a v3.1.1 link go-mqtt does not
+// send the option, logs `mqtt.tcp.subscribe_options_ignored` on the first
+// such subscribe, and the echo class is wide open. And it says nothing about
+// a second process in the same deployment publishing the same tree.
 type NoLocalSubscriber interface {
 	// SubscribeNoLocal is [Transport.Subscribe] with the MQTT 5.0 No Local
 	// option set.
@@ -526,7 +524,7 @@ type route struct {
 //     §3.3.4: a copy carrying no identifier was forwarded for no stamped
 //     subscription, so it reaches none. This module's own other
 //     subscriptions (the discovery-tree snapshot and the birth topic) live
-//     under the discovery prefix, not in the consumer's command tree, so
+//     in Home Assistant's trees, not in the consumer's command tree, so
 //     they do not; a consumer that adds a broad subscription of its own
 //     should still keep it off the command tree, which is the
 //     subscription-side twin of [CommandRouter.CheckDisjoint]. This module
@@ -555,12 +553,13 @@ type route struct {
 //
 // It IS held across the enqueue, deliberately, and that is what makes the
 // shutdown promise on [CommandRouter.Stop] true rather than probable: the
-// stopped check and the enqueue have to be one step, or a command whose
-// check passed can still land on a queue Stop closed in between and be
-// discarded with a `dropped_after_close` warning. Measured at roughly one
-// in four thousand deliveries racing a Stop. The enqueue can be held under
-// a lock because it never blocks — an unbounded slice, not a buffered
-// channel, for the separate reason [commandQueue] documents.
+// stopped check and the enqueue have to be one step, or a command whose check
+// passed can still land on a queue Stop closed in between and be discarded
+// with a `dropped_after_close` warning. Measured at roughly one in four
+// thousand deliveries racing a Stop. The enqueue can be held under a lock
+// because it never blocks: the queue is a slice that refuses a job past its
+// bound, not a buffered channel, for the separate reason [commandQueue]
+// documents.
 type CommandRouter struct {
 	tr  Transport
 	cfg CommandConfig
@@ -595,8 +594,9 @@ type CommandRouter struct {
 	// is built and abandoned owns no goroutines. See
 	// [NewCommandRouter].
 	pool *commandPool
-	// dropped counts the commands a full queue refused, over the router's
-	// whole life: see [CommandRouter.Dropped].
+	// dropped counts the commands a full queue refused and those a failed
+	// Start or a Stop discarded, over the router's whole life: see
+	// [CommandRouter.Dropped].
 	dropped atomic.Uint64
 	// unroutable limits the unroutable warning, which a peer can repeat at
 	// line rate on a shared broker.
@@ -666,8 +666,8 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 // # Choosing the granularity
 //
 // filter may be an exact topic or carry MQTT wildcards, and the choice is
-// the one real decision a consumer makes here. Three granularities are in
-// use:
+// the one real decision a consumer makes here. Three granularities are
+// possible:
 //
 //   - One exact topic per entity, straight out of [CommandTopics]. Correct
 //     by construction — nothing can overlap, nothing unroutable can arrive,
@@ -675,22 +675,21 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 //     SUBSCRIBE per writable entity and a resubscribe of the same size on
 //     every reconnect, which for a few thousand entities is a real but
 //     survivable boot cost.
-//   - One wildcard per command shape, which is what openccu-loom does: a
-//     dozen or so filters covering every device it will ever see. One
-//     SUBSCRIBE each and no per-entity bookkeeping, at a price that depends
-//     on the transport. On one that cannot attribute a delivery the shapes
-//     must be pairwise disjoint: `ccu/+/+/set` together with
-//     `ccu/+/PRESS_SHORT/set` is refused with [ErrAmbiguousRoutes], because
-//     that exact pair ran one message's handler twice against Mosquitto
-//     2.1.2, and a consumer that wants a special case for one parameter name
-//     registers the general shape only and branches inside the handler on
-//     [Command.Wildcards]. On a transport implementing
+//   - One wildcard per command shape: a handful of filters covering every
+//     device the consumer will ever see. One SUBSCRIBE each and no per-entity
+//     bookkeeping, at a price that depends on the transport. On one that
+//     cannot attribute a delivery the shapes must be pairwise disjoint:
+//     `ccu/+/+/set` together with `ccu/+/PRESS_SHORT/set` is refused with
+//     [ErrAmbiguousRoutes], because that exact pair ran one message's handler
+//     twice against Mosquitto 2.1.2, and a consumer that wants a special case
+//     for one parameter name registers the general shape only and branches
+//     inside the handler on [Command.Wildcards]. On a transport implementing
 //     [AttributingSubscriber] that same pair is accepted and the more
-//     specific route wins the topics it claims, which is the special case
-//     the refusal cost — see below.
+//     specific route wins the topics it claims, which is the special case the
+//     refusal cost — see below.
 //   - A single `<base>/#`. Never correct here: it subscribes the consumer
-//     to its own state plane, so every state publish comes back as a
-//     command.
+//     to its own state plane, so without No Local every state publish
+//     comes back as a command.
 //
 // The router takes no position between the first two and supports both. It
 // takes a firm one against the third, by refusing nothing but making it
@@ -721,9 +720,9 @@ func NewCommandRouter(tr Transport, cfg CommandConfig) *CommandRouter {
 // route carry an identifier — see [CommandRouter.SubscriptionID].
 //
 // The overlap test is structural rather than a comparison of the topics seen
-// so far, because a collision such as openccu-loom's (a seven-level
-// all-wildcard filter against a seven-level filter with one literal) is
-// invisible to any check that waits for traffic to demonstrate it.
+// so far, because a collision (a seven-level all-wildcard filter against a
+// seven-level filter with one literal, say) is invisible to any check that
+// waits for traffic to demonstrate it.
 //
 // With [CommandConfig.NormalizeSet] the handler receives normalised payloads;
 // see there.
@@ -787,7 +786,7 @@ func (r *CommandRouter) handle(filter string, handler CommandHandler) error {
 // [CommandRouter.Start] at all when the identifiers do not reach the wire
 // (see [ErrAttributionUnavailable]), while a non-attributing one starts on
 // any transport and any dialect. A consumer whose routes are disjoint reads
-// false here and is on exactly the v0.27.0 path, identifiers and all.
+// false here and subscribes without identifiers.
 func (r *CommandRouter) Attributed() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1157,8 +1156,8 @@ func (r *CommandRouter) Claims(topic string) bool {
 // topics and publishes its state topics on the same broker, usually on the
 // same connection. The broker has no notion of "my own message": it fans
 // every publish out to every matching subscription, including the
-// publisher's, with the retain flag clear because live routing is not a
-// retained replay (MQTT 3.1.1 and 5.0 §3.3.1.3). So a state topic that any
+// publisher's, with the retain flag clear unless the subscription asked for
+// Retain As Published (MQTT 3.1.1 and 5.0 §3.3.1.3). So a state topic that any
 // command filter matches is not a cosmetic overlap — it is the consumer
 // issuing itself a command every time it reports state.
 //
@@ -1299,8 +1298,7 @@ func (r *CommandRouter) deliver(filter, topic string, payload []byte, retained b
 		}
 	case deliverUnroutable:
 		// Nothing claims it. A shared broker carries traffic that is not
-		// this consumer's, and a route removed while its subscription
-		// lingers lands here too, so this is a diagnostic rather than a
+		// this consumer's, so this is a diagnostic rather than a
 		// failure — and limited, because a peer can repeat it at line rate.
 		if r.cfg.OnUnroutable != nil {
 			r.cfg.OnUnroutable(topic, payload)
@@ -1384,8 +1382,8 @@ func (r *CommandRouter) deliverLocked(filter, topic string, payload []byte, reta
 
 	cmd.Payload = append([]byte(nil), payload...)
 	cmd.Retained = retained
-	// Keyed by topic, so two commands for the same entity never reorder
-	// while unrelated entities proceed in parallel.
+	// Keyed by topic, so two commands on one topic never reorder while
+	// topics on other workers proceed in parallel.
 	res := r.pool.enqueue(topic, len(topic)+len(payload), func() {
 		ctx, cancel := context.WithCancel(r.cfg.Lifecycle)
 		defer cancel()
@@ -1396,7 +1394,8 @@ func (r *CommandRouter) deliverLocked(filter, topic string, payload []byte, reta
 
 // Dropped reports how many commands the router refused because their
 // worker's queue was full ([CommandConfig.MaxQueued],
-// [CommandConfig.MaxQueuedBytes]), over the router's whole life.
+// [CommandConfig.MaxQueuedBytes]), or discarded when Start failed or Stop's
+// time ran out, over the router's whole life.
 func (r *CommandRouter) Dropped() uint64 {
 	return r.dropped.Load()
 }
@@ -1493,8 +1492,8 @@ func (r *CommandRouter) routeFiltersLocked() []string {
 // covers every route, which is a total order consistent with the partial one
 // [compareSpecificity] decides: a filter that dominates another is at least
 // as strict at every level and stricter at one, so its sum is strictly
-// greater. Ties keep registration order, which is what a router with disjoint
-// routes — the majority, where the question is moot — has always had.
+// greater. Ties keep registration order; between disjoint routes the order
+// does not matter.
 func (r *CommandRouter) routeSubsLocked() []routeSub {
 	width := 1
 	for i := range r.routes {
@@ -1675,11 +1674,10 @@ func filterParts(filter string) []string {
 // would be a route that can never fire, with nothing to show for it but a
 // `publisher.command.unroutable` warning per command.
 //
-// One deliberate difference remains, in the matcher rather than here: a
-// filter with `#` before its last level matches nothing instead of being
-// read as if the `#` ended it. Both reject it, so it cannot be registered;
-// [MatchFilter] is reachable with any string and failing closed is the
-// safer answer there. See [captureFilter].
+// A filter with `#` before its last level is refused here, and
+// [MatchFilter], which is reachable with any string, matches nothing with
+// it, as go-mqtt's matcher does (v1.9.1, protocol/topic.go:109-113). See
+// [captureFilter].
 func ValidateFilter(filter string) error {
 	if filter == "" {
 		return fmt.Errorf("%w: empty", ErrInvalidFilter)
@@ -1733,7 +1731,7 @@ func validateFilterLevels(filter, matchable string) error {
 // Exported because the disjointness invariant is checkable outside a running
 // router — a consumer's own test comparing a rendered discovery config's
 // state topics against the filters it intends to subscribe should not have
-// to build a router, or hand-roll the matcher a fourth time in this family.
+// to build a router or a matcher of its own.
 //
 // `+` matches exactly one level, `#` matches the remainder including zero
 // levels, so `a/#` matches `a`. Neither wildcard matches a topic beginning

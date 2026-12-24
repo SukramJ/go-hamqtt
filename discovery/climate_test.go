@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -16,7 +16,7 @@ import (
 	"sukramj.dev/go-hamqtt/topic"
 )
 
-// climate is the design's litmus test: a composite entity that consumes seven
+// climate is the design's litmus test: a composite entity that consumes five
 // datapoints, hides the entities a catalog produced for them, derives one role
 // from several inputs, and translates commands that do not map one-to-one.
 //
@@ -82,8 +82,8 @@ func (c *climate) Derive(states map[string]model.State) (model.State, bool) {
 	return mode, true
 }
 
-// Command implements model.Commander: this device takes Home Assistant's "off"
-// mode as a power write, which only the entity knows.
+// Command implements model.Commander. It records the command; an entity of a
+// real device would write here, "off" as a power write for example.
 func (c *climate) Command(_ context.Context, cmd model.Command) error {
 	c.commands = append(c.commands, cmd)
 	switch cmd.Role {
@@ -165,7 +165,7 @@ func TestCompositeSuppressesItsConstituents(t *testing.T) {
 
 // TestCompositeReferencesSuppressedTopics pins the rule that makes suppression
 // safe: the entity is hidden, the datapoint is not. If the composite's topics
-// stopped being published, it would show as unavailable forever.
+// stopped being published, its values would stay unknown.
 func TestCompositeReferencesSuppressedTopics(t *testing.T) {
 	t.Parallel()
 

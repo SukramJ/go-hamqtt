@@ -31,11 +31,10 @@ var osProbes = supervisorProbes{
 // `maintenance/set/restart` is a restart rather than a stop. The answer is
 // evaluated once, on the first call, and kept.
 //
-// It has the signals of openccu-loom's detectSupervisedRestart, shared so
-// that the bridges do not each write it again. The check is a cheap
-// heuristic: it looks for markers that the process's immediate parent or
-// runtime is a supervisor, not for the supervisor's restart policy. In
-// order:
+// The answer is shared so that consumers need not each write it again. The
+// check is a cheap heuristic: it looks for markers that the process's
+// immediate parent or runtime is a supervisor, not for the supervisor's
+// restart policy. In order:
 //
 //   - envVar, the consumer's own explicit switch (e.g. `MTEC_SUPERVISED`):
 //     `1` or `true` answers true, `0` or `false` answers false, in any case.

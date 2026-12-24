@@ -15,15 +15,16 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// equivalenceCorpus is every bundle this package's tests judge, plus a
-// combinatorial sweep over the keys the validator's rules read.
+// equivalenceCorpus is the base bundles of this package's tests with the
+// mutations of inspectCases and of the validator's tests, plus a combinatorial
+// sweep over the keys the validator's rules read.
 //
-// It is the input half of TestValidateIsUnchanged. The consumers call
-// Validate and some withhold a whole document on any error, so a stricter
-// answer there — one more issue, a reworded message, a warning promoted —
-// would newly withhold documents in production the moment a consumer bumps
-// this module. Everything v0.37.0 adds is therefore new API, and this corpus
-// is how that promise is checked rather than asserted.
+// It is the input half of TestValidateIsUnchanged. A consumer that calls
+// Validate can withhold a whole document on any error, so a stricter answer
+// there — one more issue, a reworded message, a warning promoted — would newly
+// withhold documents in production the moment a consumer bumps this module.
+// Everything v0.37.0 adds is therefore new API, and this corpus is how that
+// promise is checked rather than asserted.
 func equivalenceCorpus() map[string]*discovery.Bundle {
 	out := map[string]*discovery.Bundle{
 		"validBundle":       validBundle(),

@@ -118,8 +118,8 @@ func TestAvailabilityRefusesWithoutAStatusTopic(t *testing.T) {
 // brings back a config the broker lost in between.
 //
 // It also pins that the replay does not run on the delivering goroutine. The
-// fake fans a publish out to its subscribers inline, exactly as a broker
-// does before Publish returns, so a replay running inline here would
+// fake fans a publish out to its subscribers inline, before Publish returns,
+// as a broker may deliver the echo before the PUBACK, so a replay running inline here would
 // re-enter the handler — which is the shape of the self-deadlock a real read
 // loop suffers.
 func TestBirthTriggersAResync(t *testing.T) {

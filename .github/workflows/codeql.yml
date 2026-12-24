@@ -34,9 +34,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # No module cache in the one job that holds a write scope
+          # No module cache in this job, which holds a write scope
           # (security-events: write): a cache restored here could have been
-          # written by any other job on the repository.
+          # written by another job.
           cache: false
       - name: Initialize CodeQL
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

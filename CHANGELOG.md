@@ -11,20 +11,20 @@ A released entry is history and is not silently rewritten. Where one has
 since become false, a dated **Correction** is added in place, under the
 claim it corrects.
 
-Two of them were needed, which is a defect in the *shape* of the claim and
-not only in its content. Both were **diagnoses** — "repository X currently
-has defect Y at file F line L" — and a diagnosis of somebody else's code
-starts ageing the moment they fix it, which is exactly what the consumer
-reading its own name in these notes is about to do. This module cannot
-observe a consumer's tree, so it cannot keep such a claim true, and
-nothing here fails when it goes stale.
+The first two were needed for one reason, which is a defect in the *shape*
+of the claim and not only in its content. Both were **diagnoses** —
+"repository X currently has defect Y at file F line L" — and a diagnosis of
+somebody else's code starts ageing the moment they fix it, which is exactly
+what the consumer reading its own name in these notes is about to do. This
+module cannot observe a consumer's tree, so it cannot keep such a claim
+true, and nothing here fails when it goes stale.
 
 So from v0.34.1 a consumer-facing note states a **capability**: here is
 the guard, here is the trap it closes, here is how to tell whether it
 applies to you — a condition a reader can evaluate against their own tree,
 with no assertion about what that tree currently contains. Evidence from
-the ADR 0070 measurements stays, because it is what justifies the guard,
-but it is written in the past tense, dated, and attributed to the
+the openccu-loom ADR 0070 measurements stays, because it is what justifies
+the guard, but it is written in the past tense, dated, and attributed to the
 measurement rather than to the repository's present state ("go-mtec2mqtt's
 PR #54 measured …", not "go-mtec2mqtt still …"). File-and-line references
 into another repository are out; references into *this* module's code are
@@ -39,7 +39,9 @@ fine, because a change here moves them.
   `docs/provenance.md` has the rules and `script/headercheck` checks them.
 - Doc comments state Home Assistant's behaviour as its lines at 2026.12.2 show
   it (the default of the availability mode, which keys refuse a
-  document). No API and no behaviour changed.
+  document). No API and no check changed.
+- `hadoctor` and `hacheck` no longer say of a leftover or misplaced availability
+  topic that the entity stays available or unavailable forever.
 
 ## [0.45.0] - 2026-12-19
 
@@ -1058,11 +1060,11 @@ before.
   `slog.LevelVar`), `maintenance/set/restart` only when the consumer's
   `Supervised` answers true and refused at warn otherwise — on any
   non-retained payload, the empty one included, because spec §7 says "any"
-  and she publishes it empty — and the retained `maintenance/stats` every
-  `DefaultStatsInterval` (`heapUsed`, `heapTotal`, `cpu` where the platform
-  reports process CPU time, `uptime`, `ts`, and always `rss`: from `/proc`
-  on Linux, elsewhere the Go runtime's mapped-and-not-released memory,
-  because she discards a stats document without a numeric `rss`).
+  and a management tool such as hobbyquaker/she may send none — and the
+  retained `maintenance/stats` every `DefaultStatsInterval` (`heapUsed`,
+  `heapTotal`, `cpu` where the platform reports process CPU time, `uptime`,
+  `ts`, and always `rss`: from `/proc` on Linux, elsewhere the Go runtime's
+  mapped-and-not-released memory, so the field is there on every platform).
   `StatsInterval` maps an operator's `0` to `StatsOff` rather than to the
   default.
 - **`DetectSupervised(envVar) func() bool`**, a shared answer for
@@ -1239,6 +1241,10 @@ changes what is rendered or what is published.
   go-homeconnect2mqtt noticed it; it is now said at construction. A
   warning and not a refusal: a consumer that publishes no pulses is
   entitled to leave the field alone.
+
+  > **Correction (2026-12-24).** The only such field at this release. Since
+  > v0.36.0 `InstanceConfig.QoS`, and `StateConfig.QoS` under
+  > `StatusObjectEncoding`, default to QoS 0 as well.
 
 ### Consumers
 
@@ -2018,6 +2024,11 @@ tests were proved wrong; `### Fixed` below lists them.
   Assistant kept a device that no longer exists permanently available,
   showing its last value.
 
+  > **Correction (2026-12-24).** Home Assistant reads only the availability
+  > topics its configs name, so an orphaned marker has no effect until a
+  > config names its topic again; that entity then starts out available,
+  > whether or not the device is there.
+
 - **`model.Description.NameNull`** — `name: null` as a statement
   distinct from "no name". An empty `Localized` means *no opinion* and
   the pipeline drops the key, which makes Home Assistant derive a name
@@ -2158,6 +2169,10 @@ tests were proved wrong; `### Fixed` below lists them.
   `CheckDisjoint` remains load-bearing: No Local is MQTT 5 only, a
   v3.1.1 link ignores the option silently, and it says nothing about a
   second process publishing into the same tree.
+
+  > **Correction (2026-12-24).** On a v3.1.1 link go-mqtt does not send the
+  > option, and since go-mqtt v1.9.0 the first such subscribe logs
+  > `mqtt.tcp.subscribe_options_ignored`.
 
 
 ### Added
@@ -2300,6 +2315,11 @@ and each carrying the measurement that decided it.
   holds — on the measured fleet, nine thousand writes that change
   nothing, each re-read and re-validated by Home Assistant.
   Comparing the bytes turns that into zero.
+
+  > **Correction (2026-12-24).** Not for a restarted process: the store is in
+  > memory, starts empty and is not filled from the broker, so a restart
+  > writes each config once. What the comparison saves is a repeat publish
+  > by the same `Runtime`, and since v0.34.0 on the same connection.
 
   The store keeps the bytes rather than a digest of them, because
   the birth resync replays them and a digest would force a consumer
@@ -2775,6 +2795,9 @@ redesign; the ADR stands.
   needs credentials, a network path and a transport dependency this
   module does not have and should not grow. That is `hadoctor`'s job,
   and it can pipe into this.
+
+  > **Correction (2026-12-24).** `hadoctor` does not subscribe either: it
+  > reads the same NDJSON on stdin, of every topic.
 
   Exit 0 when the only findings are advisories — values Home
   Assistant accepts and rewrites — 1 when a payload carries something

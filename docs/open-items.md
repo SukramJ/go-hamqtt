@@ -22,8 +22,8 @@ items.
 
 | Item | Where | What |
 | --- | --- | --- |
-| **Acceptance against a running she instance** | [ADR 0083][adr0083], "Migration" ("Order of the wave"); "Not in this PR" of go-mtec2mqtt #65 and go-zendure2mqtt #55 | ADR 0083 requires one bridge to be verified against a running she instance before the wave ships: inventory row, restart (she sends it with an empty payload, amendment item 1), log level, stats, wipe. The wave shipped without it. |
-| **she manages a subset of names, and its wipe misses two functions** | [ADR 0083][adr0083], amendment item 3 | she offers only instance names matching `[A-Za-z0-9_.-]+` (a multi-level name is not offered at all). Its wipe clears `<name>/status/…`, `<name>/connected`, `<name>/info` and `<name>/maintenance/…`, not `<name>/meta/…` or `<name>/ha/…`. A she-side limitation; the follow-up for loom's `meta` and `ha` trees is on loom's roadmap. |
+| **Acceptance against the management tool hobbyquaker/she** | [ADR 0083][adr0083], "Migration" ("Order of the wave"); "Not in this PR" of go-mtec2mqtt #65 and go-zendure2mqtt #55 | ADR 0083 requires one bridge to be verified against a running she instance before the wave ships: inventory row, restart (an empty payload included, amendment item 1), log level, stats, wipe. The wave shipped without it. |
+| **Multi-level names, `meta` and `ha` with a management tool** | [ADR 0083][adr0083], amendment item 3 | As recorded there: hobbyquaker/she does not offer a multi-level instance name, and a wipe leaves `<name>/meta/…` and `<name>/ha/…`. The follow-up for loom's `meta` and `ha` trees is on loom's roadmap. |
 | **`lc` across restarts** | [ADR 0083][adr0083], "Status payload" (Known limitation) and amendment item 10; openccu-loom's roadmap | After a process restart `lc` is the first observation unless the adapter reads its own retained value back first. No helper here does that. |
 
 ## 2. Validation and containment

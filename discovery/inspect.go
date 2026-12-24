@@ -22,10 +22,12 @@ import (
 // # What Home Assistant refuses, and at which granularity
 //
 // Every classification in this file is read off Home Assistant core
-// 2026.12.2, whose schemas are built with `probatio`. They were run against
-// core's own schemas, imported into a Python process, at 2026.10.0b2
-// (`a2ebb12561f`); at 2026.12.2 they are read, not run. The file:line
-// references below are into 2026.12.2.
+// 2026.12.2, whose schemas are built with `probatio`. The schema rules were
+// run against core's own schemas, imported into a Python process, at
+// 2026.10.0b2 (`a2ebb12561f`); at 2026.12.2 they are read, except the cover
+// tilt and climate `modes` rules, measured with probatio 0.13.0. The rules
+// that are not schema rules were read only. The file:line references below
+// are into 2026.12.2.
 //
 // A device document is validated as a whole for very little. The MQTT
 // integration's `_parse_device_payload`
@@ -46,7 +48,8 @@ import (
 // DISCOVERY_SCHEMA inside `_async_setup_entity_entry_from_discovery`
 // (components/mqtt/entity.py:395-440): a `probatio.Invalid` there costs that
 // one entity and nothing else. Those schemas are `extra=REMOVE_EXTRA`
-// (e.g. components/mqtt/sensor.py:168-171), and the setting reaches the
+// (e.g. components/mqtt/sensor.py:168-171; vacuum's keeps an unknown key,
+// components/mqtt/vacuum.py:190-192), and the setting reaches the
 // entries of the `availability` list nested inside them, so an unknown key —
 // top-level or inside a list entry — is stripped, not refused. And some
 // rules are not schema rules at all: they run when the entity writes a
@@ -191,10 +194,10 @@ const (
 	// device's own components in key order, then each child device's.
 	KindUniqueIDDuplicate FindingKind = "unique_id_duplicate"
 	// KindUnknownKey: component, warning, strippable. The platform schemas
-	// are `extra=REMOVE_EXTRA` (e.g. components/mqtt/sensor.py:168-171):
-	// the key is dropped and the entity is created without it.
-	// [Validate] calls this an issue; Home Assistant does not refuse
-	// anything over it.
+	// are `extra=REMOVE_EXTRA` (e.g. components/mqtt/sensor.py:168-171): the
+	// key is dropped and the entity is created without it (vacuum's schema
+	// keeps it, and nothing reads it). [Validate] calls this an issue; Home
+	// Assistant does not refuse anything over it.
 	KindUnknownKey FindingKind = "unknown_key"
 	// KindRequiredKey: component, error. A key the platform schema marks
 	// Required is missing, and the platform refuses the entity
@@ -430,12 +433,13 @@ type InspectOptions struct {
 // class. See the comment at the top of this file for the rule and the core
 // references, and each [FindingKind] for its classification.
 //
-// Inspect also checks rules [Validate] never did, each verified against Home
-// Assistant core 2026.12.2: the entity category a platform refuses, a number's
-// bounds and step, a sensor's unit against its device class and state class,
-// a non-numeric sensor that carries a unit, `last_reset_value_template`, and
-// the keys of an `availability` entry. Adding them to [Validate] would make
-// it withhold documents it accepted yesterday; they live here instead.
+// Inspect also checks rules [Validate] never did, each read off Home
+// Assistant core 2026.12.2, among them the entity category a platform
+// refuses, a number's bounds and step, a sensor's unit against its device
+// class and state class, a non-numeric sensor that carries a unit,
+// `last_reset_value_template`, and the keys of an `availability` entry.
+// Adding them to [Validate] would make it withhold documents it accepted
+// yesterday; they live here instead.
 //
 // What a finding means for publishing is [Contain]'s job.
 func Inspect(b *Bundle, opts InspectOptions) Findings {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -18,9 +18,9 @@ import (
 	"sukramj.dev/go-hamqtt/topic"
 )
 
-// slowTransport delays every publish by a fixed amount, which is the only way
-// to give the latency window a value the assertion can bound from below
-// without depending on how fast the machine running the test is.
+// slowTransport delays every publish by a fixed amount, which gives the latency
+// window a value the assertion can bound from below without depending on how
+// fast the machine running the test is.
 type slowTransport struct {
 	mu    sync.Mutex
 	delay time.Duration
@@ -78,8 +78,8 @@ func TestEnvelopeJSONCarriesBothTemplateKeys(t *testing.T) {
 	}
 
 	// A nil value must still emit the key: discovery.ValueTemplate guards on
-	// `value_json.value is not none`, and a missing key is a template error
-	// rather than an empty state.
+	// `value_json.value is not none`, which a missing key passes: the
+	// template would then read an undefined value.
 	b, err = Envelope{Available: false}.JSON()
 	if err != nil {
 		t.Fatalf("JSON: %v", err)

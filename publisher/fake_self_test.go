@@ -55,7 +55,7 @@ func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 	})
 
 	// The broker sends one copy per matching subscription and go-mqtt hands
-	// each identifier-less copy to every matching handler (go-mqtt v1.9.0
+	// each identifier-less copy to every matching handler (go-mqtt v1.9.1
 	// pump.go:863-960), so two overlapping filters run each handler twice.
 	// The fake and cmdBroker share brokerFanout for this.
 	t.Run("a live publish on overlapping subscriptions runs each handler once per copy", func(t *testing.T) {

@@ -102,7 +102,7 @@ func (f *fakeTransport) flush() {
 // runtime's own publishes are echoed to its subscriptions, which
 // publisher/gomqtt suppresses on every non-shared filter: the broker sends
 // one copy per matching subscription, and go-mqtt hands every
-// identifier-less copy to every matching handler (go-mqtt v1.9.0
+// identifier-less copy to every matching handler (go-mqtt v1.9.1
 // pump.go:863-960, measured there with Mosquitto 2.1.2). So n overlapping
 // subscriptions mean n×n handler calls.
 // It returns the matching handlers and the deliveries to run.
@@ -189,7 +189,7 @@ func (f *fakeTransport) Subscribe(_ context.Context, filter string, qos byte, h 
 		// The broker's replay for the new filter is an ordinary PUBLISH
 		// on the client, and go-mqtt hands an identifier-less PUBLISH to
 		// every unstamped subscription whose filter matches it, not only
-		// to the one just made (go-mqtt v1.9.0 pump.go:906-923). Two
+		// to the one just made (go-mqtt v1.9.1 pump.go:907-924). Two
 		// overlapping subscriptions on one client therefore each see the
 		// other's replay; a fake that delivered to the new handler alone
 		// hid that cross-delivery from every test.

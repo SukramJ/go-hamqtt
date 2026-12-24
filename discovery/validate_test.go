@@ -108,10 +108,10 @@ func TestValidateCatchesDuplicateUniqueIDs(t *testing.T) {
 //
 // Home Assistant's entity registry indexes on (domain, platform, unique_id) —
 // the entity component, the integration, and the id — so an `mqtt` sensor and
-// an `mqtt` number sharing a unique id are two distinct keys and both register.
-// Refusing the pair made the validator stricter than the platform it models,
-// and on a measured consumer that publishes nine such pairs it turned one
-// blocking bundle into a device with none of its 100 entities.
+// an `mqtt` number sharing a unique id are two distinct keys and both
+// register. Refusing the pair made the validator stricter than the platform it
+// models, and on a measured consumer that published nine such pairs it turned
+// one blocking bundle into a device with none of its 100 entities.
 func TestValidateAllowsOneUniqueIDAcrossTwoPlatforms(t *testing.T) {
 	t.Parallel()
 	b := validBundle()
@@ -184,7 +184,7 @@ func TestValidateRejectsAnUnknownPlatform(t *testing.T) {
 }
 
 // TestValidateRejectsAKeyHomeAssistantWouldDrop is the check that has no other
-// way of surfacing: Home Assistant's discovery schema removes unknown keys
+// way of surfacing: Home Assistant's sensor schema removes unknown keys
 // instead of complaining, so a typo costs a feature unnoticed.
 func TestValidateRejectsAKeyHomeAssistantWouldDrop(t *testing.T) {
 	t.Parallel()

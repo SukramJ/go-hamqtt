@@ -438,7 +438,7 @@ func (t Topic) Label() string {
 
 // ParseTopic reads the discovery forms Home Assistant accepts: the
 // per-entity form with and without a node id, and the device document with
-// and without one. A topic with an empty level where a form has an id is
+// one id and with two. A topic with an empty level where a form has an id is
 // not one of them; it parses as publisher.ParseConfigTopic does, which a
 // differential test holds it to. Whether Home Assistant reads the config at
 // all is [Topic.CoreReads].

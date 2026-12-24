@@ -52,8 +52,7 @@ func (f *fakeClient) Unsubscribe(_ context.Context, filter string) error {
 
 // TestAdapterPassesEverythingThrough pins that the adapter is a translation
 // and nothing else — in particular that the QoS the runtime chose for a
-// retained discovery config reaches the client unchanged, which is the value
-// the four hand-written copies of this glue disagreed about.
+// retained discovery config reaches the client unchanged.
 func TestAdapterPassesEverythingThrough(t *testing.T) {
 	t.Parallel()
 	c := &fakeClient{}

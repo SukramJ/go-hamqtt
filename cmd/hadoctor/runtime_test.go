@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -150,12 +150,12 @@ func TestACoverPositionTopicCountsAsACommand(t *testing.T) {
 }
 
 // The ghost: a removed device's retained `online` with no config left to name
-// it. Home Assistant reads it on every restart and the entity behind it stays
-// permanently available, showing the last value it ever saw.
+// it. Nothing reads it until a config names the topic again; the entity of
+// that config is then available at once, whatever the device does.
 //
-// This is precisely what the runtime layer's own orphan sweep cannot reach:
-// the sweep clears the config (which is why there is none here) and the
-// config body was the only thing that named the marker.
+// The runtime layer's orphan sweep clears the config (which is why there is
+// none here) and not the marker, unless the consumer reads the marker's topic
+// from the config body during the pass.
 const ghostTopics = `{"topic":"daikin/bridge/status","payload":"online"}
 {"topic":"daikin/serial:GONE-1/availability","payload":"online"}`
 
@@ -176,8 +176,8 @@ func TestAnUnreferencedAvailabilityMarkerIsReportedAdvisory(t *testing.T) {
 		t.Errorf("entity = %q", found[0].entity)
 	}
 	// Advisory: the verdict needs an ownership judgement a capture cannot
-	// make, and failing a CI run over somebody else's zigbee2mqtt marker is
-	// how a tool gets switched off.
+	// make, and failing a CI run over another integration's marker is how a
+	// tool gets switched off.
 	if got := report(&bytes.Buffer{}, found); got != 0 {
 		t.Errorf("exit = %d, want 0: ownership is not decidable from a capture", got)
 	}
@@ -186,9 +186,9 @@ func TestAnUnreferencedAvailabilityMarkerIsReportedAdvisory(t *testing.T) {
 // TestAnotherIntegrationsMarkerIsNotReported is the restriction that makes
 // the orphan check usable on a shared broker.
 //
-// zigbee2mqtt's `bridge/state` and ESPHome's status topics are correct,
-// retained, availability-shaped and referenced by nothing this operator
-// publishes. Only a marker inside a tree the capture's own configs point into
+// Another integration's status topic is correct, retained,
+// availability-shaped and referenced by nothing this operator publishes. Only
+// a marker inside a tree the capture's own configs point into
 // is considered.
 func TestAnotherIntegrationsMarkerIsNotReported(t *testing.T) {
 	t.Parallel()
@@ -208,12 +208,11 @@ func TestAnotherIntegrationsMarkerIsNotReported(t *testing.T) {
 // TestHomeAssistantsOwnBirthTopicIsNotAGhost is the exclusion that keeps the
 // ghost check off Home Assistant's own tree.
 //
-// `<prefix>/status` carries the bare word `online`, which is exactly the
-// payload the orphan check looks for, and no config references it because it
-// is not the consumer's topic. It is inside the discovery tree, which is what
-// keeps it out — and it is also the topic one measured bridge wrongly put its
-// OWN status under, which is why the exclusion is by tree rather than by
-// name.
+// `homeassistant/status`, the default birth topic, carries the bare word
+// `online`, a payload the orphan check looks for, and no config references it
+// because it is not the consumer's topic. It is inside the discovery tree,
+// which is what keeps it out. The exclusion is by tree rather than by name
+// because a measured bridge put its own status below that topic.
 func TestHomeAssistantsOwnBirthTopicIsNotAGhost(t *testing.T) {
 	t.Parallel()
 
@@ -228,9 +227,9 @@ func TestHomeAssistantsOwnBirthTopicIsNotAGhost(t *testing.T) {
 	}
 }
 
-// TestAMarkerGivenAsAJSONStringIsRecognised. A broker capture quotes its
-// payloads and Home Assistant's diagnostics do not, and an operator should
-// not have to know which they have — the same split [dump.Object] exists for.
+// TestAMarkerGivenAsAJSONStringIsRecognised. A capture gives a payload as a
+// JSON string or as a bare token, and an operator should not have to know
+// which they have — the same split [dump.Object] exists for.
 func TestAMarkerGivenAsAJSONStringIsRecognised(t *testing.T) {
 	t.Parallel()
 

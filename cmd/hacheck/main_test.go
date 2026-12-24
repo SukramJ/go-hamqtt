@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -119,7 +119,8 @@ func TestATombstoneIsNotABrokenEntity(t *testing.T) {
 }
 
 // TestABundleWithoutComponentsIsReported: it is not a deletion and not a
-// valid document, and Home Assistant would simply ignore it.
+// valid document, and Home Assistant refuses it: one of components and
+// child_devices is required.
 func TestABundleWithoutComponentsIsReported(t *testing.T) {
 	t.Parallel()
 

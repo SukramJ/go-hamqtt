@@ -167,12 +167,11 @@ func DeviceSlot(dev *model.Device, e model.Entity) model.Slot {
 	if binds := e.Bindings(); len(binds) > 0 {
 		s.Scope = binds[0].Slot.Scope
 		// The channel travels with the scope. A consumer whose availability
-		// is per channel rather than per device — one measured plane
-		// publishes it per alarm zone — could otherwise not reach its own
-		// topic from LevelDevice however the slot was filled, short of
-		// smuggling the segment into Scope, which inverts what Scope means.
-		// A Layout that does not want it ignores it, exactly as it ignores
-		// Bucket and Path.
+		// is per channel rather than per device — per alarm zone, say — could
+		// otherwise not reach its own topic from LevelDevice however the slot
+		// was filled, short of smuggling the segment into Scope, which
+		// inverts what Scope means. A Layout that does not want it ignores
+		// it, exactly as it ignores Bucket and Path.
 		s.Channel = binds[0].Slot.Channel
 	}
 	return s
@@ -222,10 +221,10 @@ func (c StdContext) Availability(dev *model.Device, e model.Entity) []Availabili
 // on the device's identity: [DeviceSlot] addresses the device by
 // [model.Device.UID] — typically the discovery identifier, such as
 // `bridge_<serial>` — while the consumer's own tree keys the item on the
-// bare serial, MAC or client key that only the entity's binding carries. Such
-// a consumer used to override [Context.Availability] wholesale to change that
-// one coordinate, and with it re-implement the level loop, the smart-home
-// vocabulary switch and the parent level; it can now delegate:
+// bare serial, MAC or client key that only the entity's binding carries. Without
+// it, changing that one coordinate means overriding [Context.Availability]
+// wholesale, with the level loop, the smart-home vocabulary switch and the
+// parent level; with it, the consumer delegates:
 //
 //	func (c ctx) Availability(dev *model.Device, e model.Entity) []discovery.AvailabilityEntry {
 //		return c.StdContext.AvailabilityFrom(dev, e, discovery.BindingSlot)
@@ -327,10 +326,10 @@ func (c StdContext) availability(
 // An explicit [model.RoleAvailability] binding is a datapoint whose *value*
 // says whether the entity is available. Its envelope's own `available` flag
 // says something else entirely — whether that datapoint is itself reachable —
-// so the template reads `.value`, exactly as any other state binding does.
-// Reading `.available` here would make the explicit binding indistinguishable
-// from the fallback below except for which topic it points at, and would
-// answer a question nobody asked.
+// so the template reads `.value` (`.val` under [StatusObjectEncoding]),
+// exactly as any other state binding does. Reading `.available` here would
+// make the explicit binding indistinguishable from the fallback below except
+// for which topic it points at, and would answer a question nobody asked.
 //
 // Without such a binding the fallback reads the state datapoint's envelope
 // flag, where `.available` is the right field. That shape needs the envelope:

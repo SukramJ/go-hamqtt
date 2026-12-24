@@ -25,10 +25,11 @@
 // again. After the re-read, fix the citation or accept the new lines with
 // -update, in the same change as the pin notes.
 //
-// Scope: it reads `<file>.py:<line>` citations only, and indexes only the
-// `.py` files of the export. A citation of another core file — such as
-// `package_constraints.txt` — is invisible to it and is checked by hand in
-// the same re-read.
+// Scope: it reads the tracked *.go and *.md files outside testdata and notes,
+// of CHANGELOG.md the part before the first release, takes `<file>.py:<line>`
+// citations only, and indexes only the `.py` files of the export. A citation
+// of another core file — such as `package_constraints.txt` — is invisible to
+// it and is checked by hand in the same re-read.
 package main
 
 import (

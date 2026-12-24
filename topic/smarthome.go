@@ -53,8 +53,8 @@ func IsFunction(s string) bool { return slices.Contains(functions, s) }
 
 // FunctionHA is an adapter-specific function: `<name>/ha/<item...>` carries
 // Home-Assistant-native documents that cannot be expressed as status items —
-// openccu-loom's JSON-schema light, whose command and state documents are
-// Home Assistant's own shape and cannot be templated onto `status`/`set`.
+// a JSON-schema light, say, whose command and state documents are Home
+// Assistant's own shape and cannot be templated onto `status`/`set`.
 //
 // [IsFunction] leaves it out, for the reason given there; [IsReservedFunction]
 // includes it.
@@ -66,7 +66,7 @@ const FunctionHA = "ha"
 //
 // A new guard should call this one. It is separate from [IsFunction] because
 // changing that predicate's answer for "ha" would change existing guards
-// built on it: at least one consumer refuses to start when an operator's site
+// built on it: a guard may refuse to start when an operator's site
 // identifier spells a function, so an installation whose site segment is
 // literally "ha" would stop starting on a dependency bump.
 func IsReservedFunction(s string) bool { return s == FunctionHA || IsFunction(s) }
@@ -89,10 +89,9 @@ var ErrInvalidName = errors.New("topic: invalid mqtt-smarthome instance name")
 // A capability interface rather than a field on the consumers of a layout,
 // for the reason [PulseLayout] is one: every existing layout keeps meaning
 // exactly what it meant. A consumer that wraps [SmartHome] in a layout of its
-// own — every one of the six does wrap its layout — forwards the three
-// methods below, or embeds [SmartHome] and inherits them. Asserting
-// `var _ topic.SmartHomeLayout = myLayout{}` is how a wrapper finds out at
-// compile time that it dropped one.
+// own forwards the three methods below, or embeds [SmartHome] and inherits
+// them. Asserting `var _ topic.SmartHomeLayout = myLayout{}` is how a wrapper
+// finds out at compile time that it dropped one.
 type SmartHomeLayout interface {
 	Layout
 	// Connected is `<name>/connected`. It must equal [Layout.Bridge]; the
@@ -157,12 +156,12 @@ func NewSmartHome(name string) (SmartHome, error) {
 // `home/loom` — and otherwise validates it like [NewSmartHome]: no
 // wildcards, no NUL, no empty level, no leading `$`.
 //
-// It exists for one consumer's deliberate decision (openccu-loom ADR 0083):
-// an operator-configured multi-level base is kept verbatim rather than
-// refused on upgrade. Such an instance runs outside spec §3 — a tool
-// scanning `+/info` cannot see it — and [SmartHome.Conformant] reports that
-// so the consumer can say so once at start. A name without a `/` is
-// conformant and identical to what [NewSmartHome] returns.
+// It exists for a decision of openccu-loom ADR 0083: an operator-configured
+// multi-level base is kept verbatim rather than refused on upgrade. Such an
+// instance runs outside spec §3 — a tool scanning `+/info` cannot see it —
+// and [SmartHome.Conformant] reports that so the consumer can say so once at
+// start. A name without a `/` is conformant and identical to what
+// [NewSmartHome] returns.
 func NewSmartHomeMultiLevel(name string) (SmartHome, error) {
 	if err := checkName(name, true); err != nil {
 		return SmartHome{}, err

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -34,8 +34,9 @@ func nameNullBody(t *testing.T, e model.Entity) map[string]any {
 }
 
 // TestNameNullPublishesTheNullAndNotAnEmptyName. `name: null` tells Home
-// Assistant to show the device's name alone; an absent key makes it derive one
-// from the platform. This pins that a description can state the first.
+// Assistant to show the device's name alone; without the key the entity gets a
+// default name, or one from its device class. This pins that a description can
+// state the first.
 func TestNameNullPublishesTheNullAndNotAnEmptyName(t *testing.T) {
 	t.Parallel()
 
@@ -82,11 +83,11 @@ func TestTheZeroDescriptionStillHasNoOpinionOnTheName(t *testing.T) {
 }
 
 // TestNameNullIsNotProjectedOntoAPlatformWithoutTheKey. Home Assistant's
-// discovery schemas are extra=REMOVE_EXTRA: an undeclared key is dropped with
-// no error on the wire and no log line. `name` is declared by 30 of the 32
-// platforms — device_automation and tag are the exceptions — so projecting the
-// null there would be invisible noise, and this is the same gate every other
-// conditional projection in the pipeline goes through.
+// platform schemas, vacuum's apart, are extra=REMOVE_EXTRA: an undeclared key
+// is dropped with no error on the wire and no log line. `name` is declared by
+// 30 of the 32 platforms — device_automation and tag are the exceptions — so
+// projecting the null there would be invisible noise, and this is the same
+// gate every other conditional projection in the pipeline goes through.
 func TestNameNullIsNotProjectedOntoAPlatformWithoutTheKey(t *testing.T) {
 	t.Parallel()
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -146,7 +146,7 @@ func TestDescriptionTemplatesStillWin(t *testing.T) {
 	}
 }
 
-// TestSmartHomeAvailabilityEntries is spec §8 to the byte: the bridge entry
+// TestSmartHomeAvailabilityEntries is mqtt-smarthome 2.0 §8 to the byte: the bridge entry
 // reads `<name>/connected` and is available at 2, the device entry reads the
 // device's `online` status item, mode `all`, and no entry carries a key beyond
 // the four a list entry may have: Home Assistant refuses the whole device

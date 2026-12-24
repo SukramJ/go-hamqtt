@@ -18,9 +18,9 @@
 //
 //	mosquitto_sub -h broker -t '#' -v -W 5 | <to-ndjson> | hadoctor
 //
-// Feeding it only `homeassistant/#` is the one way to get a wrong answer
-// from it — every state topic would look unpublished — so it refuses to
-// report when the capture contains nothing but discovery topics.
+// Feeding it only `homeassistant/#` would give a wrong answer — every state
+// topic would look unpublished — so it refuses to report when the capture
+// contains nothing but discovery topics.
 //
 // What it reports, in the order the report leads with:
 //
@@ -44,8 +44,8 @@
 //
 // The capture is replayed: a later payload on a topic replaces an earlier
 // one and an empty payload clears it, as on the broker, so a capture of
-// live traffic is judged by what is retained at its end. See runtime.go for what each of the first two costs
-// when it ships.
+// live traffic is judged by what is retained at its end. See
+// runtime.go for what form-conflict and command-echo cost when they ship.
 package main
 
 import (
@@ -232,7 +232,7 @@ type entity struct {
 	// platform.
 	state string
 	// commands are the topics Home Assistant publishes to for this entity.
-	// Empty for a read-only entity, which is most of them.
+	// Empty for a read-only entity.
 	commands []string
 	// reads are every topic this entity tells Home Assistant to read, not
 	// just `state_topic`: a climate names one per role, a cover names its

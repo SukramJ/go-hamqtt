@@ -94,14 +94,16 @@ func publishTopicProblem(v any) string {
 
 // topicKindFor tells which topic validator core applies to a body key: the
 // command topics and the two set-topics are published to
-// (valid_publish_topic), every other `…_topic` key and an availability
-// entry's `topic` are subscribed to (valid_subscribe_topic). It returns ""
-// for a key that is not a topic. Read from the platform schemas of
+// (valid_publish_topic), every other `…_topic` key is subscribed to
+// (valid_subscribe_topic). It returns "" for any other key, a bare `topic`
+// included: an availability entry's is checked where the entry is, and
+// camera's and tag's own (components/mqtt/camera.py:46, tag.py:47, a
+// subscribe topic) is not checked here. Read from the platform schemas of
 // components/mqtt at 2026.12.2 (apart from vacuum below, every
-// `valid_publish_topic` is on a
-// `*_command_topic`, `set_position_topic` or `set_fan_speed_topic`).
-// The one platform exception: vacuum's `state_topic` is validated as a
-// publish topic (components/mqtt/vacuum.py:180 at 2026.12.2).
+// `valid_publish_topic` is on a `*_command_topic`, `set_position_topic` or
+// `set_fan_speed_topic`). The one platform exception: vacuum's `state_topic`
+// is validated as a publish topic (components/mqtt/vacuum.py:180 at
+// 2026.12.2).
 func topicKindFor(platform, key string) string {
 	if platform == "vacuum" && key == "state_topic" {
 		return "publish"

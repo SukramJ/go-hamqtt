@@ -129,7 +129,7 @@ var ErrQoSOutOfRange = errors.New("publisher: qos must be 0, 1 or 2")
 // QoSFromWire turns an operator-supplied 0, 1 or 2 into the [QoS] that means
 // it, and refuses anything else.
 //
-// This is the one conversion every consumer in the family has to write, and
+// A consumer whose operator sets the level needs this conversion, and
 // it is where leaving out a step goes unnoticed. `QoS(cfg.MQTT.QoS)`
 // compiles, reads correctly and is wrong for exactly one input: an operator
 // who configured `MQTT_QOS: 0` gets [QoSUnset], which every constructor here

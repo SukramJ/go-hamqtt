@@ -23,7 +23,7 @@ func smartHomeLayout(t *testing.T, name string) topic.SmartHome {
 }
 
 // connectedLevel reads a `<name>/connected` payload: one of the three plain
-// values of spec §3.1, nothing else — no JSON, no surrounding space.
+// values of mqtt-smarthome 2.0 §3.1, nothing else — no JSON, no surrounding space.
 func connectedLevel(payload []byte) (int, bool) {
 	if len(payload) != 1 || payload[0] < '0' || payload[0] > '2' {
 		return 0, false

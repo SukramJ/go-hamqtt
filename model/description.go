@@ -38,23 +38,24 @@ type Unit string
 type AvailabilityLevel uint8
 
 const (
-	// LevelBridge is the bridge process itself, via its LWT. Every entity
-	// wants this: if the daemon dies, nothing it publishes is current.
+	// LevelBridge is the bridge process itself, via its LWT. It is
+	// normally wanted: if the daemon dies, nothing it publishes is current.
 	LevelBridge AvailabilityLevel = iota + 1
 	// LevelDevice is the owning device's own reachability, published to the
 	// topic the consumer's [topic.Layout] renders for the device's slot.
 	//
-	// It is half of the zero [Availability], and therefore the level a consumer
-	// acquires by saying nothing — which is the trap. A bridge that publishes
-	// no per-device availability topic still gets this entry, and under the
-	// default mode `all` Home Assistant requires every listed source to say
-	// `online`: a source nobody publishes is not neutral, it is the entity
-	// unavailable forever. Measured in two bridges that publish none: 100
-	// entities in one, 264 in the other, with nothing on the wire and nothing
-	// in any log to say why. A consumer in that position states [BridgeOnly];
-	// one that does publish the topic takes the default and is right to.
-	// discovery.CheckAvailability is how a consumer pins which of the two it
-	// is, once, instead of finding out from a broker capture.
+	// It is half of the zero [Availability], and therefore the level a
+	// consumer acquires by saying nothing — which is the trap. A bridge that
+	// publishes no per-device availability topic still gets this entry, and
+	// under the default mode `all` Home Assistant requires every listed
+	// source to say `online`: a source nobody publishes is not neutral, it is
+	// the entity unavailable forever. Measured on 2026-09-13 in two bridges
+	// that publish none: 100 entities in one, 264 in the other, with nothing
+	// on the wire and nothing in any log to say why. A consumer in that
+	// position states [BridgeOnly]; one that does publish the topic takes the
+	// default and is right to. discovery.CheckAvailability is how a consumer
+	// pins which of the two it is, once, instead of finding out from a broker
+	// capture.
 	LevelDevice
 	// LevelParent is the device named by [Device.Via]. A switch behind an
 	// unreachable gateway is unreachable whatever it last said.
@@ -98,11 +99,11 @@ const (
 
 // Availability is how an entity reports whether it can be trusted.
 //
-// It is a list with a mode rather than a single topic because the consumers
-// need one, two and three levels respectively, and because the interesting
-// case is subtractive: a connectivity sensor whose whole job is to report that
-// a device is offline must not itself go unavailable when the device does, or
-// it can never deliver the news.
+// It is a list with a mode rather than a single topic because a consumer may
+// need one to three levels, and because the interesting case is subtractive:
+// a connectivity sensor whose whole job is to report that a device is offline
+// must not itself go unavailable when the device does, or it can never
+// deliver the news.
 //
 // That case is expressed by omission — Levels: {LevelBridge} — rather than by
 // an opt-out flag, which is why there is no such flag. Its limit case, an

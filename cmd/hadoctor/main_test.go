@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -16,7 +16,7 @@ const mtecConfig = `{"topic":"homeassistant/binary_sensor/MTEC_grid_inject_switc
 
 const mtecState = `{"topic":"MTEC/Z112200293130249/config/grid_inject_switch/state","payload":"1"}`
 
-// The same bridge family done right: bridge status plus a per-device topic.
+// Another bridge of the family: bridge status plus a per-device topic.
 const unifiConfig = `{"topic":"homeassistant/sensor/unifi_ap/uptime/config","payload":{"unique_id":"unifi_ap_uptime","state_topic":"unifi/device/ap/uptime","availability":[{"topic":"unifi/bridge/status"},{"topic":"unifi/device/ap/state"}],"availability_mode":"all"}}`
 
 const unifiTopics = `{"topic":"unifi/bridge/status","payload":"online"}

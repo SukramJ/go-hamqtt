@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -16,9 +16,8 @@ import (
 // discovery, state and availability planes.
 //
 // It is a file of its own rather than more tests beside the others because
-// the invariants here are the only ones that need a reader. Everything else
-// in the harness checks what this process writes; these check that what Home
-// Assistant is told to write lands somewhere.
+// these invariants are about what this process reads: they check that what
+// Home Assistant is told to write lands somewhere.
 
 // commandFleet is a [fleet] with the routing plane wired in.
 //
@@ -79,7 +78,7 @@ func (cf *commandFleet) forget() {
 // not in the consumer's. The only evidence is a control that never works.
 //
 // [CommandTopics] is used rather than [discovery.Component.CommandTopic]
-// because a climate names five command topics and a light ten, all inside a
+// because a climate and a light can each name ten command topics, inside a
 // platform Fields struct; reading the plain field would check one entity's
 // worth of an invariant that has to hold for every key the document carries.
 func TestConformanceEveryAdvertisedCommandTopicIsRouted(t *testing.T) {
@@ -133,8 +132,9 @@ func TestConformanceCommandReachesItsHandlerThroughTheBroker(t *testing.T) {
 	}
 	for _, ct := range advertised {
 		cf.forget()
-		// Not retained: Home Assistant never publishes a command retained,
-		// and the router drops retained commands by default.
+		// Not retained: Home Assistant publishes a command retained only
+		// where the config sets `retain`, and the router drops retained
+		// commands by default.
 		if err := cf.broker.Publish(ctx, ct, []byte("ON"), 1, false); err != nil {
 			t.Fatalf("publish command: %v", err)
 		}
@@ -305,13 +305,14 @@ func TestConformanceReconnectRestoresSubscriptionsWithDiscoveryAndState(t *testi
 // retained-message broker does to a command plane that no other plane feels.
 //
 // A command topic is not supposed to carry a retained payload — Home Assistant
-// never publishes one — but somebody's `mosquitto_pub -r` does, and then the
-// broker replays it to the router on every single (re)subscribe. Acting on it
-// would re-issue an old write on every daemon restart and on every reconnect,
-// which from the outside reads as a device turning itself on. It is a cross-plane invariant because the retained replay
-// arrives in exactly the same window as the discovery and state replays the
-// other three planes are performing, which is when nobody is looking at the
-// command plane.
+// publishes one only where the config sets `retain` — but somebody's
+// `mosquitto_pub -r` does, and then the broker replays it to the router on
+// every single (re)subscribe. Acting on it would re-issue an old write on
+// every daemon restart and on every reconnect, which from the outside reads as
+// a device turning itself on. It is a cross-plane invariant because the
+// retained replay arrives in exactly the same window as the discovery and
+// state replays the other three planes are performing, which is when nobody is
+// looking at the command plane.
 func TestConformanceARetainedCommandDoesNotFireOnResubscribe(t *testing.T) {
 	cf := newCommandFleet(t)
 	ctx := context.Background()

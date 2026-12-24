@@ -13,11 +13,11 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// TestAvailabilityFromResolvesTheDeviceLevelFromTheBinding is the case two
-// consumers overrode Context.Availability for: their item tree keys the
-// device's `online` item on the bare identifier the binding carries
-// ("uuid-1"), not on the device UID StdContext derives from the identity.
-// Everything else — the bridge entry, the vocabulary — stays StdContext's.
+// TestAvailabilityFromResolvesTheDeviceLevelFromTheBinding is the case of a
+// consumer whose item tree keys the device's `online` item on the bare
+// identifier the binding carries ("uuid-1"), not on the device UID StdContext
+// derives from the identity. Everything else — the bridge entry, the
+// vocabulary — stays StdContext's.
 func TestAvailabilityFromResolvesTheDeviceLevelFromTheBinding(t *testing.T) {
 	t.Parallel()
 	ctx := smartHomeContext(t)

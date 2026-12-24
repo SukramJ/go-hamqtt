@@ -81,9 +81,7 @@ type Will struct {
 	// Payload is [DeathPayload]. The broker publishes it when the
 	// connection drops without a clean DISCONNECT.
 	Payload []byte
-	// QoS is [Config.QoS], resolved to the wire byte an MQTT client takes —
-	// this is the only place in the package where a QoS crosses back out to
-	// a consumer's own client, and a client takes a byte.
+	// QoS is [Config.QoS], resolved to the wire byte an MQTT client takes.
 	QoS byte
 	// Retain is always true: an availability marker that is not retained
 	// tells nothing to a Home Assistant that subscribes after the crash,

@@ -111,10 +111,10 @@ func nonFinite(v any) bool {
 // DefaultLatencyWindow is how many recent acknowledged state publishes
 // [StatePublisher.Latency] summarises.
 //
-// 128, as in openccu-loom's latency probe. The window bounds memory on a
-// bridge that publishes continuously and keeps the summary describing the
-// recent past: a median over the whole uptime of a daemon running for weeks
-// takes days to react to a broker that went slow an hour ago.
+// The window bounds memory on a bridge that publishes continuously and keeps
+// the summary describing the recent past: a median over the whole uptime of a
+// daemon running for weeks takes days to react to a broker that went slow an
+// hour ago.
 const DefaultLatencyWindow = 128
 
 var (
@@ -134,15 +134,16 @@ var (
 	//
 	// Ten of the catalog's 32 platforms are in that position — climate,
 	// water_heater, lawn_mower, camera, tag, button, device_automation,
-	// image, notify and scene — because Home Assistant names a topic per
-	// role there (`current_temperature_topic`, `temperature_state_topic`, …)
-	// or the platform is write-only. [topic.Layout.State] happily returns a
-	// topic for all 32, which is the trap: a climate entity published there
-	// writes into a topic no config references, the card shows nothing, the
-	// entity stays "unknown" forever and the publish succeeded, so nothing
-	// logs anything. Such an entity publishes to the topics in its
-	// platform's Fields struct — see [discovery.ClimateFields] — which are
-	// the only strings its own config named.
+	// image, notify and scene — because Home Assistant names a topic per role
+	// there (`current_temperature_topic`, `temperature_state_topic`, …), or
+	// names the key differently (`topic`, `image_topic`), or the platform is
+	// write-only. [topic.Layout.State] happily returns a topic for all 32,
+	// which is the trap: a climate entity published there writes into a topic
+	// no config references, the card shows nothing, the entity stays
+	// "unknown" forever and the publish succeeded, so nothing logs anything.
+	// Such an entity publishes to the topics in its platform's Fields struct
+	// — see [discovery.ClimateFields] — which are the only strings its own
+	// config named.
 	ErrNoComponentStateTopic = errors.New("publisher: component declares no state_topic")
 
 	// ErrRawNilValue is returned when a nil value is published under
@@ -173,16 +174,14 @@ type StateConfig struct {
 	QoS QoS
 
 	// PulseQoS applies to [StatePublisher.Pulse]. [QoSUnset] — the zero value
-	// — is QoS 0, as openccu-loom publishes every pulse topic: a keypress that
-	// arrives late is worse than one that does not arrive, and the
-	// acknowledgement round trip is on the event path.
+	// — is QoS 0: a keypress that arrives late is worse than one that does
+	// not arrive, and the acknowledgement round trip is on the event path.
 	//
 	// A separate knob rather than reusing QoS because the two answer different
 	// questions.
 	//
-	// This is the one field in the package whose default is
-	// [QoSAtMostOnce], so here [QoSUnset] and [QoSAtMostOnce] resolve to
-	// the same wire byte.
+	// The default is [QoSAtMostOnce] under every encoding, so here [QoSUnset]
+	// and [QoSAtMostOnce] resolve to the same wire byte.
 	//
 	// That equality is exactly why stating it anyway is worth the line. A
 	// plane that states [StateConfig.QoS] and leaves this one alone
@@ -221,11 +220,11 @@ type StateConfig struct {
 	Logger *slog.Logger
 
 	// ExtensionKey names the one project-extension key a status object
-	// carries under [discovery.StatusObjectEncoding] — `"hm"` for
-	// openccu-loom. Spec §5.2 asks for one key per adapter so a consumer can
-	// tell project fields from future spec fields. Empty means status
-	// objects carry no extension; `val`, `ts` and `lc` are refused at
-	// construction, because the spec forbids redefining them.
+	// carries under [discovery.StatusObjectEncoding], such as `"hm"`. Spec
+	// §5.2 asks for one key per adapter so a consumer can tell project fields
+	// from future spec fields. Empty means status objects carry no extension;
+	// `val`, `ts` and `lc` are refused at construction, because the spec
+	// forbids redefining them.
 	ExtensionKey string
 
 	// Clock supplies the observation time of a status object whose caller
@@ -286,8 +285,7 @@ type cachedWrite struct {
 // payloads to one retained topic already leave the broker's retained value
 // undefined, and the dedup cache cannot be more definite than the wire — it
 // may end up holding the payload the broker did not keep, and then skip that
-// payload the next time it is offered. Every consumer in the family drives a
-// topic from one source, which is why this costs nothing to honour.
+// payload the next time it is offered.
 //
 // Note also that a [Transport] delivers inbound messages synchronously inline
 // in its read loop. A handler that publishes state waits on an
@@ -387,16 +385,16 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 		stateDefault = QoSAtMostOnce
 	}
 	if cfg.QoS != QoSUnset && cfg.PulseQoS == QoSUnset {
-		// Said out loud rather than refused, because a consumer that publishes no
-		// pulses at all is entitled to leave the field alone and a refusal would
-		// break it. It is nevertheless the one asymmetry in the package worth a
-		// line at boot: PulseQoS is the only field here whose default is QoS 0
-		// under every encoding (the status-object state default is QoS 0 as well),
-		// so a plane that stated its state QoS and forgot this one publishes its
-		// pulses at a level nobody chose — and only when the two differ, which is
-		// why a single-configuration test never sees it. A consumer that publishes
-		// a whole non-retained fleet through [StatePublisher.Pulse] shows it at a
-		// configured QoS 1 only.
+		// Said out loud rather than refused, because a consumer that
+		// publishes no pulses at all is entitled to leave the field alone and
+		// a refusal would break it. It is worth a line at boot all the same:
+		// PulseQoS is the only field of the two whose default is QoS 0 under
+		// every encoding (the status-object state default is QoS 0 as well),
+		// so a plane that stated its state QoS and forgot this one publishes
+		// its pulses at a level nobody chose — and only when the two differ,
+		// which is why a single-configuration test never sees it. A consumer
+		// that publishes a whole non-retained fleet through
+		// [StatePublisher.Pulse] shows it at a configured QoS 1 only.
 		effect := "StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; " +
 			"state it with QoSAtMostOnce to say so deliberately"
 		if inherited {
@@ -756,8 +754,8 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 //
 // The comparison is case-insensitive. MQTT topics are case-sensitive, so a
 // literal comparison is defensible in isolation — but the prefix a consumer
-// passes is a device address it read from a controller, and the addresses in
-// this family arrive in whichever case their source happened to use. A
+// passes is a device address it read from a controller, and an
+// address may arrive in whichever case its source happened to use. A
 // mis-cased call would return (0, nil), which is indistinguishable from
 // "nothing to clear", and a removed device's whole retained state would stay
 // standing with no error anywhere. Over-matching is bounded by the segment
@@ -1150,8 +1148,9 @@ func (p *StatePublisher) Latency() StateLatency {
 	return StateLatency{Total: p.total, MedianMs: ms(median), MaxMs: ms(sorted[len(sorted)-1])}
 }
 
-// send is the one place a state payload reaches the transport, so the timing
-// and the QoS 0 exclusion cannot be forgotten by a new call site.
+// send is where a state payload reaches the transport (an eviction's empty
+// payload goes there directly), so the timing and the QoS 0 exclusion cannot
+// be forgotten by a new call site.
 func (p *StatePublisher) send(ctx context.Context, topic string, payload []byte, qos byte, retain bool) error {
 	if qos == 0 || p.cfg.LatencyWindow < 0 {
 		return p.tr.Publish(ctx, topic, payload, qos, retain)

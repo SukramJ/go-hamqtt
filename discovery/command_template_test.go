@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -17,9 +17,9 @@ import (
 const notifyCommandTemplate = `{{ value | tojson }}`
 
 // TestTheDescriptionProjectsACommandTemplate. The measured need: the
-// per-datapoint plane and the notify plane each open a Builder for
-// `command_template` alone — a key 16 platforms declare, which is the bar the
-// other description-level keys already meet.
+// per-datapoint plane and the notify plane of a consumer each opened a Builder
+// for `command_template` alone — a key 16 platforms declare, which is the bar
+// the other description-level keys already meet.
 func TestTheDescriptionProjectsACommandTemplate(t *testing.T) {
 	t.Parallel()
 
@@ -32,10 +32,10 @@ func TestTheDescriptionProjectsACommandTemplate(t *testing.T) {
 }
 
 // TestACommandTemplateIsNotProjectedOntoAPlatformWithoutTheKey. Home
-// Assistant's schemas are extra=REMOVE_EXTRA, so a key emitted on the wrong
-// platform is dropped with no error on the wire and no log line. climate,
-// cover, light and water_heater spell a template per role instead, and only a
-// Builder filling their Fields struct can name those.
+// Assistant's platform schemas, vacuum's apart, are extra=REMOVE_EXTRA, so a
+// key emitted on the wrong platform is dropped with no error on the wire and
+// no log line. climate, cover, light and water_heater spell a template per
+// role instead, and only a Builder filling their Fields struct can name those.
 func TestACommandTemplateIsNotProjectedOntoAPlatformWithoutTheKey(t *testing.T) {
 	t.Parallel()
 

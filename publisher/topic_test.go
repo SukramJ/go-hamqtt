@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -41,7 +42,7 @@ func TestParseConfigTopic(t *testing.T) {
 		{
 			// Three segments not starting with `device` is the per-entity
 			// form with the node id omitted, which Home Assistant permits
-			// and go-zendure2mqtt's whole fleet uses. It parses, with an
+			// and a consumer's whole fleet can use. It parses, with an
 			// empty NodeID — so a node-id-scoped Owns still declines it,
 			// but a consumer that knows its own fleet can claim it. Before
 			// v0.27.0 it did not parse at all and was therefore invisible
@@ -66,7 +67,7 @@ func TestParseConfigTopic(t *testing.T) {
 			ok:     true,
 		},
 		{
-			// Home Assistant's own lifecycle topic shares the root but not
+			// Home Assistant's default birth topic shares the root but not
 			// the grammar. Claiming it would have the sweep retract the
 			// birth message it also listens to.
 			name:  "the birth topic is not a config",
@@ -118,8 +119,9 @@ func TestConfigTopicRenderers(t *testing.T) {
 	}
 }
 
-// TestBirthTopic pins where Home Assistant announces itself — and, by
-// implication, where a consumer's own availability topic must not go.
+// TestBirthTopic pins the topic this module derives from the prefix. Home
+// Assistant's default birth topic is `homeassistant/status` whatever its
+// discovery prefix is (components/mqtt/const.py:287, :367-372 at 2026.12.2).
 func TestBirthTopic(t *testing.T) {
 	t.Parallel()
 	if got := BirthTopic(""); got != "homeassistant/status" {

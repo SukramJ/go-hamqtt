@@ -3,3 +3,8 @@ discovery/citations_test.go	Home Assistant Core	names it as the source whose cit
 publisher/example_smarthome_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
 publisher/smarthome_conformance_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
 publisher/status_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+model/description.go	Home Assistant Core	says what a null and an absent name mean there; no code or text of it
+publisher/connected_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+publisher/instance_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+discovery/smarthome_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+topic/smarthome_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -12,12 +12,13 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// The two strings the consumer's climate plane has pinned. Copied verbatim
-// from the `climate/thermostat` fixture of openccu-loom's
-// internal/north/mqtt/testdata/discovery_golden_aggregate.json, which is a
-// byte-for-byte pin of a payload already retained on brokers: a divergence
-// here moves a published payload, which is the one thing the extraction
-// promised not to do.
+// The two strings a consumer's climate plane had pinned. Copied verbatim from
+// the `climate/thermostat` fixture of openccu-loom's
+// internal/north/mqtt/testdata/discovery_golden_aggregate.json as its commit
+// 85e9239b added it, a byte-for-byte pin of a payload retained on brokers.
+// That fixture has since moved: its value template reads
+// `value_json.val.preset_mode`. The strings here stay as the pin of the
+// envelope form.
 const (
 	pinnedPresetModeValueTemplate = `{% set m = {'boost': 'boost', 'week_program_1': 'Week program 1', ` +
 		`'week_program_2': 'Week program 2', 'week_program_3': 'Week program 3', ` +
@@ -47,13 +48,13 @@ func thermostatPresets() *model.Enum {
 }
 
 // TestPresetModeTemplatesMatchTheConsumersPinnedPayload. The measured need:
-// the climate plane hand-rolls both round-trip dictionaries although
-// [model.Enum] already pairs the codes with the labels and
+// a consumer's climate plane wrote both round-trip dictionaries by hand
+// although [model.Enum] already pairs the codes with the labels and
 // [model.Enum.Code] is already the reverse lookup the command template
-// re-implements as string formatting.
+// re-implemented as string formatting.
 //
-// The bytes are the test. That plane's payload is pinned in the consumer, so
-// this helper is only usable if it reproduces the pin exactly — key order,
+// The bytes are the test. That plane's payload was pinned in the consumer, so
+// this helper was only usable if it reproduced the pin exactly — key order,
 // separators, quoting, the `is not none` guard and both fallbacks included.
 func TestPresetModeTemplatesMatchTheConsumersPinnedPayload(t *testing.T) {
 	t.Parallel()

@@ -241,7 +241,7 @@ func TestInspectMessagesQuoteBodyValues(t *testing.T) {
 
 // TestStrippableMeansCoreDropsTheKey guards the strippable flag: a kind Contain
 // may strip must be one Home Assistant drops itself, with the core line that
-// drops it. A kind marked strippable without a row here fails.
+// drops it. A kind a case marks strippable without a row here fails.
 func TestStrippableMeansCoreDropsTheKey(t *testing.T) {
 	t.Parallel()
 	drops := map[discovery.FindingKind]string{
