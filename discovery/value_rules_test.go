@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -158,7 +158,7 @@ func hasKind(fs Findings, k FindingKind) bool {
 	return false
 }
 
-// The catalog's hvac_mode enum is the HVACMode member set of core 2026.12.2
+// The catalog's hvac_mode enum is the HVACMode member set of core 2026.12.3
 // (components/climate/const.py:24-47, read at the tag): the climate rule reads
 // it, and an empty or drifted table would let every modes value through.
 func TestHVACModesAreCores(t *testing.T) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -18,7 +18,7 @@ import (
 )
 
 // constraintCases are bodies that one constraint of Home Assistant core
-// 2026.12.2 decides, with the verdict Inspect must give.
+// 2026.12.3 decides, with the verdict Inspect must give.
 var constraintCases = []struct {
 	name string
 	edit func(b *discovery.Bundle)
@@ -175,7 +175,7 @@ var constraintCases = []struct {
 		want: []want{{"", discovery.KindViaDevice, discovery.ScopeDocument, discovery.SeverityWarning, false}},
 	},
 	{
-		name: "a default_entity_id of another domain (entity.py:1874-1889)",
+		name: "a default_entity_id of another domain (entity.py:1882-1897)",
 		edit: func(b *discovery.Bundle) {
 			set(b, "door", func(c *discovery.Component) { c.DefaultEntityID = "sensor.door" })
 		},
@@ -427,7 +427,7 @@ func TestInspectJudgesClosedTiltPositionsAsCore(t *testing.T) {
 	}
 }
 
-// TestInspectJudgesIconAsCore pins the icon rule of core 2026.12.2
+// TestInspectJudgesIconAsCore pins the icon rule of core 2026.12.3
 // (helpers/config_validation.py:479-486): the value is stripped, then needs a
 // colon and no whitespace. The whitespace and strip cases follow core's commit
 // f7daa8f90e2 (#187651); the bare colon, which core accepts, the separators
@@ -469,7 +469,7 @@ func TestInspectJudgesIconAsCore(t *testing.T) {
 
 // TestInspectJudgesCoverTiltOptionsAsCore pins the tilt part of cover's
 // validate_options and resolve_tilt_positions (components/mqtt/cover.py:134-154,
-// :199-228 at 2026.12.2). Each verdict was measured by running those lines of
+// :199-228 at 2026.12.3). Each verdict was measured by running those lines of
 // core unchanged over the same configs (all values the schema accepts).
 func TestInspectJudgesCoverTiltOptionsAsCore(t *testing.T) {
 	t.Parallel()
@@ -519,7 +519,7 @@ func TestInspectJudgesCoverTiltOptionsAsCore(t *testing.T) {
 }
 
 // TestInspectJudgesClimateModesAsCore pins climate's `modes`
-// (components/mqtt/climate.py:274-284 at 2026.12.2): one mode or a list, each a
+// (components/mqtt/climate.py:274-284 at 2026.12.3): one mode or a list, each a
 // member of HVACMode. The verdicts were measured with probatio 0.13.0.
 func TestInspectJudgesClimateModesAsCore(t *testing.T) {
 	t.Parallel()

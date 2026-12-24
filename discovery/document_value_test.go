@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -43,7 +43,7 @@ func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 		"https port":    func(b *discovery.Bundle) { b.Device.ConfigurationURL = "https://dev.local:8443/x" },
 		"homeassistant": func(b *discovery.Bundle) { b.Device.ConfigurationURL = "homeassistant://config/devices" },
 		"support https": func(b *discovery.Bundle) { b.Origin.URL = "https://github.com/x/y" },
-		// cv.configuration_url (schemas.py:218 at 2026.12.2) takes this scheme
+		// cv.configuration_url (schemas.py:218 at 2026.12.3) takes this scheme
 		// too.
 		"support homeassistant": func(b *discovery.Bundle) { b.Origin.URL = "homeassistant://config" },
 	}

@@ -24,7 +24,7 @@ further module:
 Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0
 ([text](licenses/Apache-2.0.txt)).
 
-- Source: <https://github.com/home-assistant/core>, read at 2026.12.2. Its
+- Source: <https://github.com/home-assistant/core>, read at 2026.12.3. Its
   licence file names no holder; its `pyproject.toml` names the authors.
 - Portions: the topic validators with their texts and order
   (`discovery/core_values.go`); the discovery document's shared options and

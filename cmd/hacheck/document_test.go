@@ -29,7 +29,7 @@ func blockingFor(t *testing.T, topic, payload string) []finding {
 }
 
 // hacheck exits 1 for a device document Home Assistant drops whole
-// (each of these is refused by core 2026.12.2's DEVICE_DISCOVERY_SCHEMA),
+// (each of these is refused by core 2026.12.3's DEVICE_DISCOVERY_SCHEMA),
 // for an entity Inspect's later rules refuse, and not for a document whose
 // components inherit the shared options or for a migration request.
 func TestHacheckJudgesTheDocumentAsCoreDoes(t *testing.T) {

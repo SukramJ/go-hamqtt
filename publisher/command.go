@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -428,7 +428,7 @@ type CommandConfig struct {
 	//
 	// Off by default. Home Assistant publishes a command retained only for an
 	// entity whose config sets `retain` (components/mqtt/config.py:48,
-	// entity.py:2096-2109 at 2026.12.2); any other retained command is a
+	// entity.py:2104-2117 at 2026.12.3); any other retained command is a
 	// manual publish left behind, and the broker replays it to the router on
 	// every single (re)subscribe. Delivering it re-issues that write on every
 	// daemon restart and every reconnect, which reads from the outside like a

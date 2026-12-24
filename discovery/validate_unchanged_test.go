@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -215,7 +215,7 @@ func TestInspectNeverLosesABlockingComponentOfValidate(t *testing.T) {
 		findings := discovery.Inspect(b, discovery.InspectOptions{})
 		for _, key := range b.Keys() {
 			// check_unique_id exempts these two (mqtt/schemas.py:266-271, :269,
-			// at core 2026.12.2).
+			// at core 2026.12.3).
 			if p := b.Components[key].Platform; p == hacatalog.PlatformTag || p == hacatalog.PlatformDeviceAutomation {
 				continue
 			}

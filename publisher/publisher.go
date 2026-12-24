@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package publisher is the publish loop the consuming projects would
 // otherwise each write again: the deduplicated retained publish (compared
@@ -204,9 +204,9 @@ type Config struct {
 	// of on every topic the legacy forms name.
 	//
 	// The blind round is not free: Home Assistant checks the discovery topic
-	// before it looks at the payload (core 2026.12.2
-	// components/mqtt/entity.py:1363-1398, the entity update path; the
-	// empty-payload branch follows at :1400), so every empty retraction that
+	// before it looks at the payload (core 2026.12.3
+	// components/mqtt/entity.py:1371-1406, the entity update path; the
+	// empty-payload branch follows at :1408), so every empty retraction that
 	// reaches an entity already owned by a device document is logged as a
 	// conflicting discovery message (:1386-1396) — and the round repeats on
 	// every connection, long after the migration has completed: 79 such
@@ -252,7 +252,7 @@ type Config struct {
 	// birth message. Empty means [DefaultBirthTopic], `homeassistant/status`:
 	// core builds its default birth topic from the constant default prefix,
 	// not from the configured discovery prefix
-	// (components/mqtt/const.py:286-287, :367-372 at 2026.12.2), so a runtime
+	// (components/mqtt/const.py:286-287, :367-372 at 2026.12.3), so a runtime
 	// with another [Config.Prefix] still hears the default birth. Set it to
 	// what the operator configured as the birth topic in the MQTT
 	// integration's options, when that differs.
@@ -637,9 +637,9 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // The gate records what was sent, not what Home Assistant applied. Core
 // handles a discovery message whose entity is still being added by
 // queueing it. Up to 2026.12.1, for a device document it queued the first
-// such component and returned, dropping the components after it; 2026.12.2
+// such component and returned, dropping the components after it; 2026.12.3
 // queues it and continues with the rest
-// (homeassistant/components/mqtt/discovery.py:749-757 at 2026.12.2, core
+// (homeassistant/components/mqtt/discovery.py:749-757 at 2026.12.3, core
 // #197663). Against an older core, a document changed while Home Assistant
 // is still adding its previous version's entities — most likely during
 // Home Assistant's own startup — can therefore be applied only in part,
@@ -752,7 +752,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // device bundle while the per-entity config with the same discovery id is
 // still retained, and the only signal is one line in its own log, `Received
 // a conflicting MQTT discovery message for entity …`, which goes on to name
-// the two topics (components/mqtt/entity.py:1363-1398 at 2026.12.2; measured
+// the two topics (components/mqtt/entity.py:1371-1406 at 2026.12.3; measured
 // with Home Assistant 2026.9, openccu-loom ADR 0070).
 //
 // The bundle sits retained on the broker, the entity keeps its old config,
@@ -772,7 +772,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // survives the round trip: Home Assistant keeps the removed registry entry
 // under its `unique_id`, not under the discovery topic, and restores it when
 // the entity comes back (helpers/entity_registry.py:1689-1710, :1841 at
-// 2026.12.2); a renamed entity_id, a custom name and the device_id were kept
+// 2026.12.3); a renamed entity_id, a custom name and the device_id were kept
 // in the measurement.
 //
 // A superseded topic is retracted once per connection (see [Runtime]) rather
@@ -801,7 +801,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	if !coreID(b.NodeID) {
 		// Home Assistant ignores <prefix>/device/<id>/config for an id outside its
 		// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-614 at
-		// 2026.12.2): the document would be published, counted as declared and
+		// 2026.12.3): the document would be published, counted as declared and
 		// never read.
 		return false, fmt.Errorf("publisher: bundle %q: %w: node id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
 			b.NodeID, discovery.ErrUnpublishable)
@@ -898,7 +898,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // follows Home Assistant's device registry: two device blocks are the same
 // device when any identifier or any connection — a MAC compared in its
 // normalised form — is the same (helpers/device_registry.py:570-597,
-// :1608-1635 at 2026.12.2), so a republish with the identifiers reordered or
+// :1608-1635 at 2026.12.3), so a republish with the identifiers reordered or
 // the MAC written in another case is the same device. Home Assistant would
 // overwrite the first device's document, merge two devices into one, or
 // ignore the second entity as a duplicate — the first two without a word,
@@ -953,7 +953,7 @@ func identifierClaim(id string) string { return identityClaim + "i\x00" + id }
 
 // connectionClaim normalises a MAC connection, and no other kind, as Home
 // Assistant's registry does (helpers/device_registry.py:590-597 at
-// 2026.12.2).
+// 2026.12.3).
 func connectionClaim(kind, value string) string {
 	if kind == "mac" {
 		value = formatMAC(value)
@@ -962,7 +962,7 @@ func connectionClaim(kind, value string) string {
 }
 
 // formatMAC is derived from Home Assistant's format_mac
-// (helpers/device_registry.py:570-587 at 2026.12.2): the spellings of a MAC
+// (helpers/device_registry.py:570-587 at 2026.12.3): the spellings of a MAC
 // it knows — colons, dashes, dots, bare digits — become lower case with
 // colons, anything else stays as it is.
 func formatMAC(mac string) string {
@@ -1105,7 +1105,7 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // superset or a subset of the holder's. Every document of the device can
 // then move one at a time — Home Assistant merges the superset into the
 // device and finds the same device by the subset
-// (helpers/device_registry.py:2902-2906, :3673-3699 at 2026.12.2). A key
+// (helpers/device_registry.py:2902-2906, :3673-3699 at 2026.12.3). A key
 // topic does not hold yet still needs the identical set, so the exception
 // never reaches the claims of another device: an identifier or connection
 // another document holds for a different device is refused as before. The
@@ -1442,7 +1442,7 @@ func (r *Runtime) PublishComponent(
 	}
 	// The ids and the platform are topic segments: as for a bundle's node id,
 	// Home Assistant ignores a config whose ids fall outside its TOPIC_MATCHER
-	// (components/mqtt/discovery.py:75-78, :604-614 at 2026.12.2) and never
+	// (components/mqtt/discovery.py:75-78, :604-614 at 2026.12.3) and never
 	// receives one under a platform it does not subscribe
 	// (SUPPORTED_COMPONENTS only, components/mqtt/discovery.py:833-857), and a
 	// `/` in the node id would make the supersede step below retract another

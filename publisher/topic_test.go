@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -121,7 +121,7 @@ func TestConfigTopicRenderers(t *testing.T) {
 
 // TestBirthTopic pins the topic this module derives from the prefix. Home
 // Assistant's default birth topic is `homeassistant/status` whatever its
-// discovery prefix is (components/mqtt/const.py:287, :367-372 at 2026.12.2).
+// discovery prefix is (components/mqtt/const.py:287, :367-372 at 2026.12.3).
 func TestBirthTopic(t *testing.T) {
 	t.Parallel()
 	if got := BirthTopic(""); got != "homeassistant/status" {

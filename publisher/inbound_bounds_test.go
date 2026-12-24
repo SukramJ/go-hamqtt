@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
-// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -428,7 +428,7 @@ func implSweepIgnoresLivePublishes(t *testing.T) {
 // TestParseConfigTopicDeviceForms: both device-document forms core reads
 // parse as documents, and the ids core's TOPIC_MATCHER refuses — or a
 // platform it does not subscribe — are reported by CoreReads
-// (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.2).
+// (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.3).
 func TestParseConfigTopicDeviceForms(t *testing.T) {
 	// Not parallel: AllocsPerRun reads process-wide counters.
 	got, ok := ParseConfigTopic("homeassistant", "homeassistant/device/node/obj/config")

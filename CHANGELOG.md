@@ -1,6 +1,6 @@
 # Changelog
 
-<!-- core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned) -->
+<!-- core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned) -->
 
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
@@ -32,16 +32,21 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-24
+
 ### Changed
 
 - The heads of the files name "The go-hamqtt Authors" (`AUTHORS`), and
   the work a file has portions of; `THIRD-PARTY-NOTICES.md` lists the works;
   `docs/provenance.md` has the rules and `script/headercheck` checks them.
-- Doc comments state Home Assistant's behaviour as its lines at 2026.12.2 show
+- Doc comments state Home Assistant's behaviour as its lines at 2026.12.3 show
   it (the default of the availability mode, which keys refuse a
   document). No API and no check changed.
 - `hadoctor` and `hacheck` no longer say of a leftover or misplaced availability
   topic that the entity stays available or unavailable forever.
+- go-ha-catalog v0.6.2 (Home Assistant 2026.12.3, the vocabulary is the same)
+  and go-mqtt v1.9.2 (no change of behaviour). The citations of Home
+  Assistant are read at 2026.12.3.
 
 ## [0.45.0] - 2026-12-19
 
