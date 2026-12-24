@@ -301,7 +301,7 @@ doubling.
 - Every `.go` file starts with:
   ```go
   // SPDX-License-Identifier: MIT
-  // Copyright (C) 2026 go-hamqtt authors.
+  // Copyright (C) 2026 The go-hamqtt Authors.
   ```
 - gofumpt; `golangci-lint` v2 with the shared config.
 - **No build artefacts in the tree.** `cmd/` is built with `make tools`

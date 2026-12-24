@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 // Package payload partitions a struct into the three payload kinds a device
 // publishes: identity that never changes, capabilities that change rarely, and

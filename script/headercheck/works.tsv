@@ -1,0 +1,2 @@
+# work	notice	licence	texts	named by
+Home Assistant Core	Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0	Apache-2.0	licenses/Apache-2.0.txt	\bhome-assistant/core\b|\bhomeassistant/\S+\.py\b|\bHome Assistant [Cc]ore\b|\b[Cc]ore (?:[a-z_]+/)+\w+\.py\b

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 // Command hacheck validates retained Home Assistant discovery payloads
 // against the platform schemas extracted from Home Assistant itself.
