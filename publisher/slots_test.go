@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -130,8 +131,9 @@ func TestSelfPayloadMatchesWhatTheConfigDeclares(t *testing.T) {
 }
 
 // TestRawSelfPayloadIsNotAnEnvelope states the defect the other way round:
-// an envelope under raw encoding renders value_json undefined against a
-// config that carries no template, and Home Assistant silently ignores it.
+// a config under raw encoding has no template, so Home Assistant compares an
+// envelope as it is with the two payloads, matches neither and ignores it
+// (components/mqtt/entity.py:784-792).
 func TestRawSelfPayloadIsNotAnEnvelope(t *testing.T) {
 	t.Parallel()
 

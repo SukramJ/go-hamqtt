@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package dump_test
 
@@ -36,8 +36,8 @@ func TestParseTopicForms(t *testing.T) {
 			dump.Topic{Platform: "sensor", Object: "obj", Form: dump.FormEntity},
 			true,
 		},
-		// device_tracker is a platform and produces four segments, so the
-		// literal `device` guard cannot swallow it.
+		// device_tracker is a platform: the literal `device` guard compares
+		// the whole level and does not take it.
 		{
 			"homeassistant/device_tracker/node/phone/config",
 			dump.Topic{Platform: "device_tracker", Node: "node", Object: "phone", Form: dump.FormEntity},

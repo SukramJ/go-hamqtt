@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -20,8 +20,8 @@ func fakeProbes(env map[string]string, ppid int, files ...string) supervisorProb
 	}
 }
 
-// TestDetectSupervised keeps loom's detectSupervisedRestart semantics, plus
-// the explicit false that lets an operator overrule a false positive.
+// TestDetectSupervised: the rules of openccu-loom's detectSupervisedRestart,
+// plus the explicit false that lets an operator overrule a false positive.
 func TestDetectSupervised(t *testing.T) {
 	t.Parallel()
 

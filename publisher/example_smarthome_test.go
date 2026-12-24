@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher_test
 
@@ -50,7 +50,8 @@ func Example_smartHome() {
 		Shutdown:    func() { /* the daemon's own graceful stop: connected 0, exit 0 */ },
 	})
 
-	// set: `{"val": …}` and plain values alike, with the §5.3 conversions.
+	// set: `{"val": …}` and plain values alike, with the conversions of
+	// mqtt-smarthome 2.0 §5.3.
 	// A filter is spelled from the name: the item helpers make every segment
 	// topic-safe, wildcards included.
 	_ = router.HandleSet(layout.Name()+"/"+topic.FunctionSet+"/+/+/power",

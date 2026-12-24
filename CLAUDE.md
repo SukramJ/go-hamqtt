@@ -77,7 +77,7 @@ change that makes `model` depend on `topic` breaks the whole premise.
 - **Availability is a list of levels**, and the connectivity-sensor case is
   expressed by *omission* (`BridgeOnly()`), not by an opt-out flag.
 - **v0.x** until the owner decides v1.0.0, after the consumers have lifted
-  onto the reviewed API (review decision 57). Go cannot express a SemVer
+  onto the reviewed API. Go cannot express a SemVer
   major without a `/vN` path change.
 
 ## Things that will bite
@@ -109,9 +109,8 @@ change that makes `model` depend on `topic` breaks the whole premise.
   must keep publishing, because the suppressing entity's discovery references
   those topics.
 - **Home Assistant core is read at one version: 2026.12.2**, the snapshot
-  go-ha-catalog v0.6.1 carries (`hacatalog.SnapshotVersion`; review
-  decision 59). Every core citation names that version, in its sentence or
-  in its file's pin note, and `TestCoreCitationsArePinned` turns red when
+  go-ha-catalog v0.6.1 carries (`hacatalog.SnapshotVersion`). Every
+  core citation names that version, in its sentence or in its file's pin note, and `TestCoreCitationsArePinned` turns red when
   the catalog's snapshot moves: a catalog bump re-reads every citation,
   with `make cite-check CORE=<core export>` listing every cited range whose
   lines changed (`script/citecheck/citations.tsv`; `-update` after the
@@ -301,8 +300,10 @@ doubling.
 - Every `.go` file starts with:
   ```go
   // SPDX-License-Identifier: MIT
-  // Copyright (C) 2026 go-hamqtt authors.
+  // Copyright (C) 2026 The go-hamqtt Authors.
   ```
+  A file with a portion of another project names it on the second line;
+  `docs/provenance.md` has the rules, `script/headercheck` the check.
 - gofumpt; `golangci-lint` v2 with the shared config.
 - **No build artefacts in the tree.** `cmd/` is built with `make tools`
   into the ignored `bin/`. A compiled binary committed at the root ships in

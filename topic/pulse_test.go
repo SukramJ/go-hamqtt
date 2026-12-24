@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package topic_test
 
@@ -80,8 +80,8 @@ func TestADatapointEventWithNoEventTypeNamesNoTopic(t *testing.T) {
 
 // TestALayoutThatPublishesNoPulsesNeedsNoChange. This is the whole reason
 // [topic.PulseLayout] is a capability interface and not a fifth method on
-// [topic.Layout]: the five consumers that publish no pulses keep compiling,
-// and nothing is invented on their behalf — an appended segment would be a
+// [topic.Layout]: a consumer that publishes no pulses keeps compiling, and
+// nothing is invented on its behalf — an appended segment would be a
 // plausible topic nobody subscribes to, which is worse than none.
 func TestALayoutThatPublishesNoPulsesNeedsNoChange(t *testing.T) {
 	t.Parallel()

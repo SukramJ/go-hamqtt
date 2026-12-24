@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -51,11 +51,11 @@ func TestADeliberateKeyStillFailsValidateByDefault(t *testing.T) {
 	}
 }
 
-// TestIgnoringADeclaredKeyClearsTheBundle is the case this exists for. On a
-// real fleet that one key was every blocking finding on 164 of 9,996
-// entities and turned 64 of 398 bundles Blocking() — and an invalid bundle
-// publishes NOTHING, so a consumer gating its publish on the validator would
-// have withheld a sixth of its devices.
+// TestIgnoringADeclaredKeyClearsTheBundle covers the measured case: on a real
+// fleet that one key was every blocking finding on 164 of 9,996 entities and
+// turned 64 of 398 bundles Blocking() — and an invalid bundle publishes
+// NOTHING, so a consumer gating its publish on the validator would have
+// withheld a sixth of its devices.
 func TestIgnoringADeclaredKeyClearsTheBundle(t *testing.T) {
 	t.Parallel()
 
@@ -104,8 +104,8 @@ func TestIgnoringDoesNotReachOtherChecks(t *testing.T) {
 	}
 }
 
-// TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm, which is the form
-// the consumer with this key actually publishes.
+// TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm: the ignore set
+// means the same for a single entity's config.
 func TestValidateBodyIgnoringIsTheSameRuleForThePerEntityForm(t *testing.T) {
 	t.Parallel()
 

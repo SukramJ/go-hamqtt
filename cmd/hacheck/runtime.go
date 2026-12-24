@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package main
 
@@ -45,23 +45,22 @@ func checkRuntime(topic, entity string, body map[string]any, prefix string) []fi
 // checkAvailabilityTree reports an availability topic inside the discovery
 // prefix.
 //
-// The measured defect, and it is one of the five ADR 0070 names: a bridge
+// The measured defect, and openccu-loom ADR 0070 names it: a bridge
 // publishes its own status at `<discovery_prefix>/status/lwt` — inside Home
 // Assistant's own birth tree. It is in the wrong place and it is inert, and
 // it is invisible from the code that produced it because the string is
 // assembled from a base the operator configures. The config validates
 // perfectly: `availability` is a legal key and its topic is a legal topic.
 //
-// Two things go wrong. Nothing else on the broker writes in that tree, so the
-// marker is never published and — under `availability_mode: all`, the
-// default — the entity stays unavailable forever with nothing to say why.
-// And the orphan sweep's own `<prefix>/#` snapshot sees it, which is a second
-// way for the same mistake to bite.
+// Where the consumer publishes the marker elsewhere, this topic carries
+// nothing, and under `availability_mode: all` (this module's default; Home
+// Assistant's is `latest`) the entity stays unavailable with nothing to say
+// why.
 //
 // Home Assistant's own `<prefix>/status` is excluded. An entity may
-// legitimately gate on it: that is Home Assistant's birth topic, and an
-// entity that should disappear when the MQTT integration goes down is
-// entitled to say so.
+// legitimately gate on it: under the default prefix that is Home Assistant's
+// birth topic, and an entity that should disappear when the MQTT integration
+// goes down is entitled to say so.
 func checkAvailabilityTree(topic, entity string, body map[string]any, prefix string) []finding {
 	tree := strings.TrimSuffix(prefix, "/") + "/"
 	birth := tree + "status"
@@ -74,8 +73,8 @@ func checkAvailabilityTree(topic, entity string, body map[string]any, prefix str
 		out = append(out, finding{
 			topic: topic, entity: entity,
 			text: fmt.Sprintf("availability topic %q is inside Home Assistant's own discovery "+
-				"tree %q — nothing there is the consumer's to write, so the marker is never "+
-				"published and the entity stays unavailable forever", at, tree),
+				"tree %q — nothing there is the consumer's to write, and an entity whose "+
+				"marker is published elsewhere stays unavailable", at, tree),
 		})
 	}
 	return out
@@ -85,13 +84,12 @@ func checkAvailabilityTree(topic, entity string, body map[string]any, prefix str
 // as something Home Assistant reads.
 //
 // A broker has no notion of "my own message": it fans every publish out to
-// every matching subscription, the publisher's own included, with the retain
-// flag clear because live routing is not a retained replay. So a config whose
-// command topic is also its state topic describes a consumer that issues
-// itself the command on every report. In the measured case a program entity's
-// state was mirrored onto its trigger topic and every state publish ran the
-// program — on every boot, on every rediscovery, for every program in the
-// house. The only signal was the programs running.
+// every matching subscription, the publisher's own included unless it set No
+// Local. So a config whose command topic is also its state topic describes a
+// consumer that issues itself the command on every report. In the measured
+// case a program entity's state was mirrored onto its trigger topic and every
+// state publish ran the program — on every boot, on every rediscovery, for
+// every program in the house. The only signal was the programs running.
 //
 // The single-payload form of this is the narrow one: the general case needs a
 // whole capture, because the collision is usually between two different
@@ -142,8 +140,8 @@ var commandTopicKeys = map[string]bool{
 // component body.
 //
 // Read off the keys rather than a fixed field list because the set grows with
-// the catalog: a climate names five command topics and a light ten, and a
-// check that knew three of them would silently pass the other twelve.
+// the catalog: a climate and a light can name ten command topics each, and a
+// check that knew three of them would silently pass the others.
 func topicsWithSuffix(body map[string]any, command bool) []string {
 	var out []string
 	seen := map[string]bool{}

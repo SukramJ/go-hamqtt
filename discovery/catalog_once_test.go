@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package discovery_test
 
@@ -19,11 +19,11 @@ import (
 // checks.
 const maxBytesPerCall = 128 << 10
 
-// TestCatalogIsDecodedOncePerProcess guards go-ha-catalog CR-P1-api-155:
-// Validate, ValidateBody and Inspect read one shared copy of the catalog
-// instead of decoding it per call. Not parallel: the allocation count is the
-// process's, and Go runs a sequential top-level test while no parallel test
-// of the package runs.
+// TestCatalogIsDecodedOncePerProcess guards one property: Validate,
+// ValidateBody and Inspect read one shared copy of the catalog instead of
+// decoding it per call. Not parallel: the allocation count is the process's,
+// and Go runs a sequential top-level test while no parallel test of the package
+// runs.
 func TestCatalogIsDecodedOncePerProcess(t *testing.T) {
 	body := map[string]any{"name": "Power", "state_topic": "dev/power", "unique_id": "dev_power"}
 	bundle := validBundle()

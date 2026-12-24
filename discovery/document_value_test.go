@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -13,10 +13,9 @@ import (
 )
 
 // A device document Home Assistant refuses as a whole must not be called
-// publishable (HQ-P1-disc-101): DEVICE_DISCOVERY_SCHEMA validates the
-// device's configuration_url, the origin's support_url and the document's
-// qos by value, and one failing value drops every component. Before the
-// fix all three bundles below were publishable.
+// publishable: DEVICE_DISCOVERY_SCHEMA validates the device's
+// configuration_url, the origin's support_url and the document's qos by value,
+// and one failing value drops every component.
 func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 	t.Parallel()
 	three := 3
@@ -44,7 +43,8 @@ func TestContainRefusesDocumentsCoreDropsByValue(t *testing.T) {
 		"https port":    func(b *discovery.Bundle) { b.Device.ConfigurationURL = "https://dev.local:8443/x" },
 		"homeassistant": func(b *discovery.Bundle) { b.Device.ConfigurationURL = "homeassistant://config/devices" },
 		"support https": func(b *discovery.Bundle) { b.Origin.URL = "https://github.com/x/y" },
-		// cv.configuration_url (schemas.py:218 at 2026.12.2), HQ-P2-disc-151.
+		// cv.configuration_url (schemas.py:218 at 2026.12.2) takes this scheme
+		// too.
 		"support homeassistant": func(b *discovery.Bundle) { b.Origin.URL = "homeassistant://config" },
 	}
 	for name, mutate := range ok {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -20,7 +20,7 @@ func (c *manualClock) Now() time.Time { return c.now }
 
 func (c *manualClock) advance(d time.Duration) { c.now = c.now.Add(d) }
 
-// t0 is ADR 0083's own example timestamp, 1730385720123 ms.
+// t0 is the example timestamp of openccu-loom ADR 0083, 1730385720123 ms.
 var t0 = time.UnixMilli(1730385720123)
 
 func statusPublisher(tr Transport, ext string) (*StatePublisher, *manualClock) {
@@ -47,7 +47,8 @@ func lastPublish(t *testing.T, f *fakeTransport) op {
 }
 
 // TestStatusObjectGolden pins the bytes, key order included: val, ts, lc,
-// then the one extension key. Integer milliseconds, as spec §5.2 requires.
+// then the one extension key. Integer milliseconds, as mqtt-smarthome 2.0
+// §5.2 requires.
 func TestStatusObjectGolden(t *testing.T) {
 	t.Parallel()
 
@@ -78,10 +79,10 @@ func TestStatusObjectGolden(t *testing.T) {
 	}
 }
 
-// TestStatusDedupComparesValNotTs is spec §3.2's "MUST NOT republish
-// unchanged state in a tight loop": a re-observation of the same value is
-// nothing on the wire, a changed value moves lc, and lc never moves on its
-// own.
+// TestStatusDedupComparesValNotTs: a re-observation of the same value is
+// nothing on the wire (this module's choice where mqtt-smarthome 2.0 §3.2
+// leaves one), a changed value moves lc,
+// and lc never moves on its own.
 func TestStatusDedupComparesValNotTs(t *testing.T) {
 	t.Parallel()
 
@@ -160,9 +161,9 @@ func TestStatusReconnect(t *testing.T) {
 	}
 }
 
-// TestStatusObservationTime: a device's own timestamp is ts (spec §5.2), and
-// an out-of-order earlier observation of the same value cannot leave lc after
-// ts.
+// TestStatusObservationTime: a device's own timestamp is ts (mqtt-smarthome
+// 2.0 §5.2), and an out-of-order earlier observation of the same value cannot
+// leave lc after ts.
 func TestStatusObservationTime(t *testing.T) {
 	t.Parallel()
 

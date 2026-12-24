@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -19,13 +19,13 @@ import (
 // onto one pending job — correct there, because every job it carries is the
 // same idempotent replay. A command is the opposite: each one is distinct,
 // none may be folded into another, and two for the same entity must keep
-// their order. Only a queue past its bound refuses a job, and it counts it.
+// their order. A queue refuses a job past its bound or once it is closed.
 //
 // Same-key jobs land on the same worker, chosen by an FNV-1a hash of the
-// key, so per-key submission order is preserved while different keys run
-// concurrently. The router keys on the inbound topic, which is the identity
-// a consumer actually cares about — two writes to one entity never reorder,
-// two entities never wait for each other.
+// key, so per-key submission order is preserved while different workers run
+// concurrently. The router keys on the inbound topic: two commands on one
+// topic never reorder, and two topics wait for each other only where they
+// share a worker.
 type commandPool struct {
 	log       *slog.Logger
 	queues    []*commandQueue
@@ -69,7 +69,7 @@ type commandQueue struct {
 	// the run.
 	overflowing     bool
 	overflowDropped uint64
-	// dropped counts every refused job of the router, across restarts.
+	// dropped counts the refused and discarded jobs of the router, across restarts.
 	dropped *atomic.Uint64
 }
 

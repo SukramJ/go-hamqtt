@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-hamqtt Authors.
+#
 # go-hamqtt — developer Makefile
 #
 # Tabs are required by GNU make. The whitespace rules below pin sane
@@ -15,7 +17,7 @@ GO            ?= go
 GOFUMPT       ?= $(GO) run mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 # golangci-lint and govulncheck run the pinned versions below the same way,
 # so `make lint` and `make vuln` report what CI reports whatever binary is
-# on PATH (HQ-P3-sup-64); override with GOLANGCI_LINT=golangci-lint.
+# on PATH; override with GOLANGCI_LINT=golangci-lint.
 GOLANGCI_LINT ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   ?= $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 COVER_MIN     ?= 80
@@ -63,7 +65,7 @@ generate: ## regenerate discovery/gen_fields.go from the catalog
 	$(GOFUMPT) -w discovery/gen_fields.go
 
 # The file must be tracked: git diff compares with the index, so a
-# gen_fields.go removed from it would pass the diff (HQ-P1-gen-111).
+# gen_fields.go removed from it would pass the diff.
 .PHONY: generate-check
 generate-check: ## fail when the generated file is stale (CI gate)
 	git ls-files --error-unmatch discovery/gen_fields.go >/dev/null
@@ -112,11 +114,10 @@ check: vet fmt-check lint test ## the pre-commit / pre-push gate
 
 .PHONY: cover-check
 # The test output goes to cover-test.log and is printed when a test fails:
-# discarding it left a red CI job with nothing but make's own error line
-# (HQ-P3-test-01). The floor is statement-weighted per package — covered
+# discarding it left a red CI job with nothing but make's own error
+# line. The floor is statement-weighted per package — covered
 # statements over all statements, the figure `go test -cover` prints —
-# so a one-line getter does not weigh as much as a long validator
-# (HQ-P3-test-02).
+# so a one-line getter does not weigh as much as a long validator.
 cover-check: ## fail when a package drops below COVER_MIN statement coverage (script/ is build tooling, not library code, and is exempt)
 	@if ! CGO_ENABLED=1 $(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./... >cover-test.log 2>&1; then \
 	  cat cover-test.log; echo "cover-check: tests failed (log kept in cover-test.log)"; exit 1; \
@@ -134,7 +135,7 @@ cover-check: ## fail when a package drops below COVER_MIN statement coverage (sc
 # fuzz engine takes one package and one target per run). Discovered rather
 # than listed, so a new target is covered the day it lands; finding none is
 # a failure, because a smoke run that silently finds nothing reads exactly
-# like a pass (go-modbus MB-P1-sup-50). FUZZPROCS pins the workers on a
+# like a pass. FUZZPROCS pins the workers on a
 # shared host.
 FUZZTIME  ?= 10s
 FUZZPROCS ?= 2
@@ -162,3 +163,8 @@ vuln: ## scan the module and its dependencies for known vulnerabilities
 clean: ## remove build artefacts
 	rm -f coverage.out cover-test.log
 	rm -rf bin
+
+.PHONY: spectext-check
+spectext-check: ## compare the tracked text with the MQTT standards, whose text files MQTT_SPEC_TEXT names
+	@test -n "$$MQTT_SPEC_TEXT" || { echo "spectext-check: MQTT_SPEC_TEXT names no directory with the text of the standards: not compared"; exit 2; }
+	$(GO) test -count=1 -v -run TestSpecificationText ./script/headercheck

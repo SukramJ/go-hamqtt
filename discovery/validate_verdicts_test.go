@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -21,12 +21,12 @@ var updateVerdicts = flag.Bool("update-verdicts", false, "rewrite testdata/valid
 // TestValidateVerdictsAreGolden pins what Validate answers for every bundle
 // of the equivalence corpus, against the catalog this module is built with.
 //
-// TestValidateIsUnchanged cannot see a verdict move: the frozen copy reads
-// the same go-ha-catalog tables and the same encoder, so it proves the code
-// equivalent, not the answer (HQ-P1-test-110). A catalog bump that adds or
-// drops a platform key, or an encoding change in Component, changes this
-// file — and the diff in the pull request that makes the bump is the
-// review of what the consumers gating on Validate will see. Regenerate with
+// TestValidateIsUnchanged cannot see a verdict move: the frozen copy reads the
+// same go-ha-catalog tables and the same encoder, so it proves the code
+// equivalent, not the answer. A catalog bump that adds or drops a platform key,
+// or an encoding change in Component, changes this file — and the diff in the
+// pull request that makes the bump is the review of what the consumers gating
+// on Validate will see. Regenerate with
 //
 //	go test ./discovery -run TestValidateVerdictsAreGolden -update-verdicts
 func TestValidateVerdictsAreGolden(t *testing.T) {

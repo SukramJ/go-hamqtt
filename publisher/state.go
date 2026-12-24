@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
@@ -30,27 +30,25 @@ import (
 // [discovery.AvailabilityTemplate] can read.
 //
 // Those two templates already ship in this module; nothing here produced the
-// payload they parse, so every consumer wrote the two-key struct again. It is
-// two keys because that is what the templates address — `value_json.value`
-// and `value_json.available` — and a third would be read by nothing.
+// payload they parse, and every consumer would write the two-key struct
+// again. It is two keys because that is what the templates address —
+// `value_json.value` and `value_json.available` — and a third would be read
+// by nothing.
 //
-// Deliberately without a timestamp, which is where this departs from the
-// measured consumer. Its canonical per-datapoint envelope carries
-// `modified_at` and `refreshed_at` as epoch seconds off the event, and its
-// legacy mirror carries `modified_at` as an RFC3339 wall clock read at
-// publish time; both change on every emission. That consumer can afford them
-// because it does not dedup state at all — every value it receives is
-// written. Here either field would make every payload unique and turn
-// [StatePublisher]'s dedup gate into a no-op: a sensor re-reporting 21.5 °C
-// every ten seconds would write to the broker every ten seconds forever. A
-// consumer that needs the timestamp on the wire should marshal its own struct
-// and hand the bytes to [StatePublisher.Publish], having chosen to opt out of
-// dedup by doing so.
+// Deliberately without a timestamp. openccu-loom's per-datapoint envelope
+// carried `modified_at` and `refreshed_at`, and the second changes on every
+// emission; a publisher that writes every value it receives can afford that.
+// Here it would make every payload unique and turn [StatePublisher]'s dedup
+// gate into a no-op: a sensor re-reporting 21.5 °C every ten seconds
+// would write to the broker every ten seconds forever. A consumer that needs
+// the timestamp on the wire should marshal its own struct and hand the bytes
+// to [StatePublisher.Publish], having chosen to opt out of dedup by doing
+// so.
 type Envelope struct {
 	// Value is the datapoint's value. Present even when nil: the
 	// [discovery.ValueTemplate] guard reads `value_json.value is not none`,
-	// so a null here renders as the empty state rather than a template
-	// error, which is how an observed-but-unset datapoint is expressed.
+	// so a null here renders as the empty state rather than the text
+	// `None`, which is how an observed-but-unset datapoint is expressed.
 	Value any `json:"value"`
 	// Available reports whether this datapoint itself is reachable. It is
 	// what [model.LevelSelf] availability resolves against, and the reason
@@ -113,22 +111,21 @@ func nonFinite(v any) bool {
 // DefaultLatencyWindow is how many recent acknowledged state publishes
 // [StatePublisher.Latency] summarises.
 //
-// 128, taken from the measured consumer's probe. The window bounds memory on
-// a bridge that publishes continuously and keeps the summary describing the
-// recent past: a median over the whole uptime of a daemon running for weeks
-// takes days to react to a broker that went slow an hour ago.
+// The window bounds memory on a bridge that publishes continuously and keeps
+// the summary describing the recent past: a median over the whole uptime of a
+// daemon running for weeks takes days to react to a broker that went slow an
+// hour ago.
 const DefaultLatencyWindow = 128
 
 var (
 	// ErrEmptyStatePayload is returned when a retained state publish is
 	// handed no bytes.
 	//
-	// An empty retained payload is MQTT's retraction, not a state: it
-	// deletes the value instead of writing one, and the entity goes absent.
-	// The measured consumer reaches that outcome by accident — its raw value
-	// renderer maps a nil value to zero bytes and publishes it retained — so
-	// arriving there has to be explicit. [StatePublisher.Evict] is the way
-	// to say it on purpose.
+	// An empty retained payload is MQTT's retraction, not a state: it deletes
+	// the value instead of writing one, and the entity goes absent. A raw
+	// value renderer that maps a nil value to zero bytes reaches that outcome
+	// by accident, so arriving there has to be explicit.
+	// [StatePublisher.Evict] is the way to say it on purpose.
 	ErrEmptyStatePayload = errors.New("publisher: empty state payload is a retraction, use Evict")
 
 	// ErrNoComponentStateTopic is returned when a rendered component
@@ -137,15 +134,16 @@ var (
 	//
 	// Ten of the catalog's 32 platforms are in that position — climate,
 	// water_heater, lawn_mower, camera, tag, button, device_automation,
-	// image, notify and scene — because Home Assistant names a topic per
-	// role there (`current_temperature_topic`, `temperature_state_topic`, …)
-	// or the platform is write-only. [topic.Layout.State] happily returns a
-	// topic for all 32, which is the trap: a climate entity published there
-	// writes into a topic no config references, the card shows nothing, the
-	// entity stays "unknown" forever and the publish succeeded, so nothing
-	// logs anything. Such an entity publishes to the topics in its
-	// platform's Fields struct — see [discovery.ClimateFields] — which are
-	// the only strings its own config named.
+	// image, notify and scene — because Home Assistant names a topic per role
+	// there (`current_temperature_topic`, `temperature_state_topic`, …), or
+	// names the key differently (`topic`, `image_topic`), or the platform is
+	// write-only. [topic.Layout.State] happily returns a topic for all 32,
+	// which is the trap: a climate entity published there writes into a topic
+	// no config references, the card shows nothing, the entity stays
+	// "unknown" forever and the publish succeeded, so nothing logs anything.
+	// Such an entity publishes to the topics in its platform's Fields struct
+	// — see [discovery.ClimateFields] — which are the only strings its own
+	// config named.
 	ErrNoComponentStateTopic = errors.New("publisher: component declares no state_topic")
 
 	// ErrRawNilValue is returned when a nil value is published under
@@ -167,35 +165,23 @@ type StateConfig struct {
 	// until the datapoint next changes, which on a sensor that reports on
 	// change alone is forever.
 	//
-	// The reference implementation defaults its state plane to QoS 0
-	// instead. That default is not a measurement: its own configuration
-	// never populates the field, so the operator cannot reach it and it has
-	// never been weighed against a lossy broker. It also makes
-	// [StatePublisher.Latency] permanently blind, since only an acknowledged
-	// publish can be timed. Both reasons point the same way, so this
-	// default follows the rest of the package rather than that consumer.
+	// QoS 0 would also leave [StatePublisher.Latency] without a reading, since
+	// only an acknowledged publish can be timed.
 	//
-	// A default, though, and not a floor. [QoSAtMostOnce] states QoS 0 and
-	// is honoured: the ADR 0070 phase-5 measurement of 2026-09-12 found
-	// go-zendure2mqtt publishing its entire state plane at QoS 0 across an
-	// installed base, and a migration step whose purpose is de-duplication
-	// is not the place to change that on the wire. See [QoS].
+	// A default, though, and not a floor. [QoSAtMostOnce] states QoS 0 and is
+	// honoured, for the consumer whose installed base publishes its state
+	// plane at QoS 0. See [QoS].
 	QoS QoS
 
-	// PulseQoS applies to [StatePublisher.Pulse]. [QoSUnset] — the zero
-	// value — is QoS 0, which is what the measured consumer hardcodes for
-	// every pulse topic: a keypress that arrives late is worse than one
-	// that does not arrive, and the acknowledgement round trip is on the
-	// event path.
+	// PulseQoS applies to [StatePublisher.Pulse]. [QoSUnset] — the zero value
+	// — is QoS 0: a keypress that arrives late is worse than one that does
+	// not arrive, and the acknowledgement round trip is on the event path.
 	//
-	// A separate knob rather than reusing QoS because the two answer
-	// different questions, and the reference implementation having only one
-	// is why its pulses ignore the operator's configured state QoS
-	// entirely.
+	// A separate knob rather than reusing QoS because the two answer different
+	// questions.
 	//
-	// This is the one field in the package whose default is
-	// [QoSAtMostOnce], so here [QoSUnset] and [QoSAtMostOnce] resolve to
-	// the same wire byte.
+	// The default is [QoSAtMostOnce] under every encoding, so here [QoSUnset]
+	// and [QoSAtMostOnce] resolve to the same wire byte.
 	//
 	// That equality is exactly why stating it anyway is worth the line. A
 	// plane that states [StateConfig.QoS] and leaves this one alone
@@ -234,11 +220,11 @@ type StateConfig struct {
 	Logger *slog.Logger
 
 	// ExtensionKey names the one project-extension key a status object
-	// carries under [discovery.StatusObjectEncoding] — `"hm"` for
-	// openccu-loom. Spec §5.2 asks for one key per adapter so a consumer can
-	// tell project fields from future spec fields. Empty means status
-	// objects carry no extension; `val`, `ts` and `lc` are refused at
-	// construction, because the spec forbids redefining them.
+	// carries under [discovery.StatusObjectEncoding], such as `"hm"`. Spec
+	// §5.2 asks for one key per adapter so a consumer can tell project fields
+	// from future spec fields. Empty means status objects carry no extension;
+	// `val`, `ts` and `lc` are refused at construction, because the spec
+	// forbids redefining them.
 	ExtensionKey string
 
 	// Clock supplies the observation time of a status object whose caller
@@ -249,14 +235,14 @@ type StateConfig struct {
 // cachedWrite is one payload a broker accepted, and whether the dedup gate is
 // still entitled to act on it.
 //
-// The two halves are separate because the reconnect case needs exactly one of
-// them dropped. A broker that came back without a persistent retained store
-// holds nothing, so the gate must stop suppressing — but the payload is still
-// the one thing that says what the topic should carry, and the topic's
-// presence in the map is what puts it on a republish worklist, in a topic
-// listing and inside a sweep's ownership set. Clearing the whole map to open
-// the gate is what once made a Reset followed by a Republish — the two calls
-// a reader pairs on a reconnect — send nothing at all.
+// The two halves are separate because the reconnect case needs exactly one
+// of them dropped. A broker that came back without a persistent retained
+// store holds nothing, so the gate must stop suppressing — but the payload
+// is still the one thing that says what the topic should carry, and the
+// topic's presence in the map is what puts it on a republish worklist, in a
+// topic listing and inside a sweep's ownership set. Clearing the whole map
+// to open the gate would make a Reset followed by a Republish — the two
+// calls a reader pairs on a reconnect — send nothing at all.
 type cachedWrite struct {
 	// payload is the exact bytes the broker accepted, for the byte
 	// comparison and for a republish.
@@ -272,17 +258,16 @@ type cachedWrite struct {
 //
 // The two are separate types because they have opposite economics. A config
 // is written once per boot and must survive on the broker; a state topic is
-// written at device speed, and the measured consumer's own probe exists
-// precisely because that rate is what makes a slow broker visible. Folding
-// state into [Runtime.Publish] would put the fleet's discovery bookkeeping —
-// the claim map the orphan sweep reads — on the hot path of every temperature
-// reading.
+// written at device speed, and that rate is what makes a slow broker
+// visible. Folding state into [Runtime.Publish] would put the fleet's
+// discovery bookkeeping — the claim map the orphan sweep reads — on the hot
+// path of every temperature reading.
 //
 // What it adds over a bare [Transport.Publish] is the four things every
-// consumer in the family wrote again: the dedup gate, the index that lets a
-// removed device's retained values be cleared without its datapoint list
-// still existing, the distinction between a retained state and a pulse, and
-// the acknowledgement-latency summary.
+// consumer would write again: the dedup gate, the index that lets a removed
+// device's retained values be cleared without its datapoint list still
+// existing, the distinction between a retained state and a pulse, and the
+// acknowledgement-latency summary.
 //
 // # Concurrency
 //
@@ -300,8 +285,7 @@ type cachedWrite struct {
 // payloads to one retained topic already leave the broker's retained value
 // undefined, and the dedup cache cannot be more definite than the wire — it
 // may end up holding the payload the broker did not keep, and then skip that
-// payload the next time it is offered. Every consumer in the family drives a
-// topic from one source, which is why this costs nothing to honour.
+// payload the next time it is offered.
 //
 // Note also that a [Transport] delivers inbound messages synchronously inline
 // in its read loop. A handler that publishes state waits on an
@@ -334,29 +318,28 @@ type StatePublisher struct {
 	// closes the dedup gate only while its own stamp is still the latest:
 	// otherwise another write ran beside it, the two may have reached the
 	// broker in either order, and the cache cannot prove what the broker
-	// holds (HQ-P1-conc-50), so the entry stays ungated and the next publish
-	// of the current value goes out. clock only grows, so a stamp
-	// removed and taken again never repeats an old value. An eviction keeps
-	// its stamp (a replay must tell it from a Forget), so the map holds one
-	// counter per topic the caller ever wrote, as the runtime's claimed set
-	// does.
+	// holds, so the entry stays ungated and the next publish of the current
+	// value goes out. clock only grows, so a stamp removed and taken again
+	// never repeats an old value. An eviction keeps its stamp (a replay must
+	// tell it from a Forget), so the map holds one counter per topic the
+	// caller ever wrote, as the runtime's claimed set does.
 	writes map[string]uint64
 	clock  uint64
 	// reEvicting marks a topic whose replay re-eviction is in flight; the
-	// channel is closed once it has settled. A publish of the topic waits
-	// for it, so the empty retained message and a value published beside
-	// it reach the broker in that order (HQ-P4-conc-140), as
-	// [Runtime]'s retracting mark orders the sweep's retraction.
+	// channel is closed once it has settled. A publish of the topic waits for
+	// it, so the empty retained message and a value published beside it reach
+	// the broker in that order, as [Runtime]'s retracting mark orders the
+	// sweep's retraction.
 	reEvicting map[string]chan struct{}
 	// reEvictWait is a test seam: called, when set, just before a publish
 	// waits for a re-eviction's mark (as [Runtime]'s retractWait).
 	reEvictWait func(topic string)
-	// epoch counts resets (HQ-P2-conc-102): a write in flight across a
-	// [StatePublisher.Reset] may have gone to the connection the reset is
-	// about, so it settles ungated, as the runtime's memo writes do.
+	// epoch counts resets: a write in flight across a [StatePublisher.Reset]
+	// may have gone to the connection the reset is about, so it settles
+	// ungated, as the runtime's memo writes do.
 	epoch uint64
-	// gen is the [Generational] transport's connection generation last
-	// seen (HQ-P2-api-103); genSeen says gen holds one.
+	// gen is the [Generational] transport's connection generation last seen;
+	// genSeen says gen holds one.
 	gen     uint64
 	genSeen bool
 
@@ -395,7 +378,7 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 	if cfg.Clock == nil {
 		cfg.Clock = time.Now
 	}
-	// Status items are QoS 0 by the convention (spec §4); every other
+	// Status items are QoS 0 by the convention (mqtt-smarthome 2.0 §4); every other
 	// encoding keeps the package default of QoS 1.
 	stateDefault := QoSAtLeastOnce
 	if cfg.Encoding == discovery.StatusObjectEncoding {
@@ -403,18 +386,15 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 	}
 	if cfg.QoS != QoSUnset && cfg.PulseQoS == QoSUnset {
 		// Said out loud rather than refused, because a consumer that
-		// publishes no pulses at all is entitled to leave the field alone
-		// and a refusal would break it. It is nevertheless the one
-		// asymmetry in the package worth a line at boot: PulseQoS is the
-		// only field here whose default is QoS 0 under every encoding (the
-		// status-object state default is QoS 0 as well), so a plane that stated
-		// its state QoS and forgot this one publishes its pulses at a
-		// level nobody chose — and only when the two differ, which is why
-		// a single-configuration test never sees it. Measured as
-		// go-homeconnect2mqtt phase 7's load-bearing catch: "a plane that
-		// stated StateConfig.QoS and forgot it would publish a whole
-		// MQTT_RETAIN: false fleet at a level nobody chose, and only at
-		// MQTT_QOS: 1".
+		// publishes no pulses at all is entitled to leave the field alone and
+		// a refusal would break it. It is worth a line at boot all the same:
+		// PulseQoS is the only field of the two whose default is QoS 0 under
+		// every encoding (the status-object state default is QoS 0 as well),
+		// so a plane that stated its state QoS and forgot this one publishes
+		// its pulses at a level nobody chose — and only when the two differ,
+		// which is why a single-configuration test never sees it. A consumer
+		// that publishes a whole non-retained fleet through
+		// [StatePublisher.Pulse] shows it at a configured QoS 1 only.
 		effect := "StateConfig.QoS is stated and StateConfig.PulseQoS is not, so pulses publish at QoS 0; " +
 			"state it with QoSAtMostOnce to say so deliberately"
 		if inherited {
@@ -485,11 +465,10 @@ func StateFor(r *Runtime, cfg StateConfig) *StatePublisher {
 // be replayed.
 //
 // The dedup gate is the difference from a bare transport call. A device that
-// re-reports an unchanged value — every CCU datapoint does, on every poll —
+// re-reports an unchanged value — a polled datapoint does, on every poll —
 // costs one broker write and one Home Assistant state evaluation per
-// emission, forever, and the reference implementation does not filter them at
-// all. Comparing the bytes turns that into nothing, and the false return
-// value is what lets a consumer count the difference.
+// emission, forever. Comparing the bytes turns that into nothing, and the
+// false return value is what lets a consumer count the difference.
 //
 // What the gate must not swallow is the case where the broker has forgotten.
 // A broker restarted without persistence drops every retained state while
@@ -546,13 +525,13 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// the value changes again.
 	//
 	// The failure path above removes nothing either, and that is a rule all
-	// both dedup gates in this package follow: this one and
-	// [Runtime.Publish] each keep the
-	// last payload the broker accepted and only decline to record the one it
-	// refused. Declining is already what lets the retry through, because the
-	// refused payload still differs from the cached one; deleting the entry
-	// on top of that costs index membership, and each of these maps is also
-	// its plane's topic list, republish worklist and ownership set.
+	// both dedup gates in this package follow: this one and [Runtime.Publish]
+	// each keep the last payload the broker accepted and only decline to
+	// record the one it refused. Declining is already what lets the retry
+	// through, because the refused payload still differs from the cached one;
+	// deleting the entry on top of that costs index membership, and each of
+	// these maps is also its plane's topic list, republish worklist and
+	// ownership set.
 	p.mu.Lock()
 	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp && p.epoch == epoch}
 	// Bytes written past the status-object path describe nothing the value
@@ -594,7 +573,7 @@ func ComponentStateTopic(comp discovery.Component) (string, error) {
 // config's by construction rather than by a second derivation that has to be
 // kept in step. This is the call to reach for when a consumer is tempted to
 // write `layout.State(slot)` on the publishing side: that expression is the
-// measured defect, not a shortcut.
+// defect, not a shortcut.
 //
 // The rendering is cheap — no broker, no allocation beyond the component —
 // but it is not free, so a consumer publishing at device speed should
@@ -656,7 +635,7 @@ func (p *StatePublisher) PublishComponentValue(
 // encoding is a property of the discovery config already on the broker: an
 // entity rendered with [discovery.EnvelopeEncoding] carries
 // [discovery.ValueTemplate], and a bare value published to its state topic
-// reads as a template error on every message. Taking the encoding from one
+// renders empty there: the value is lost. Taking the encoding from one
 // [StateConfig] is what keeps the two ends agreeing.
 //
 // available fills [Envelope.Available] and is ignored under
@@ -679,11 +658,11 @@ func (p *StatePublisher) PublishValue(ctx context.Context, topic string, value a
 
 // Pulse writes one non-retained state payload.
 //
-// The distinction is Home Assistant's, not a preference: an event entity
-// advances on each delivery, so a retained pulse re-fires on every reconnect
-// and every restart — a doorbell that rings whenever Home Assistant reloads.
-// The measured consumer hardcodes QoS 0 and retain=false on every one of its
-// pulse topics for exactly that reason.
+// A pulse is an occurrence, not a state: a broker replays a retained one to
+// every new subscription, where a subscriber that acts on each delivery
+// takes it for a new event. Home Assistant's event platform drops such a
+// replay (components/mqtt/event.py:118-125 at 2026.12.2); other subscribers
+// need not.
 //
 // No dedup and no memory. Two identical keypresses are two events, not one,
 // so the gate that is right for a state would drop the second; and a pulse
@@ -706,11 +685,10 @@ func (p *StatePublisher) Pulse(ctx context.Context, topic string, payload []byte
 // Evict clears retained state topics and forgets them.
 //
 // An empty payload with retain set is MQTT's mechanism for deleting a
-// retained message, and Home Assistant's documented way of clearing a stale
-// entity state. It is what a datapoint that has gone away needs: without it
-// the broker keeps replaying the last value the device ever reported, and an
-// entity that no longer exists anywhere keeps showing 21.5 °C to everyone who
-// subscribes.
+// retained message. It is what a datapoint that has gone away needs: without
+// it the broker keeps replaying the last value the device ever reported, and
+// an entity that no longer exists anywhere keeps showing 21.5 °C to everyone
+// who subscribes.
 //
 // A topic this process never published is cleared anyway. On the boot after
 // an upgrade that renamed a topic, the retained values on the broker are the
@@ -765,27 +743,24 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 // how many went out.
 //
 // This is why the index exists. A device removed from its controller takes
-// its channel and parameter list with it, so at the moment its retained state
-// has to be cleared there is nothing left to enumerate the topics from — the
-// reference implementation keeps the same index for the same reason, and
-// names it the only way a removed device's raw plane can be found.
+// its channel and parameter list with it, so at the moment its retained
+// state has to be cleared there is nothing left to enumerate the topics
+// from.
 //
 // Matching is on segment boundaries: prefix matches a topic equal to it, or
-// one continuing after a `/`. The reference implementation instead looks for
-// the lower-cased address anywhere in the topic, which matches any topic that
-// happens to contain those characters between slashes at any depth — a device
-// whose address is a prefix of another's is not the failure, a device whose
-// address appears as some other device's channel name is.
+// one continuing after a `/`. Looking for the address anywhere in the topic
+// instead would also match a topic of another device that carries the same
+// characters between slashes at some depth.
 //
-// The comparison is case-insensitive, which is the half of that reference
-// behaviour worth keeping. MQTT topics are case-sensitive, so a literal
-// comparison is defensible in isolation — but the prefix a consumer passes is
-// a device address it read from a controller, and the addresses in this
-// family arrive in whichever case their source happened to use. A mis-cased
-// call returned (0, nil), which is indistinguishable from "nothing to clear",
-// and a removed device's whole retained state stayed standing with no error
-// anywhere. Over-matching is bounded by the segment boundary and by the
-// index: only topics this process itself published can be reached at all.
+// The comparison is case-insensitive. MQTT topics are case-sensitive, so a
+// literal comparison is defensible in isolation — but the prefix a consumer
+// passes is a device address it read from a controller, and an
+// address may arrive in whichever case its source happened to use. A
+// mis-cased call would return (0, nil), which is indistinguishable from
+// "nothing to clear", and a removed device's whole retained state would stay
+// standing with no error anywhere. Over-matching is bounded by the segment
+// boundary and by the index: only topics this process itself published can
+// be reached at all.
 //
 // Guarded like [StatePublisher.Evict]: a matched topic that falls inside the
 // consumer's own command subscriptions is reported as
@@ -917,11 +892,10 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 			continue
 		}
 		if again, evict, done := p.settleReplay(ctx, t, stamp, entry.payload); again {
-			// Evicted while the replay was in flight: the replay's write may
-			// have landed after the retraction and restored the value, so
-			// the retraction goes out once more (HQ-P1-conc-200), stamped
-			// and marked so a publish beside it lands after it
-			// (HQ-P4-conc-140).
+			// Evicted while the replay was in flight: the replay's write may have
+			// landed after the retraction and restored the value, so the retraction
+			// goes out once more, stamped and marked so a publish beside it lands
+			// after it.
 			if err := p.reEvict(ctx, t, evict, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish state %s: re-evict: %w", t, err))
 			}
@@ -935,16 +909,16 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 // run beside it, and reports whether an eviction raced the replay and has to
 // be sent again. The gate closes only when no other write started since the
 // replay's and the entry still holds the bytes sent: the broker then holds
-// exactly the cached bytes (HQ-P1-err-53). An entry evicted meanwhile is
-// retracted once more, since the replay's write may have landed after the
-// retraction (HQ-P1-conc-200); a [StatePublisher.Forget] removes the stamp
-// with the entry, and forgetting is not evicting.
+// exactly the cached bytes. An entry evicted meanwhile is retracted once
+// more, since the replay's write may have landed after the retraction; a
+// [StatePublisher.Forget] removes the stamp with the entry, and forgetting
+// is not evicting.
 //
 // When it reports a re-eviction it has stamped it and marked the topic
 // (reEvicting) under the same lock that decided it, and returns the stamp
 // and the mark for [StatePublisher.reEvict]: a publish of the topic waits
 // for the mark, and one already in flight sees its stamp superseded and
-// settles ungated (HQ-P4-conc-140).
+// settles ungated.
 func (p *StatePublisher) settleReplay(ctx context.Context, topic string, stamp uint64, sent []byte) (again bool, retract uint64, done chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1074,10 +1048,10 @@ func (p *StatePublisher) resetLocked() {
 }
 
 // checkGeneration resets the publisher when its transport is [Generational]
-// and has reconnected since the last call, as [Runtime] does
-// (HQ-P2-api-103): a [StateFor] publisher shares the runtime's transport and
-// so its connection, and a value the old connection may have lost must not
-// stay deduped. The first sighting only records the generation.
+// and has reconnected since the last call, as [Runtime] does: a [StateFor]
+// publisher shares the runtime's transport and so its connection, and a
+// value the old connection may have lost must not stay deduped. The first
+// sighting only records the generation.
 func (p *StatePublisher) checkGeneration() {
 	g, ok := p.tr.(Generational)
 	if !ok {
@@ -1116,10 +1090,10 @@ func (p *StatePublisher) Published() []string {
 //
 // Its job is to tell a slow broker apart from a slow device, which is the
 // question an operator actually asks when a dashboard lags and which nothing
-// else in the stack can answer. Window occupancy and the single most recent
-// sample were measured and dropped: occupancy saturates within seconds of
-// bring-up and then cannot distinguish a live median from a stale one, and
-// one sample is noise next to the median beside it.
+// else in the stack can answer. It leaves out window occupancy and the
+// single most recent sample: occupancy saturates within seconds of bring-up
+// and then cannot distinguish a live median from a stale one, and one sample
+// is noise next to the median beside it.
 type StateLatency struct {
 	// Total counts every timed publish since start. A total that advances
 	// says the median is current, one that stops says it is stale, and zero
@@ -1174,8 +1148,9 @@ func (p *StatePublisher) Latency() StateLatency {
 	return StateLatency{Total: p.total, MedianMs: ms(median), MaxMs: ms(sorted[len(sorted)-1])}
 }
 
-// send is the one place a state payload reaches the transport, so the timing
-// and the QoS 0 exclusion cannot be forgotten by a new call site.
+// send is where a state payload reaches the transport (an eviction's empty
+// payload goes there directly), so the timing and the QoS 0 exclusion cannot
+// be forgotten by a new call site.
 func (p *StatePublisher) send(ctx context.Context, topic string, payload []byte, qos byte, retain bool) error {
 	if qos == 0 || p.cfg.LatencyWindow < 0 {
 		return p.tr.Publish(ctx, topic, payload, qos, retain)
@@ -1208,10 +1183,9 @@ func (p *StatePublisher) record(d time.Duration) {
 // Every write this publisher makes goes through it — publish, pulse,
 // republish, evict and prefix eviction alike — because the question it
 // answers is "does this process subscribe to this topic", which does not
-// depend on which call is doing the writing. The asymmetry it replaces was
-// itself the defect: a collision refused on Publish and Pulse but accepted on
-// Evict meant the one write a consumer reaches for when a device is removed
-// was also the one that echoed to itself.
+// depend on which call is doing the writing. A collision refused on Publish
+// and Pulse but accepted on Evict would make the one write a consumer
+// reaches for when a device is removed the one that echoes to itself.
 func (p *StatePublisher) guard(topic string) error {
 	for _, f := range p.cfg.CommandFilters {
 		if MatchFilter(f, topic) {
@@ -1241,21 +1215,20 @@ func (p *StatePublisher) render(value any, available bool) ([]byte, error) {
 // own breaker — still needs the identical rendering, and a second one is how
 // a bool starts arriving as "1" on one topic and "true" on the next.
 //
-// Strings pass through unquoted and bools render as `true`/`false`, matching
-// the measured consumer. Floats differ from it deliberately: it formats with
-// `%f` and trims, which is six decimal places and no more, so 0.0000001
-// reaches the broker as `0` and a power meter reporting in kilowatts loses
-// its last digits. This renders the shortest decimal that round-trips
-// instead. Anything not a Go scalar falls through to JSON.
+// Strings pass through unquoted and bools render as `true`/`false`. Floats
+// render as the shortest decimal that round-trips: a fixed `%f` stops at six
+// decimal places, so 0.0000001 would reach the broker as `0` and a power
+// meter reporting in kilowatts would lose its last digits. Anything not a Go
+// scalar falls through to JSON.
 //
-// A string longer than 255 characters is published as it is; Home
-// Assistant sets the entity to `unknown` and logs a warning for every such
-// state (components/mqtt/util.py:424-443, core.py:207-214 at 2026.12.2), so
-// a bridge relaying free device text shortens it first (HQ-P2-data-60).
+// A string longer than 255 characters is published as it is; Home Assistant
+// sets the entity to `unknown` and logs a warning for every such state
+// (components/mqtt/util.py:424-443 at 2026.12.2), so a bridge relaying free
+// device text shortens it first.
 //
 // A non-finite float renders as `None`, the payload Home Assistant's MQTT
 // sensor reads as "no value" (core components/mqtt/sensor.py:320-322,
-// const.py:387 at 2026.12.2); `NaN` or `+Inf` would be rejected by its
+// const.py:396 at 2026.12.2); `NaN` or `+Inf` would be rejected by its
 // numeric parse on every message.
 func RenderRawValue(v any) ([]byte, error) {
 	if nonFinite(v) {
@@ -1300,15 +1273,14 @@ func RenderRawValue(v any) ([]byte, error) {
 // renderNamedScalar renders a value of a named scalar type (`type Mode
 // string`, `type Celsius float64`) as its underlying kind renders in
 // [RenderRawValue], so the spelling on a raw topic does not depend on
-// whether the bridge declared a type: a named string was published
-// JSON-quoted and a named float in exponent form (HQ-P4-data-142). A type
-// that encodes itself — json.Marshaler or encoding.TextMarshaler — keeps
-// its own encoding and is left to the marshal.
+// whether the bridge declared a type; the marshal would write a named string
+// with quotes and a large named float in exponent form. A type that encodes
+// itself — json.Marshaler or encoding.TextMarshaler — keeps its own encoding
+// and is left to the marshal.
 func renderNamedScalar(v any) ([]byte, bool) {
 	switch v.(type) {
 	case json.Marshaler, encoding.TextMarshaler, json.Number:
-		// json.Number is encoding/json's own: the marshal checks it is a
-		// number (pre-merge PM-05).
+		// json.Number is encoding/json's own: the marshal checks it is a number.
 		return nil, false
 	}
 	rv := reflect.ValueOf(v)

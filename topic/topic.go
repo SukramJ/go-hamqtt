@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
-// Package topic is the only place that turns a [model.Slot] into a string.
+// Package topic is the only place that turns a [model.Slot] into a topic string.
 //
 // Keeping it a package of its own, below discovery, is what mechanically
 // enforces the rule the whole model rests on: the model addresses datapoints
 // by coordinate and never formats a topic. A model that could format one would
-// fix the topic schema for every consumer, and the consuming projects have
-// different schemas for reasons that are theirs to keep.
+// fix the topic schema for every consumer, and consumers may have different
+// ones.
 //
 // Two normalisers live here and they are deliberately different strengths.
 // [Safe] only removes characters MQTT itself forbids in a topic segment, so a
@@ -18,12 +18,12 @@
 // "gr_e". The expansion is this module's convention, the family's
 // (openccu-loom's), not Home Assistant's: core's own slugify
 // (homeassistant/util/__init__.py:39-44 at 2026.12.2) calls python-slugify
-// 9.2.0 (package_constraints.txt:67), which folds the umlauts and writes
+// 9.2.0 (package_constraints.txt:69), which folds the umlauts and writes
 // "grosse".
 //
 // [SmartHome] is the one layout this package ships with a topic schema of its
-// own: mqtt-smarthome 2.0's `<name>/<function>/<item...>`, which openccu-loom
-// ADR 0083 adopts for all six consumers. It implements [SmartHomeLayout], the
+// own: mqtt-smarthome 2.0's `<name>/<function>/<item...>`, the convention of
+// openccu-loom ADR 0083. It implements [SmartHomeLayout], the
 // capability the discovery context and the publisher read to switch their
 // vocabulary — `<name>/connected` as 0/1/2, a device's `online` status item —
 // so a consumer that wraps it keeps that switch by forwarding three methods.
@@ -71,11 +71,11 @@ type Layout interface {
 	// It takes a [model.Slot] rather than a [model.Identity] because an
 	// identity carries no scope, and a consumer whose devices sit inside
 	// containers — a controller, a wire interface, a site — needs those
-	// segments to render the topic at all. A measured consumer's device
-	// availability lives at <root>/<central>/<interface>/<address>/…, which
-	// no Layout could produce from an identity: [model.Identity] has no
-	// Scope field, and `model` cannot import `topic` to acquire one without
-	// breaking the rule the layout enforces.
+	// segments to render the topic at all. A device availability at
+	// <root>/<central>/<interface>/<address>/…, say, is one no Layout could
+	// produce from an identity: [model.Identity] has no Scope field, and
+	// `model` cannot import `topic` to acquire one without breaking the rule
+	// the layout enforces.
 	//
 	// The slot's Address and Scope are what matter here; Bucket and Path are
 	// not part of a device-level topic and a Layout should ignore them.
@@ -249,9 +249,7 @@ func unsafeRune(r rune) bool {
 // transliterations are the multi-character expansions of this module's
 // convention (the family's; Home Assistant's own slugify folds "Größe" to
 // "grosse" instead, see the package doc). They must run before the general
-// fold, or "ü" would become "_" and "Größe" would slug to "gr_e" — which is
-// exactly the defect one of the consuming bridges shipped by omitting this
-// step.
+// fold, or "ü" would become "_" and "Größe" would slug to "gr_e".
 var transliterations = strings.NewReplacer(
 	"ä", "ae", "ö", "oe", "ü", "ue",
 	"Ä", "ae", "Ö", "oe", "Ü", "ue",
@@ -270,8 +268,8 @@ var transliterations = strings.NewReplacer(
 // trimmed. The hyphen is preserved — see the case below.
 //
 // An input that reduces to nothing yields "x" rather than an empty string,
-// because an empty segment would produce a malformed discovery topic that
-// Home Assistant silently ignores.
+// because an empty segment would produce a discovery topic that Home Assistant
+// refuses with a warning (components/mqtt/discovery.py:604-613).
 //
 // Slug is lossy and not injective. Every run of characters outside
 // [a-z0-9-] after transliteration folds into one `_`, so `a/b`, `a_b`,
@@ -285,10 +283,9 @@ var transliterations = strings.NewReplacer(
 // must make them distinct before calling it — [SlugID] does that for the
 // placeholder case.
 //
-// Slug's output is frozen byte for byte (owner decision 69): it is a node
-// id and part of a unique id in every consumer on the discovery defaults,
-// and Home Assistant has no migration for either. TestSlugIsUnchanged pins
-// it.
+// Slug's output is frozen byte for byte: it is a node id and part of a unique
+// id under the discovery defaults, and Home Assistant has no
+// migration for either. TestSlugIsUnchanged pins it.
 func Slug(s string) string {
 	out, _ := slug(s)
 	return out

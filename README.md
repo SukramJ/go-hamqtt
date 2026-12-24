@@ -12,12 +12,11 @@ Zero third-party dependencies. Sits on
 [go-ha-catalog](https://github.com/SukramJ/go-ha-catalog) for Home Assistant's
 vocabulary.
 
-Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/adr/0070-shared-ha-discovery-model-module.md).
+Recorded as [openccu-loom ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/adr/0070-shared-ha-discovery-model-module.md).
 
-> **Status: v0.x.** openccu-loom and the bridges run on it; v1.0.0 is a
-> separate decision after the consumers have lifted onto the reviewed API.
-> Until then a minor release may break the API, each break with a migration
-> note in `CHANGELOG.md`. Pin an exact version.
+> **Status: v0.x.** v1.0.0 is a separate decision after the consumers have
+> moved onto the current API. Until then a minor release may break the API,
+> each break with a migration note in `CHANGELOG.md`. Pin an exact version.
 
 ## What is here
 
@@ -25,7 +24,7 @@ Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/ad
 | --- | --- |
 | `model` | `Device`, `Identity`, `Entity`, `Slot`, `Binding`, `State`, `Description` — and the capability interfaces |
 | `discovery` | the device-based bundle, the render pipeline, the validator, inspection and containment |
-| `topic` | the only place that turns a coordinate into a string |
+| `topic` | the only place that turns a coordinate into a topic string |
 | `payload` | `payload:"info\|config\|state"` struct-tag partitioning |
 | `publisher` | the runtime: discovery publishing, state, command routing, availability, orphan sweep, birth/LWT |
 | `publisher/gomqtt` | the adapter from a go-mqtt client to the runtime's transport: four constructors, with and without the MQTT 5.0 capabilities |
@@ -86,9 +85,9 @@ if err := discovery.CheckBundleAvailability(bundle, func(t string) bool {
 
 That check is the one thing this module cannot decide for a consumer. The
 default is exactly right for a bridge that publishes a per-device availability
-topic and catastrophic for one that does not — measured at 100 and 264
-permanently unavailable entities in two bridges that would have taken it — so
-the library asks rather than guesses.
+topic and catastrophic for one that does not — 100 and 264 permanently
+unavailable entities in two bridges that would have taken it (measured on
+2026-09-13) — so the library asks rather than guesses.
 
 ## Publishing
 
@@ -116,27 +115,28 @@ res, err := run.Sweep(ctx, publisher.SweepRequest{
 })
 ```
 
-Four facts it encodes, each measured rather than chosen:
+Four rules it encodes:
 
-- **Retract first, publish second.** Home Assistant refuses a device bundle
-  while a per-entity config for the same `unique_id` is still retained, and
+- **Retract first, publish second.** While a per-entity config is retained,
+  Home Assistant refuses the bundle's component with the same platform and
+  discovery id (the topic's node id and object id; the node id and the
+  component key in a bundle). That costs this component, not the bundle, and
   the refusal is a `WARNING` in its log and nothing else. It is symmetric, so
   the rollback needs the same care.
 - **The dedup store holds the bytes, not a digest** — the birth resync
   replays them. The gate over them is per connection, not per process: see
   `Runtime.Reset` and `publisher.Generational` below.
-- **The sweep recognises both topic forms.** Matching only
+- **The sweep recognises the device form as well.** Matching only
   `<prefix>/<platform>/<node>/<object>/config` makes every
   `<prefix>/device/<node>/config` invisible, and a broker keeps those forever.
 - **A will nobody reads is no will at all.** `Will()` returns the same topic
   and payloads `AnnounceOnline`/`AnnounceOffline` use, so the two halves
-  cannot drift apart — which is how two reference bridges ended up with an
-  inert LWT.
+  cannot drift apart.
 
 ## The runtime layer
 
-`Runtime` publishes discovery. Two more types publish and read everything
-else, and they are separate because they own different trees and must be able
+`Runtime` publishes discovery. The types below publish and read what is not
+discovery, and they are separate because they own different trees and must be able
 to fail apart: `Runtime` writes under the discovery prefix, which is Home
 Assistant's; the rest write in the consumer's own.
 
@@ -260,23 +260,23 @@ Seven more facts it encodes, each measured:
 
 - **A `Runtime` is a statement about one connection.** Everything it remembers
   is about what a broker holds, and at QoS 0 a successful publish only means
-  the bytes reached a socket. One bridge shipped the consequence: a round of
-  retractions was flushed to a dying connection and memoised as done, so the
-  retry after the reconnect re-sent `retractions re-sent = 0, document
-  published = true, configs still retained = 1` — and Home Assistant answers
-  that with one `WARNING [mqtt.entity] Received a conflicting MQTT discovery
-  message` and no entities. Rebuild the runtime per connection (a
-  `func() *publisher.Runtime` factory called from the connect hook), or call
-  `run.Reset()` there, or implement `publisher.Generational` on the transport
-  and it happens by itself.
+  the bytes reached a socket. The consequence, as measured on a connection
+  cut during a migration: a round of retractions was flushed to the dying
+  connection and memoised as done, so the retry after the reconnect re-sent
+  `retractions re-sent = 0, document published = true, configs still
+  retained = 1` — and Home Assistant answers that with one WARNING from
+  `mqtt.entity` about a conflicting discovery message, and no entities.
+  Rebuild the runtime per connection (a `func() *publisher.Runtime` factory
+  called from the connect hook), or call `run.Reset()` there, or implement
+  `publisher.Generational` on the transport and it happens by itself.
 - **A sweep's ownership rule can be safe by construction.**
   `SweepRequest.SelfClaimed` scopes a pass to the topics this process has
-  itself published. Every consumer that instead keyed ownership on a payload
-  field keyed it on `state_topic` — and `button` and `climate` payloads carry
-  none, 24 of 264 configs for one bridge, so the rule collapsed to a shared
-  prefix and a sibling instance's entities were deleted from a live Home
-  Assistant. The cost is stated rather than hidden: a claim list cannot clear
-  what an *earlier* process left behind.
+  itself published. A rule keyed on a payload field such as `state_topic`
+  does not reach a `button` or `climate` payload, which carries none (24 of
+  264 configs of one bridge, measured on 2026-09-13); falling back to a
+  shared prefix for those takes in a sibling instance's entities. The cost
+  is stated rather than hidden: a claim list cannot clear what an *earlier*
+  process left behind.
 - **`Reset` before the availability republish, or the fleet is lost.** The
   gate suppresses a flip it thinks the broker already has. A broker back
   without a persistent retained store holds nothing, and every entity then
@@ -285,16 +285,17 @@ Seven more facts it encodes, each measured:
   the entity unavailable for the moment in between, which an operator watching
   a restart reads as a fault.
 - **A retained `online` outliving its device is a ghost.** Home Assistant
-  reads it on every restart and the entity behind it stays permanently
-  available, showing the last value it ever saw. Retracting the discovery
-  config does not clear it — the two live in different trees.
+  subscribes to the availability topics its configs name
+  (`mqtt/entity.py:725-742`), so a later config that names this one again is
+  available at once, whether or not the device is there. Retracting the
+  discovery config does not clear it — the two live in different trees.
 - **Command handlers do not run on the read loop.** `go-mqtt` delivers inline
   on the goroutine that also decodes PUBACK, so a handler that publishes waits
   for an acknowledgement only that goroutine could deliver. The router owns
   workers for exactly this.
 - **State is retained, commands are not, and a retained command re-fires.**
-  Home Assistant never publishes a command retained; somebody's
-  `mosquitto_pub -r` does, and the broker replays it on every resubscribe.
+  Home Assistant publishes a command retained only where the config sets
+  `retain`; somebody's `mosquitto_pub -r` does it too, and the broker replays it on every resubscribe.
   `CommandConfig.DeliverRetained` is off by default.
 
 ## Checking a live deployment
@@ -315,16 +316,17 @@ bin/hacheck  < capture.ndjson    # one payload at a time, against the platform s
 bin/hadoctor < capture.ndjson    # the whole capture at once
 ```
 
-`hacheck` answers "is this payload legal", plus two wiring questions a single
-config can answer: an availability topic inside Home Assistant's own discovery
-tree (legal, never published, entity unavailable forever) and a command topic
-the same config also tells Home Assistant to read.
+`hacheck` answers "is this payload legal", plus two wiring questions a
+single config can answer: an availability topic inside Home Assistant's own
+discovery tree (a legal key and a legal topic, in a tree that is not the
+consumer's) and a command topic the same config also tells Home Assistant to
+read.
 
 `hadoctor` answers the questions that only exist between payloads:
 
 | | |
 | --- | --- |
-| `form-conflict` | one `unique_id` retained in **both** discovery forms — Home Assistant refuses the second with a `WARNING` and nothing else |
+| `form-conflict` | one `unique_id` retained in **both** discovery forms — Home Assistant refuses the later one, with a line in its log and nothing else |
 | `malformed-config` | a config payload that is not a JSON object |
 | `ignored-config` | a config on a topic Home Assistant never reads |
 | `command-echo` | a command topic something in the capture also publishes |
@@ -371,28 +373,27 @@ components is wrong. Read at core 2026.12.2 (whose schemas are built with
 
 | Home Assistant refuses… | for | where (`homeassistant/components/…`) |
 | --- | --- | --- |
-| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
+| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, an unknown key at the document's top level or in its `device`, `origin` or child-device blocks, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
 | **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:395-440`; `entity_category`: `mqtt/util.py:355-367` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
-| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`) |
+| **nothing** — it strips the key | an unknown key of a component, also inside its `availability` entries | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`); vacuum's keeps the key and nothing reads it |
 | **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/entity.py:547-572` |
 
 Three entry points follow from that:
 
-- **`discovery.Validate`** — unchanged, and guaranteed unchanged: it returns
-  exactly what it returned in v0.36.0 for every input, which a test checks
-  against the frozen implementation. Its verdict is all or nothing and
-  stricter than Home Assistant: it treats every finding as a reason to refuse
-  the document, and it counts stripped keys and the state-class warning as
-  issues. A consumer that withholds the document on any `Validate` error
-  withholds every entity of the device for a finding that costs Home
-  Assistant one entity, or none — which is how one consumer lost every entity
-  of every appliance over one timestamp sensor's `state_class`.
+- **`discovery.Validate`** — unchanged, and guaranteed unchanged: against one
+  go-ha-catalog version it returns what the v0.36.0 code returns, which a
+  test checks against the frozen implementation; a catalog bump can move it.
+  Its verdict is all or nothing and stricter than Home Assistant: it treats
+  every finding as a reason to refuse the document, and it counts stripped
+  keys and the state-class warning as issues. A consumer that withholds the
+  document on any `Validate` error withholds every entity of the device for
+  a finding that costs Home Assistant one entity, or none.
 - **`discovery.Inspect(b, opts) Findings`** — every finding with its `Scope`
   (`document` or `component`), the component key it is attributed to, a
   stable `FindingKind`, a `Severity` (`error`: Home Assistant refuses the thing
   in scope; `warning`: it accepts it and strips, rewrites or logs), the
   offending keys, and whether the warning is strippable. It also checks rules
-  `Validate` never did: entity category per platform, number bounds, a sensor
+  `Validate` never did, among them entity category per platform, number bounds, a sensor
   unit against its device class and state class, a non-numeric sensor with a
   unit, `last_reset_value_template`, and availability entry keys. Each
   `FindingKind` constant documents its classification and core reference.
@@ -450,8 +451,8 @@ keep publishing, because the composite's own discovery points at those topics.
 ## State encoding
 
 State topics carry a JSON envelope by default —
-`{"value": …, "available": …, "modified_at": …}` — and components reference it
-with a value template. That is the only shape that carries per-datapoint
+`{"value": …, "available": …}` — and components reference it
+with a value template. Of the three encodings it is the one that carries per-datapoint
 availability, which is what `model.LevelSelf` resolves against; the alternative
 needs a second topic per datapoint.
 
@@ -462,7 +463,7 @@ directly.
 
 ## The mqtt-smarthome 2.0 convention
 
-openccu-loom ADR 0083 moves all six consumers onto the
+The module supports the convention of openccu-loom ADR 0083, the
 [mqtt-smarthome 2.0](https://github.com/mqtt-smarthome/mqtt-smarthome/blob/master/SPEC.md)
 topic convention. Everything for it is additive and opt-in: a consumer that
 changes nothing publishes the same bytes as before.
@@ -478,7 +479,7 @@ changes nothing publishes the same bytes as before.
 | `topic.FunctionHA`, `SmartHome.HA`, `topic.IsReservedFunction` | the adapter function `<name>/ha/<item…>` for Home-Assistant-native documents that cannot be templated onto `status`/`set`. `IsFunction` deliberately does not report it — a consumer refusing an operator identifier that `IsFunction` accepts would otherwise stop starting for a site literally named `ha`; new guards call `IsReservedFunction` |
 | `discovery.StatusAttributesTemplate` | `{{ value_json.val \| tojson }}`: a status object's value as an entity's attributes |
 | `StdContext.AvailabilityFrom`, `discovery.BindingSlot` | `Availability` with the device level resolved from the entity's binding (or any slot) instead of the device UID, for a tree that keys `online` on the bare serial or MAC |
-| `Instance` | retained `<name>/info` (`name`, `version`, `spec`, `go`, `host`, `pid`, `started`, `maintenance`, project fields — static `Extra` and per-render `ExtraFunc`), `maintenance/set/loglevel`, `maintenance/set/restart` (any non-retained payload, empty included as she sends it; only when `Supervised` answers true), the project's own `maintenance/set/<key>` commands (`Commands`, such as a bridge's `report`), the project's own retained `maintenance/<item>` documents (`PublishMaintenance`, such as `maintenance/report`), retained `maintenance/stats` every 60 s with `rss` always present (`/proc` on Linux, the Go runtime's mapped memory elsewhere) |
+| `Instance` | retained `<name>/info` (`name`, `version`, `spec`, `go`, `host`, `pid`, `started`, `maintenance`, project fields — static `Extra` and per-render `ExtraFunc`), `maintenance/set/loglevel`, `maintenance/set/restart` (any non-retained payload, empty included, as a management tool such as hobbyquaker/she may send it; only when `Supervised` answers true), the project's own `maintenance/set/<key>` commands (`Commands`, such as a bridge's `report`), the project's own retained `maintenance/<item>` documents (`PublishMaintenance`, such as `maintenance/report`), retained `maintenance/stats` every 60 s with `rss` always present (`/proc` on Linux, the Go runtime's mapped memory elsewhere) |
 
 The device's `online` item is a status item like any other, so it is written
 with `PublishStatus`; an `online`/`offline` marker would not match what
@@ -574,4 +575,5 @@ nothing on the wire naming the cause.
 
 ## License
 
-MIT.
+MIT. Files with portions of another project name it in their head; see
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

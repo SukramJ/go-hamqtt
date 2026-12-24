@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -11,12 +11,11 @@ import (
 	"time"
 )
 
-// Decision 74 (HQ-P2-bound-02): Stop drains what it accepted on the
-// router's own budget, detached from the caller's context, then discards
+// Stop drains what it accepted on the router's own budget, detached from the caller's context, then discards
 // the rest and counts it. An ordinary stop within the budget still runs
 // every accepted command; a full queue of slow handlers cannot hold Stop
-// past budget + one handler. Before the fix a full queue (1 024 commands of
-// 50 ms) held Stop for 51 s.
+// past budget + one handler. Without the budget a full queue (1 024 commands
+// of 50 ms) holds Stop for 51 s.
 func TestStopDrainsOnABudget(t *testing.T) {
 	t.Parallel()
 	run := func(t *testing.T, cfg CommandConfig, commands int) (ran int64, dropped uint64, took time.Duration) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery
 
@@ -13,9 +13,9 @@ import (
 )
 
 // TestComponentKeyTypesMatchTheCatalog compares the Go type of every key
-// Component declares itself — the keys generate-check does not see, because
-// the generator leaves them out (script/genfields) — with the catalog type
-// of that key on every platform that has it (HQ-P1-gen-111).
+// Component declares itself — the keys generate-check does not see, because the
+// generator leaves them out (script/genfields) — with the catalog type of that
+// key on every platform that has it.
 //
 // The one accepted difference is text's min and max: core validates them
 // with cv.positive_int, a Coerce(int), and a float64 that holds an integer

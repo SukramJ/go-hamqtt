@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -31,10 +31,10 @@ var osProbes = supervisorProbes{
 // `maintenance/set/restart` is a restart rather than a stop. The answer is
 // evaluated once, on the first call, and kept.
 //
-// It is openccu-loom's detectSupervisedRestart, shared so the bridges do not
-// each write it again. The check is a cheap heuristic: it looks for markers
-// that the process's immediate parent or runtime is a supervisor, not for
-// the supervisor's restart policy. In order:
+// The answer is shared so that consumers need not each write it again. The
+// check is a cheap heuristic: it looks for markers that the process's
+// immediate parent or runtime is a supervisor, not for the supervisor's
+// restart policy. In order:
 //
 //   - envVar, the consumer's own explicit switch (e.g. `MTEC_SUPERVISED`):
 //     `1` or `true` answers true, `0` or `false` answers false, in any case.
@@ -50,8 +50,8 @@ var osProbes = supervisorProbes{
 //
 // The container signal is a known false positive: a container started
 // without a restart policy is detected as supervised, and a restart then
-// stops it for good. That is the trade loom made, because presence of the
-// marker is the usual case; setting envVar to `0` is the operator's way out.
+// stops it for good. The marker counts all the same, because a restart
+// policy is the usual case; setting envVar to `0` is the operator's way out.
 func DetectSupervised(envVar string) func() bool {
 	return sync.OnceValue(func() bool { return detectSupervised(envVar, osProbes) })
 }

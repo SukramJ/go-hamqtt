@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
@@ -12,12 +12,9 @@ import (
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
 
-// r3iValueCases holds, per key of coreValueRules, values the rule must
-// refuse and values it must accept (JSON literals, decoded as a discovery
-// payload is). The refusals were reached by no test before HQ-P3-test-03:
-// encodingProblem refusing every value and expiryProblem accepting a
-// negative one both left the whole package green.
-var r3iValueCases = map[string]struct{ refuse, accept []string }{
+// valueRuleCases holds, per key of coreValueRules, values the rule must refuse
+// and values it must accept (JSON literals, decoded as a discovery payload is).
+var valueRuleCases = map[string]struct{ refuse, accept []string }{
 	"qos": {
 		refuse: []string{`3`, `-1`, `"x"`, `"1__0"`, `[1]`, `null`},
 		accept: []string{`0`, `2`, `1.5`, `true`, `"1"`, `" 2 "`, `"0_1"`},
@@ -66,7 +63,7 @@ var r3iValueCases = map[string]struct{ refuse, accept []string }{
 	},
 }
 
-func r3iDecode(t *testing.T, s string) any {
+func decodeLiteral(t *testing.T, s string) any {
 	t.Helper()
 	var v any
 	if err := json.Unmarshal([]byte(s), &v); err != nil {
@@ -75,31 +72,31 @@ func r3iDecode(t *testing.T, s string) any {
 	return v
 }
 
-// Every rule in the table has at least one refusing and one accepting
-// case, and each case gets the verdict it names. A rule added to the table
-// without both is the class of HQ-P3-test-03: a refusal no test sees.
+// Every rule in the table has at least one refusing and one accepting case, and
+// each case gets the verdict it names. A rule added to the table without both
+// would have a refusal no test sees.
 func TestEveryCoreValueRuleHasARefusingAndAnAcceptingCase(t *testing.T) {
 	t.Parallel()
 	for key, rule := range coreValueRules {
-		c, ok := r3iValueCases[key]
+		c, ok := valueRuleCases[key]
 		if !ok || len(c.refuse) == 0 || len(c.accept) == 0 {
-			t.Errorf("rule %q: needs at least one refusing and one accepting case in r3iValueCases", key)
+			t.Errorf("rule %q: needs at least one refusing and one accepting case in valueRuleCases", key)
 			continue
 		}
 		for _, lit := range c.refuse {
-			if rule(r3iDecode(t, lit)) == "" {
+			if rule(decodeLiteral(t, lit)) == "" {
 				t.Errorf("rule %q accepts %s; core refuses it", key, lit)
 			}
 		}
 		for _, lit := range c.accept {
-			if msg := rule(r3iDecode(t, lit)); msg != "" {
+			if msg := rule(decodeLiteral(t, lit)); msg != "" {
 				t.Errorf("rule %q refuses %s (%s); core accepts it", key, lit, msg)
 			}
 		}
 	}
-	for key := range r3iValueCases {
+	for key := range valueRuleCases {
 		if coreValueRules[key] == nil {
-			t.Errorf("r3iValueCases names %q, which is not a rule of coreValueRules", key)
+			t.Errorf("valueRuleCases names %q, which is not a rule of coreValueRules", key)
 		}
 	}
 }
@@ -112,13 +109,13 @@ func TestEveryCoreValueRuleHasARefusingAndAnAcceptingCase(t *testing.T) {
 func TestCoreValueRulesRefuseThroughInspect(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"qos", "encoding", "expire_after"} {
-		c := r3iValueCases[key]
+		c := valueRuleCases[key]
 		verdict := func(lit string) Findings {
-			body := map[string]any{"state_topic": "s", "unique_id": "u", key: r3iDecode(t, lit)}
+			body := map[string]any{"state_topic": "s", "unique_id": "u", key: decodeLiteral(t, lit)}
 			return InspectBody(hacatalog.PlatformSensor, body, InspectOptions{}).Errors()
 		}
 		for _, lit := range c.refuse {
-			if !r3iHasKind(verdict(lit), KindKeyValue) {
+			if !hasKind(verdict(lit), KindKeyValue) {
 				t.Errorf("sensor %s %s: no key-value error; core refuses the entity", key, lit)
 			}
 		}
@@ -129,10 +126,10 @@ func TestCoreValueRulesRefuseThroughInspect(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"qos", "encoding", "message_expiry_interval"} {
-		c := r3iValueCases[key]
+		c := valueRuleCases[key]
 		verdict := func(lit string) Findings {
 			doc := map[string]any{
-				key:    r3iDecode(t, lit),
+				key:    decodeLiteral(t, lit),
 				"dev":  map[string]any{"ids": []any{"d"}},
 				"o":    map[string]any{"name": "p"},
 				"cmps": map[string]any{"t": map[string]any{"p": "sensor", "uniq_id": "u", "stat_t": "s"}},
@@ -140,7 +137,7 @@ func TestCoreValueRulesRefuseThroughInspect(t *testing.T) {
 			return InspectDocument(doc, InspectOptions{}).Errors()
 		}
 		for _, lit := range c.refuse {
-			if !r3iHasKind(verdict(lit), KindDocumentValue) {
+			if !hasKind(verdict(lit), KindDocumentValue) {
 				t.Errorf("document %s %s: no document-value error; core refuses the document", key, lit)
 			}
 		}
@@ -152,7 +149,7 @@ func TestCoreValueRulesRefuseThroughInspect(t *testing.T) {
 	}
 }
 
-func r3iHasKind(fs Findings, k FindingKind) bool {
+func hasKind(fs Findings, k FindingKind) bool {
 	for _, f := range fs {
 		if f.Kind == k {
 			return true
@@ -162,8 +159,8 @@ func r3iHasKind(fs Findings, k FindingKind) bool {
 }
 
 // The catalog's hvac_mode enum is the HVACMode member set of core 2026.12.2
-// (components/climate/const.py, read at the tag): the climate rule reads it,
-// and an empty or drifted table would let every modes value through.
+// (components/climate/const.py:24-47, read at the tag): the climate rule reads
+// it, and an empty or drifted table would let every modes value through.
 func TestHVACModesAreCores(t *testing.T) {
 	t.Parallel()
 	tables, err := loadInspectTables()

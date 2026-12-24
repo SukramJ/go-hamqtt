@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package model_test
 
@@ -144,8 +144,7 @@ func TestBasicSatisfiesEntity(t *testing.T) {
 	}
 }
 
-// TestIdentityValidity mirrors Home Assistant's own refusal to register a
-// device it cannot key.
+// TestIdentityValidity: an identity is valid when it yields a uid.
 func TestIdentityValidity(t *testing.T) {
 	t.Parallel()
 

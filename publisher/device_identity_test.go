@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
@@ -12,12 +12,12 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// Decision 75 (HQ-P2-data-58, -data-150): device identity is Home
-// Assistant's device registry's — two device blocks are one device when any
-// identifier or any connection (a MAC normalised by format_mac) is the same
+// Device identity is that of Home Assistant's device registry: two device
+// blocks are one device when any identifier or any connection (a MAC
+// normalised by format_mac) is the same
 // (helpers/device_registry.py:570-599, :1607-1634 at 2026.12.2). So two
 // documents of distinct devices sharing a MAC or an alternate identifier
-// would be merged into one device and the second is refused; the same
+// would become one device there, and this runtime refuses the second; the same
 // device republished with its identifiers reordered or its MAC in another
 // case is the same device and passes.
 func TestDeviceIdentityIsHomeAssistantsRegistryRule(t *testing.T) {

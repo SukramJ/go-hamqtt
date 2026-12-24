@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -14,7 +14,8 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// TestSmartHomePlanesAgree is the conformance invariant for the convention:
+// TestSmartHomePlanesAgree is the conformance invariant for the
+// mqtt-smarthome 2.0 convention:
 // every topic a config names is one some plane writes or subscribes. The
 // state topic is where PublishStatus writes, the command topic is the one the
 // router claims, and the two availability topics are the runtime's will and

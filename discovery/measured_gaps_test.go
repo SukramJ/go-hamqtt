@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package discovery_test
 
@@ -15,7 +15,7 @@ import (
 )
 
 // gapDevice and gapEntity are the measured consumer's shapes, kept minimal:
-// every test below reads one projected key, not a whole payload.
+// the tests below read single projected keys, not a whole payload.
 func gapDevice() *model.Device {
 	return &model.Device{
 		Identity: model.Identity{IDs: []model.Identifier{{Value: "openccu-loom_0001abc"}}},
@@ -60,10 +60,8 @@ func gapBody(t *testing.T, key string, e model.Entity) map[string]any {
 
 // TestLevelNoneProjectsNoAvailabilityAtAll is the daemon-status case: the
 // entity's state topic IS the bridge LWT, so gating it on that topic makes it
-// unavailable in exactly the situation it exists to report. Before LevelNone
-// the model answered every entity with a mode, so an empty level list still
-// projected `availability_mode: "all"` beside an absent list — and the
-// measured consumer cleared both fields again in a post-render Builder.
+// unavailable in exactly the situation it exists to report. Neither the list
+// nor `availability_mode` may reach the payload.
 func TestLevelNoneProjectsNoAvailabilityAtAll(t *testing.T) {
 	t.Parallel()
 
@@ -202,10 +200,10 @@ func TestOptimisticIsProjectedFromTheDescription(t *testing.T) {
 	}
 }
 
-// TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt. Home
-// Assistant's schemas are extra=REMOVE_EXTRA: a key on the wrong platform is
-// dropped with no error on the wire and no log line, so projecting it there
-// is invisible noise the validator would then report as a finding.
+// TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt. Home Assistant's
+// platform schemas, vacuum's apart, are extra=REMOVE_EXTRA: a key on the wrong
+// platform is dropped with no error on the wire and no log line, so projecting
+// it there is invisible noise the validator would then report as a finding.
 func TestOptimisticIsNotProjectedWhereTheSchemaDoesNotDeclareIt(t *testing.T) {
 	t.Parallel()
 

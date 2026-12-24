@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package topic_test
 
@@ -38,8 +38,8 @@ func TestSmartHomeNameFollowsSpecSection3(t *testing.T) {
 }
 
 // TestMultiLevelNameIsKeptAndFlagged: loom keeps an operator's `home/loom`
-// verbatim (ADR 0083) and needs to know it runs outside §3 to say so once.
-// Wildcards and empty levels stay refused — those would change what a
+// verbatim (openccu-loom ADR 0083) and needs to know it runs outside §3 to say
+// so once. Wildcards and empty levels stay refused — those would change what a
 // subscription matches, not just how a scan sees the instance.
 func TestMultiLevelNameIsKeptAndFlagged(t *testing.T) {
 	t.Parallel()
@@ -66,7 +66,7 @@ func TestMultiLevelNameIsKeptAndFlagged(t *testing.T) {
 }
 
 // TestSmartHomeGrammar pins every function's topic. Status, set and meta
-// share one item path (spec §3), which is what lets a consumer derive the
+// share one item path (mqtt-smarthome 2.0 §3), which is what lets a consumer derive the
 // command topic from the status topic it already knows.
 func TestSmartHomeGrammar(t *testing.T) {
 	t.Parallel()
@@ -90,8 +90,8 @@ func TestSmartHomeGrammar(t *testing.T) {
 }
 
 // TestEmptyItemRendersNothing: `<name>/status` alone is no topic of this
-// grammar (levels MUST NOT be empty), and the zero SmartHome names nothing.
-// "" is the module's spelling of "no such topic".
+// grammar (spec §3 allows no empty level), and the zero SmartHome names
+// nothing. "" is the module's spelling of "no such topic".
 func TestEmptyItemRendersNothing(t *testing.T) {
 	t.Parallel()
 
@@ -108,7 +108,7 @@ func TestEmptyItemRendersNothing(t *testing.T) {
 }
 
 // TestSlotItemPathFollowsDefaultOrder: scope, address, channel, bucket, path,
-// with the empty ones gone. These are ADR 0083's own before/after examples.
+// with the empty ones gone. The examples are those of openccu-loom ADR 0083.
 func TestSlotItemPathFollowsDefaultOrder(t *testing.T) {
 	t.Parallel()
 
@@ -182,8 +182,9 @@ func (l unifiLayout) State(s model.Slot) string   { return l.Status(l.item(s)...
 func (l unifiLayout) Command(s model.Slot) string { return l.Set(l.item(s)...) }
 
 // TestSmartHomePulsesAreStatusItems: occurrences live under `status` at the
-// channel's coordinate, and the per-type datapoint event — dropped by ADR
-// 0083, the type travels in `val` — is declined rather than invented.
+// channel's coordinate, and the per-type datapoint event — dropped by
+// openccu-loom ADR 0083, the type travels in `val` — is declined rather than
+// invented.
 func TestSmartHomePulsesAreStatusItems(t *testing.T) {
 	t.Parallel()
 

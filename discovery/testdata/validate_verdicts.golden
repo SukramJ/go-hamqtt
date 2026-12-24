@@ -5,7 +5,7 @@ inspect: availability entry without topic (mqtt/schemas.py:113): component error
 inspect: binary_sensor entity_category config is refused by the platform schema (mqtt/util.py:355-367, mqtt/binary_sensor.py:63): ok
 inspect: child device identifier declared twice (mqtt/schemas.py:319-350) refuses the document: ok
 inspect: child device identifier shared with the device (mqtt/schemas.py:319-350) refuses the document: ok
-inspect: child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106): ok
+inspect: child device without identifier cannot carry a component, is not encoded: warning: ok
 inspect: child_device in a device document's device block (mqtt/schemas.py:172-211) refuses the document: ok
 inspect: component assigned to an undeclared child device cannot be encoded: ok
 inspect: device without identifier (mqtt/schemas.py:133-140) refuses the document: 1 issues, 0 warnings

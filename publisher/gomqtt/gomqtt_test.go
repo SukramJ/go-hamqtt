@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package gomqtt
 
@@ -52,8 +52,7 @@ func (f *fakeClient) Unsubscribe(_ context.Context, filter string) error {
 
 // TestAdapterPassesEverythingThrough pins that the adapter is a translation
 // and nothing else — in particular that the QoS the runtime chose for a
-// retained discovery config reaches the client unchanged, which is the value
-// the four hand-written copies of this glue disagreed about.
+// retained discovery config reaches the client unchanged.
 func TestAdapterPassesEverythingThrough(t *testing.T) {
 	t.Parallel()
 	c := &fakeClient{}
@@ -193,12 +192,10 @@ func TestAdapterAttributedSubscribeReportsErrors(t *testing.T) {
 	}
 }
 
-// TestV311AdapterWithholdsTheV5Capabilities is the composition-root half of a
-// contradiction the v0.27.0–v0.29.0 review measured: the README said an
-// overlapping pair is "refused at registration with ErrAmbiguousRoutes" on
-// MQTT 3.1.1, while the shipped adapter statically implements
-// AttributingSubscriber whatever the wrapped client is talking — so the
-// overlap was accepted on both dialects and only Start failed.
+// TestV311AdapterWithholdsTheV5Capabilities pins that an overlapping pair is
+// refused at registration on MQTT 3.1.1. The general adapter implements
+// AttributingSubscriber statically, whatever the wrapped client is talking,
+// so with it the overlap is accepted on both dialects and only Start fails.
 //
 // A v3.1.1 link has no property block to carry a Subscription Identifier and
 // no No Local, and both facts are known before the first SUBSCRIBE. This
@@ -269,9 +266,9 @@ func TestSplitV311IsSplitWithoutTheClaims(t *testing.T) {
 	}
 }
 
-// TestSharedSubscriptionsCarryNoNoLocal: MQTT 5.0 forbids No Local on a
-// shared subscription [MQTT-3.8.3-4] and go-mqtt refuses to encode it, so a
-// `$share/` route never started on this adapter (HQ-P1-api-07).
+// TestSharedSubscriptionsCarryNoNoLocal: No Local is not allowed together
+// with `$share/` (MQTT 5.0 §3.8.3.1) and go-mqtt refuses to encode the pair,
+// so a shared route that asked for it would never start on this adapter.
 func TestSharedSubscriptionsCarryNoNoLocal(t *testing.T) {
 	t.Parallel()
 	c := &fakeClient{}

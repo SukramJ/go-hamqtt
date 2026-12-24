@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command hadoctor inspects a whole MQTT capture and reports what a single
@@ -18,9 +18,9 @@
 //
 //	mosquitto_sub -h broker -t '#' -v -W 5 | <to-ndjson> | hadoctor
 //
-// Feeding it only `homeassistant/#` is the one way to get a wrong answer
-// from it — every state topic would look unpublished — so it refuses to
-// report when the capture contains nothing but discovery topics.
+// Feeding it only `homeassistant/#` would give a wrong answer — every state
+// topic would look unpublished — so it refuses to report when the capture
+// contains nothing but discovery topics.
 //
 // What it reports, in the order the report leads with:
 //
@@ -44,8 +44,8 @@
 //
 // The capture is replayed: a later payload on a topic replaces an earlier
 // one and an empty payload clears it, as on the broker, so a capture of
-// live traffic is judged by what is retained at its end. See runtime.go for what each of the first two costs
-// when it ships.
+// live traffic is judged by what is retained at its end. See
+// runtime.go for what form-conflict and command-echo cost when they ship.
 package main
 
 import (
@@ -232,7 +232,7 @@ type entity struct {
 	// platform.
 	state string
 	// commands are the topics Home Assistant publishes to for this entity.
-	// Empty for a read-only entity, which is most of them.
+	// Empty for a read-only entity.
 	commands []string
 	// reads are every topic this entity tells Home Assistant to read, not
 	// just `state_topic`: a climate names one per role, a cover names its
@@ -303,7 +303,7 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		cfg := &config{form: topic.Form}
 		if topic.Form == dump.FormBundle {
 			// A document core refuses whole creates no entity, so none of
-			// its components is judged (pre-merge N7).
+			// its components is judged.
 			for _, f := range discovery.InspectDocument(raw, discovery.InspectOptions{}) {
 				if f.Scope == discovery.ScopeDocument && f.Severity == discovery.SeverityError {
 					c.retain(rec.Topic, &config{problem: &diagnosis{
@@ -316,8 +316,7 @@ func load(in io.Reader, prefix string) (*capture, error) {
 			cfg.frame = availabilityTopics(body)
 			// Each component as core builds it: the document's shared
 			// options (state and command topics among them) merged where
-			// the component sets none, then its topic base applied
-			// (HQ-P2-tool-52).
+			// the component sets none, then its topic base applied.
 			for _, dc := range discovery.DocumentComponents(raw) {
 				if len(dc.Body) <= 1 {
 					// A platform-only tombstone.

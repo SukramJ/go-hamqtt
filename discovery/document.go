@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
@@ -46,16 +46,17 @@ type DocumentComponent struct {
 	// lists and nested values below them may be shared with the input, so
 	// a caller that changes one in place copies it first.
 	Body map[string]any
-	// Inherited lists the shared options Body took from the document,
-	// sorted. A platform whose schema does not know one strips it
-	// silently (every platform's DISCOVERY_SCHEMA is REMOVE_EXTRA), so a
+	// Inherited lists the shared options Body took from the document, sorted.
+	// A platform whose schema does not know one strips it silently (vacuum's
+	// keeps it and nothing reads it, components/mqtt/vacuum.py:190-192), so a
 	// checker does not blame the component for it.
 	Inherited []string
 }
 
 // DocumentComponents returns the components of a device document — its own,
-// then each child device's, in the order core processes them — the way Home
-// Assistant builds each from the document (see [DocumentComponent]). body is
+// then each child device's, as core does, and within each sorted by id, since
+// a decoded object has no order — the way Home Assistant builds each from the
+// document (see [DocumentComponent]). body is
 // the document as decoded off the wire: abbreviated keys are expanded here,
 // so do not run [ExpandBody] first. The input is not modified.
 //
@@ -147,7 +148,7 @@ func documentComponents(doc map[string]any) []DocumentComponent {
 //
 // It applies the rules Home Assistant applies to the raw document before it
 // builds a component (components/mqtt/discovery.py:329-375,
-// schemas.py:88-345 at 2026.12.2), each a refusal of the whole document
+// schemas.py:88-350 at 2026.12.2), each a refusal of the whole document
 // ([ScopeDocument], [SeverityError]): a migration request is recognised
 // first and yields no finding (discovery.py:125-139, :361-362); then the
 // key sets of the document, its `device`, `origin` and each `child_devices`
@@ -281,7 +282,7 @@ func (in *inspector) documentFrame(doc map[string]any) bool {
 	// The document's own shared options (schemas.py:88-128, :297-311).
 	in.sharedValues(doc, refuse)
 
-	// components and child_devices (schemas.py:259-345).
+	// components and child_devices (schemas.py:261-350).
 	_, hasComps := doc["components"]
 	_, hasChildren := doc["child_devices"]
 	if !hasComps && !hasChildren {
@@ -313,7 +314,7 @@ func (in *inspector) documentFrame(doc map[string]any) bool {
 					"%s: %s is not a platform Home Assistant admits here; it refuses the whole document", id, quoteValue(comp["platform"])))
 				continue
 			}
-			// check_unique_id (schemas.py:269-275).
+			// check_unique_id (schemas.py:266-271).
 			if slices.Contains(m.EntityPlatforms, platform) && len(comp) > 1 {
 				if _, ok := coreString(comp["unique_id"]); !ok {
 					in.doc(KindUniqueIDMissing, id, SeverityError, []string{"unique_id"},
@@ -361,7 +362,7 @@ func (in *inspector) documentFrame(doc map[string]any) bool {
 			}
 		}
 	}
-	// validate_device_discovery_components (schemas.py:320-345).
+	// validate_device_discovery_components (schemas.py:319-350).
 	if d := duplicates(componentIDs); len(d) > 0 {
 		refuse([]string{"components"}, "component ids %s occur more than once over the device and its child devices", strings.Join(d, ", "))
 	}
@@ -510,9 +511,9 @@ func (in *inspector) sharedValues(doc map[string]any, refuse func([]string, stri
 // isMigration reports whether body is a migration request core handles
 // before any schema (_async_process_discovery_migration,
 // components/mqtt/discovery.py:125-139 at 2026.12.2): `migr_discvry` or
-// `migrate_discovery` truthy and nothing else. A request with other keys
-// fails MIGRATE_DISCOVERY_SCHEMA and is then validated as a document, which
-// refuses the key.
+// `migrate_discovery` equal to true (1 is, in Python) and nothing else. Any
+// other body with the key is then validated as a document, which refuses the
+// key.
 func isMigration(body map[string]any) bool {
 	v, long := body["migrate_discovery"]
 	n := len(body)
@@ -567,8 +568,8 @@ func stringList(v any) []string {
 	return out
 }
 
-// stringListStrict is EnsureList + [cv.string]: ok is false when an element
-// is null, a list or an object.
+// stringListStrict is [ensureList] with core's cv.string on each element: ok
+// is false when one is null, a list or an object.
 func stringListStrict(v any) ([]string, bool) {
 	var out []string
 	for _, e := range ensureList(v) {
@@ -589,8 +590,8 @@ func anyList(ss []string) []any {
 	return out
 }
 
-// duplicates is core's _duplicates: the values that occur more than once,
-// sorted.
+// duplicates is core's _duplicates (schemas.py:314-316 at 2026.12.2): each
+// repeated value once, sorted, here quoted for the message.
 func duplicates(values []string) []string {
 	count := map[string]int{}
 	for _, v := range values {

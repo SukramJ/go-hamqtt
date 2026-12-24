@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -90,17 +90,16 @@ func (b *cmdBroker) Unsubscribe(_ context.Context, filter string) error {
 // deliver drives one inbound message through the two fan-outs a command
 // actually survives, and returns the number of copies the broker produced.
 //
-// Both multiplications are real and they compose, which is the thing the
-// previous version of this fake got wrong by modelling only the first:
+// Both multiplications are real and they compose:
 //
 //   - The BROKER sends one copy of the message per matching subscription.
-//     MQTT 3.1.1 §4.7.3 and 5.0 §3.3.4 permit it and both Mosquitto and
-//     EMQX do it; it was measured against Mosquitto 2.1.2 on v3.1.1 and
-//     v5 alike, with two separate clients so No-Local is not in play.
-//   - The CLIENT then re-matches every arriving copy against its whole
-//     local filter list and calls EVERY matching handler, without
-//     correlating a copy with the subscription it arrived on
-//     (go-mqtt's TCPClient.dispatch).
+//     MQTT 3.1.1 §3.3.5 and 5.0 §3.3.4 permit it, and it was measured
+//     with Mosquitto 2.1.2 on v3.1.1 and v5 alike, with two separate
+//     clients so No-Local is not in play.
+//   - The CLIENT then re-matches every arriving copy without a
+//     Subscription Identifier against its whole local filter list and calls
+//     EVERY matching handler, without correlating a copy with the
+//     subscription it arrived on (go-mqtt v1.9.1 pump.go:863-960).
 //
 // So N overlapping routes cost N copies x N handler invocations, of which N
 // reach a handler — which is why the router refuses overlapping routes
@@ -113,7 +112,7 @@ func (b *cmdBroker) deliver(topic string, payload []byte, retained bool) int {
 // fanout is the two-stage delivery both Publish and deliver go through.
 func (b *cmdBroker) fanout(topic string, payload []byte, retained bool) (copies int) {
 	b.mu.Lock()
-	targets, run := r3iFanout(b.subs, topic, payload, retained)
+	targets, run := brokerFanout(b.subs, topic, payload, retained)
 	b.mu.Unlock()
 	// One copy per matching subscription; each copy visits every matching
 	// local handler.
@@ -226,7 +225,7 @@ func TestValidateFilter(t *testing.T) {
 		{"a/#/b", false},
 		{"a/b+/c", false},
 		{"a/#b", false},
-		// §4.8.2: the shared-subscription structure, and the wrapped
+		// MQTT 5.0 §4.8.2: the shared-subscription structure, and the wrapped
 		// filter validated exactly like a standalone one. These are the
 		// shapes that used to be accepted as ordinary literal levels
 		// and then routed nothing — see TestFilterRulesAgreeWithGoMQTT.
@@ -239,7 +238,7 @@ func TestValidateFilter(t *testing.T) {
 		{"$share//set", false},
 		{"$share/gr+p/set", false},
 		{"$share/grp/a/#/b", false},
-		// §1.5.4 applies to a filter as much as to a topic name.
+		// MQTT 5.0 §1.5.4 applies to a filter as much as to a topic name.
 		{"a/\x00/b", false},
 		{"a/\xff/b", false},
 	} {
@@ -268,11 +267,11 @@ func TestMatchFilter(t *testing.T) {
 		{"#", "a/b", true},
 		{"+/b", "a/b", true},
 		{"a/b", "a/b/c", false},
-		// §4.7.2: a leading wildcard must not reach the broker's own tree.
+		// MQTT 5.0 §4.7.2: a leading wildcard must not reach the broker's own tree.
 		{"#", "$SYS/broker/uptime", false},
 		{"+/broker", "$SYS/broker", false},
 		{"$SYS/#", "$SYS/broker", true},
-		// §4.8.2: the prefix is structural — a PUBLISH carries the real
+		// MQTT 5.0 §4.8.2: the prefix is structural — a PUBLISH carries the real
 		// topic — so only the wrapped filter matches.
 		{"$share/grp/sensors/+", "sensors/temp", true},
 		{"$share/grp/sensors/+", "$share/grp/sensors/temp", false},
@@ -306,10 +305,10 @@ func TestCommandRouterHandleRejectsBadRegistrations(t *testing.T) {
 	if err := r.Handle("+/b/set", rc.handle); !errors.Is(err, ErrAmbiguousRoutes) {
 		t.Errorf("unorderable overlap: %v, want ErrAmbiguousRoutes", err)
 	}
-	// An ORDERABLE overlap is refused too, and that is the S1 fix: a
+	// An ORDERABLE overlap is refused too: a
 	// specificity winner is picked per delivered copy of a message, not
 	// per message, so `a/week_profile/set` alongside `a/+/set` ran one
-	// message's handler twice against Mosquitto 2.1.2.
+	// message's handler twice, measured with Mosquitto 2.1.2.
 	if err := r.Handle("a/week_profile/set", rc.handle); !errors.Is(err, ErrAmbiguousRoutes) {
 		t.Errorf("orderable overlap: %v, want ErrAmbiguousRoutes", err)
 	}
@@ -453,10 +452,11 @@ func TestCommandRouterPayloadIsClonedForTheHandler(t *testing.T) {
 
 // TestCommandRouterOneHandlerPerMessage is the regression for the measured
 // double-dispatch, and it is the pair that reproduced it against Mosquitto
-// 2.1.2: `gh/+/+/+/+/set` and `gh/+/+/+/week_profile/set` overlap, the
-// broker sends one copy per matching subscription, and go-mqtt calls every
-// locally matching handler for each copy — so the specificity winner was
-// chosen once per COPY and the profile selection ran twice.
+// 2.1.2: `gh/+/+/+/+/set` and `gh/+/+/+/week_profile/set` overlap, the broker
+// sends one copy per matching subscription, and go-mqtt calls every locally
+// matching handler for each copy without a Subscription Identifier — so the
+// specificity winner was chosen once per COPY and the profile selection ran
+// twice.
 //
 // The router now refuses the pair, and what a consumer keeps instead is one
 // route per shape with the discrimination inside the handler. Both halves
@@ -511,8 +511,8 @@ func TestCommandRouterOneHandlerPerMessage(t *testing.T) {
 
 // TestCommandRouterRefusesEveryOverlapShape pins the disjointness rule
 // across the shapes a consumer actually writes, including the measured pair
-// (`ccu/+/+/set` with `ccu/+/PRESS_SHORT/set`) whose two handler runs held
-// the release.
+// (`ccu/+/+/set` with `ccu/+/PRESS_SHORT/set`) that ran two handlers for one
+// message.
 func TestCommandRouterRefusesEveryOverlapShape(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -786,13 +786,12 @@ func implHandlerRunsOffTheReadLoop(t *testing.T) {
 // dispatch promise: a burst on one topic is never reordered, and unrelated
 // topics do not wait for each other.
 //
-// The second half is what the earlier version of this test was missing. It
-// sent all 200 messages to ONE topic, which one worker delivers serially,
-// so the multi-worker premise was never exercised and hardcoding poolIndex
-// to 0 still passed it. Here each topic's first command parks until every
-// topic has one in flight, which only completes if the topics really landed
-// on different workers, and the barrier has a deadline so a serial pool
-// fails with a message rather than as a whole-binary timeout.
+// The second half needs several topics: a burst on ONE topic is delivered
+// serially by one worker, and hardcoding poolIndex to 0 would pass. Here each
+// topic's first command parks until every topic has one in flight, which only
+// completes if the topics really landed on different workers, and the barrier
+// has a deadline so a serial pool fails with a message rather than as a
+// whole-binary timeout.
 func TestCommandRouterPreservesOrderPerTopic(t *testing.T) {
 	t.Parallel()
 	const (
@@ -895,9 +894,9 @@ func TestCommandRouterHandlerContextDerivesFromLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("handle: %v", err)
 	}
-	// Start's own ctx is deliberately a different, live one: in the
-	// measured consumer Start is reachable from a config reload whose
-	// context dies when the reload returns.
+	// Start's own ctx is deliberately a different, live one: Start may be
+	// reached from a config reload whose context dies when the reload
+	// returns.
 	if err := r.Start(context.Background()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -933,12 +932,11 @@ func TestCommandRouterUsesNoLocalWhenTheTransportOffersIt(t *testing.T) {
 	}
 }
 
-// TestStateCommandDisjointness is the guard the reference implementation
-// learned the hard way. A broker fans a publish out to every matching
-// subscription INCLUDING the publisher's own, with the retain flag clear,
-// so a state topic any command filter matches is the consumer issuing
-// itself a command every time it reports state. In the measured case that
-// executed every program in the house on every boot.
+// TestStateCommandDisjointness pins the guard against a consumer commanding
+// itself. A broker fans a publish out to every matching subscription
+// INCLUDING the publisher's own, with the retain flag clear, so a state
+// topic any command filter matches is the consumer issuing itself a command
+// every time it reports state.
 func TestStateCommandDisjointness(t *testing.T) {
 	t.Parallel()
 	b := newCmdBroker()
@@ -1040,8 +1038,8 @@ func TestCommandAndStateTopicExtraction(t *testing.T) {
 	}
 
 	// The two command keys whose names do not end in `command_topic`. A
-	// consumer deriving subscriptions from the suffix alone ships a cover
-	// whose position slider does nothing.
+	// subscription list derived from the suffix alone leaves a cover with a
+	// position slider that does nothing.
 	cover := discovery.Component{
 		Platform: hacatalog.PlatformCover,
 		Fields:   discovery.CoverFields{SetPositionTopic: "gh/blind/position/set", PositionTopic: "gh/blind/position"},
@@ -1120,12 +1118,12 @@ func TestFiltersOverlap(t *testing.T) {
 // close is refused and SAID SO.
 //
 // "Did not run" alone is not assertable after close: no worker remains, so
-// a queue that silently accepted the job would satisfy it too — the old
-// version of this test could not fail. What distinguishes the two is the
-// warning, which is also the only evidence an operator would ever get. The
-// flush is watched from another goroutine for the same reason: a flush that
-// parked would otherwise surface as a whole-binary timeout, taking every
-// parallel test in the package down with it.
+// a queue that silently accepted the job would satisfy it too. What
+// distinguishes the two is the warning, which is also the only evidence an
+// operator would ever get. The flush is watched from another goroutine for
+// the same reason: a flush that parked would otherwise surface as a
+// whole-binary timeout, taking every parallel test in the package down with
+// it.
 func TestCommandPoolEnqueueAfterCloseDoesNotRun(t *testing.T) {
 	t.Parallel()
 	var dropped atomic.Uint64
@@ -1277,7 +1275,7 @@ func (h countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h countingHandler) WithGroup(string) slog.Handler { return h }
 
 // TestCommandRouterFailedStartRunsNoHandlerEvenWhenRollbackFails is the
-// regression for the second half of the S3 finding. Rollback is best effort
+// regression for what a failed rollback leaves open. Rollback is best effort
 // — a broker may refuse the UNSUBSCRIBE — so a failed Start can leave a
 // live subscription. What must not survive it is an OPEN gate: the failure
 // path used to clear `started` without setting `stopped`, so the live
@@ -1324,8 +1322,7 @@ func TestCommandRouterFailedStartRunsNoHandlerEvenWhenRollbackFails(t *testing.T
 
 	// And the router is closed for good, not merely un-started. Asserted
 	// separately because the two are told apart only here: the nil pool
-	// independently stops deliveries, so `stopped` being left false —
-	// measured to survive the suite in the v0.27.0–v0.29.0 review — is
+	// independently stops deliveries, so `stopped` being left false is
 	// invisible to the assertion above. A retryable Start is exactly what
 	// must not be offered while a subscription the rollback could not take
 	// down is still live on the broker.
@@ -1422,8 +1419,8 @@ func TestCommandRouterFailedStartReclaimsItsWorkers(t *testing.T) {
 	}
 }
 
-// TestCommandRouterStopDropsNothingItAccepted closes the window S10
-// suspected and this fixture confirmed: deliver used to read the stopped
+// TestCommandRouterStopDropsNothingItAccepted closes a window between the
+// gate check and the queue: deliver used to read the stopped
 // flag under the route lock, release it, and only then enqueue, so a Stop
 // completing in between discarded the command with a
 // `dropped_after_close` warning — contradicting Stop's promise that
@@ -1504,8 +1501,8 @@ func TestCommandRouterStopDropsNothingItAccepted(t *testing.T) {
 
 // filterCorpus enumerates the filter and topic shapes the two matchers can
 // disagree on: the wildcards, the empty level a leading/trailing/doubled
-// slash produces, the `$`-prefixed trees §4.7.2 protects, and the `$share`
-// levels §4.8.2 makes structural.
+// slash produces, the `$`-prefixed trees MQTT 5.0 §4.7.2 protects, and the
+// `$share` levels §4.8.2 makes structural.
 func filterCorpus() []string {
 	levels := []string{"a", "b", "+", "#", "", "$SYS", "$share", "grp"}
 	shapes := []string{
@@ -1535,8 +1532,8 @@ func filterCorpus() []string {
 // failure whose only evidence is a `publisher.command.unroutable` warning
 // per command. A differential enumeration over 7.84M (filter, topic) pairs
 // found exactly one disagreement class, for filters BOTH validators accept:
-// `$share`, which go-mqtt strips per §4.8.2 while this module matched it as
-// ordinary literal levels. ValidateFilter is what let those through — 109
+// `$share`, which go-mqtt strips per MQTT 5.0 §4.8.2 while this module
+// matched it as ordinary literal levels. ValidateFilter is what let those through — 109
 // shapes it accepted that protocol.ValidateTopicFilter rejects, all
 // $share-prefixed — and it checked neither valid UTF-8 nor U+0000.
 //
@@ -1812,10 +1809,9 @@ func (b *attrBroker) liveFilters() []string {
 }
 
 // TestCommandRouterAcceptsAnOrderedOverlapWhenDeliveriesAreAttributable is
-// the point of the whole feature: the pair that held v0.27.0's release —
-// a general command shape plus a special case for one parameter name — is
-// registerable again, and one published message still runs exactly one
-// handler.
+// the point of the whole feature: a general command shape plus a special
+// case for one parameter name can be registered together, and one published
+// message still runs exactly one handler.
 //
 // The broker really does make two copies (asserted, because a fixture that
 // made one would pass this test while modelling nothing), and the router
@@ -1865,9 +1861,9 @@ func TestCommandRouterAcceptsAnOrderedOverlapWhenDeliveriesAreAttributable(t *te
 	}
 }
 
-// TestCommandRouterDeliversInsideTheSubscribeWindow is the measured loss of
-// the v0.27.0–v0.29.0 review: a command that arrives while the routes are
-// still going out one at a time.
+// TestCommandRouterDeliversInsideTheSubscribeWindow pins that a command is
+// not lost when it arrives while the routes are still going out one at a
+// time.
 //
 // The router drops a copy that arrived for a route a more specific one
 // outranks, judged against the REGISTERED route set — which is not the set
@@ -2089,9 +2085,9 @@ func TestCommandRouterStartFailsWhenAttributionIsClaimedButNotDelivered(t *testi
 	}
 }
 
-// TestCommandRouterSpecificityPrefersTheExactRoute is a regression test for
-// the inversion the deleted specificity code shipped: `a/b` lost to
-// `a/b/#`, so an exactly-registered route never fired. The shorter filter
+// TestCommandRouterSpecificityPrefersTheExactRoute pins the order of a route
+// and the wildcard below it: were `a/b` to lose to `a/b/#`, an
+// exactly-registered route would never fire. The shorter filter
 // is the stricter claim — it matches its own depth and nothing deeper.
 func TestCommandRouterSpecificityPrefersTheExactRoute(t *testing.T) {
 	t.Parallel()
@@ -2278,9 +2274,8 @@ func TestCommandRouterResubscribeKeepsTheIdentifier(t *testing.T) {
 	}
 }
 
-// TestCompareSpecificity is the ordering itself, including the inversion
-// the deleted version shipped (`a/b` losing to `a/b/#`) and the pairs that
-// have no winner at all.
+// TestCompareSpecificity is the ordering itself, including `a/b` over
+// `a/b/#` and the pairs that have no winner at all.
 func TestCompareSpecificity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

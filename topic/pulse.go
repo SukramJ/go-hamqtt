@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package topic
 
@@ -8,14 +8,13 @@ import "sukramj.dev/go-hamqtt/model"
 // PulseKind names a topic that carries an occurrence rather than a value.
 //
 // [Layout] names the four topics a state machine needs — state, command,
-// availability, bridge — and a consumer that publishes pulses has four more.
-// The measured need is openccu-loom's: a keypress, a per-channel event
-// aggregate, an impulse and a device error, each a non-retained payload on a
-// topic of its own. With no vocabulary for them, a consumer reaching
-// `publisher.StatePublisher.Pulse` — which takes a plain topic string — had to
-// format those topics itself, outside the one package that is supposed to know
-// its topic tree, and beside a Layout that already knew every other segment of
-// it.
+// availability, bridge — and a consumer that publishes pulses has up to four
+// more: a keypress, a per-channel event aggregate, an impulse and a device
+// error, each a non-retained payload on a topic of its own. With no
+// vocabulary for them, a consumer reaching `publisher.StatePublisher.Pulse` —
+// which takes a plain topic string — had to format those topics itself,
+// outside the one package that is supposed to know its topic tree, and beside
+// a Layout that already knew every other segment of it.
 //
 // The kinds are named after the coordinates they address rather than after one
 // device family's wire protocol: a pulse is either per datapoint or per
@@ -98,10 +97,9 @@ func (k PulseKind) Valid() bool {
 // implementing one is the opt-out, so a new capability is additive by
 // construction" — and it is the only form under which a consumer that
 // publishes no pulses needs no change at all. A fifth method on Layout would
-// break every one of the six consumers' layouts at once, including the five
-// that have nothing to return, and an embedded default would answer for them
-// with a topic nobody publishes to: worse than a compile error, because it
-// looks like an answer.
+// break every existing layout at once, including those that have nothing to
+// return, and an embedded default would answer for them with a topic nobody
+// publishes to: worse than a compile error, because it looks like an answer.
 //
 // Consumers reach it through [PulseTopic] rather than by asserting, so the
 // declining case has one spelling instead of one per call site.

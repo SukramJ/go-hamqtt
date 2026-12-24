@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -39,12 +39,10 @@ func refusedWhole(fs discovery.Findings) bool {
 const controlDocument = `{"dev":{"ids":["d1"],"name":"Dev"},"o":{"name":"pub"},
  "cmps":{"t":{"p":"sensor","uniq_id":"d1_t","stat_t":"dev/t"}}}`
 
-// Each of these documents is refused WHOLE by Home Assistant core 2026.12.2
-// — DEVICE_DISCOVERY_SCHEMA and validate_device_discovery_components
-// (components/mqtt/schemas.py:88-345), run with core's own code by the
-// phase-2 verifier (HQ-P2-tool-50) — and InspectDocument must say so with
-// a document-scope error. Before the fix the tools ran the per-component
-// validator only and passed all of them.
+// Each of these documents is refused WHOLE by Home Assistant core 2026.12.2 —
+// DEVICE_DISCOVERY_SCHEMA and validate_device_discovery_components
+// (components/mqtt/schemas.py:89-350), measured by running core's own code —
+// and InspectDocument must say so with a document-scope error.
 func TestInspectDocumentRefusesWhatCoreRefusesWhole(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -105,12 +103,11 @@ func TestInspectDocumentSkipsAMigrationRequest(t *testing.T) {
 	}
 }
 
-// Core copies the document's shared options into every component that does
-// not set them, then applies the component's `~`
-// (components/mqtt/discovery.py:395-418, :683, :735 at 2026.12.2). A
-// sensor that inherits its state_topic is not missing one, and a shared
-// topic written relative to a component's base resolves against it
-// (HQ-P2-tool-52).
+// Core copies the document's shared options into every component that does not
+// set them, then applies the component's `~`
+// (components/mqtt/discovery.py:395-417, :683, :735 at 2026.12.2). A sensor
+// that inherits its state_topic is not missing one, and a shared topic written
+// relative to a component's base resolves against it.
 func TestDocumentComponentsInheritSharedOptions(t *testing.T) {
 	t.Parallel()
 	doc := decodeDoc(t, `{"stat_t":"~/s","cmd_t":"dev/set","avty_t":"dev/a",
@@ -140,12 +137,11 @@ func TestDocumentComponentsInheritSharedOptions(t *testing.T) {
 	}
 }
 
-// Per-entity refusals core makes by value that Inspect did not model
-// (HQ-P2-disc-57, -disc-62): topic validators (components/mqtt/util.py:253-338),
-// qos, cv.string on a list, expire_after, text sizes (text.py:61-69), and
-// in the per-entity form the device and origin blocks (schemas.py:171-221,
-// discovery.py:378-392). Each must be an error on the entity; the self
-// via_device a warning.
+// Per-entity refusals core makes by value: topic validators
+// (components/mqtt/util.py:253-339), qos, cv.string on a list, expire_after,
+// text sizes (text.py:62-69), and in the per-entity form the device and origin
+// blocks (schemas.py:171-221, discovery.py:378-392). Each must be an error on
+// the entity; the self via_device a warning.
 func TestInspectBodyAppliesCoreValueValidators(t *testing.T) {
 	t.Parallel()
 	type tc struct {
@@ -209,9 +205,8 @@ func TestInspectBodyAppliesCoreValueValidators(t *testing.T) {
 	}
 }
 
-// ExpandBody copies only the maps it rewrites (HQ-P2-bound-55 part 3): a
-// subtree core never expands is shared with the input, not deep-copied,
-// and the input is still not modified.
+// ExpandBody copies only the maps it rewrites: a subtree core never expands is
+// shared with the input, not deep-copied, and the input is still not modified.
 func TestExpandBodySharesWhatItDoesNotRewrite(t *testing.T) {
 	t.Parallel()
 	big := map[string]any{"k": strings.Repeat("v", 16)}
@@ -234,9 +229,8 @@ func TestExpandBodySharesWhatItDoesNotRewrite(t *testing.T) {
 	}
 }
 
-// A numeric `~` is rendered as core's f-string renders it where a decoded
-// JSON value can tell (HQ-P2-disc-61): Python prints 1e+20 and 1.5e-05,
-// where Go's plain formatting gave every digit.
+// A numeric `~` is rendered as core's f-string renders it where a decoded JSON
+// value can tell: Python prints 1e+20 and 1.5e-05, not every digit.
 func TestNumericTopicBaseFollowsPython(t *testing.T) {
 	t.Parallel()
 	for base, want := range map[float64]string{1e20: "1e+20/s", 1.5e-05: "1.5e-05/s", 2.5: "2.5/s", 7: "7/s"} {
@@ -247,13 +241,12 @@ func TestNumericTopicBaseFollowsPython(t *testing.T) {
 	}
 }
 
-// Values core's coercions accept are not refused (pre-merge P2-L1, N1, N5):
-// a connection with more than two elements (probatio.Length(2) is a
-// minimum), qos "01" / "+1" (Coerce(int)), message_expiry_interval true
-// (isinstance(True, int)), expire_after -0.5 (truncated to 0), both
-// migration keys at once, and a shared option the platform does not know
-// (stripped silently). And vacuum's state_topic is a publish topic
-// (components/mqtt/vacuum.py:180 at 2026.12.2).
+// Values core's coercions accept are not refused: a connection with more than
+// two elements (probatio.Length(2) is a minimum), qos "01" / "+1"
+// (Coerce(int)), message_expiry_interval true (isinstance(True, int)),
+// expire_after -0.5 (truncated to 0), both migration keys at once, and a shared
+// option the platform does not know (stripped). And vacuum's state_topic is a
+// publish topic (components/mqtt/vacuum.py:180 at 2026.12.2).
 func TestCoreCoercionsAreNotRefused(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{

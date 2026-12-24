@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -18,7 +18,7 @@ import (
 // TestARetractionInFlightAcrossAResetIsSentAgain: a call whose retraction
 // is in flight while another call notices the new connection and resets
 // must not record that retraction as done for the new connection — it may
-// have gone to the dying socket (HQ-P1-conc-51).
+// have gone to the dying socket.
 func TestARetractionInFlightAcrossAResetIsSentAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -61,7 +61,7 @@ func TestARetractionInFlightAcrossAResetIsSentAgain(t *testing.T) {
 
 // TestAComponentRepublishedBetweenTwoDocumentsIsRetractedAgain: bundle →
 // component → bundle on one connection; the per-entity config the component
-// call wrote must be retracted before the second document (HQ-P1-conc-52).
+// call wrote must be retracted before the second document.
 func TestAComponentRepublishedBetweenTwoDocumentsIsRetractedAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -105,7 +105,7 @@ func keptFixture(t *testing.T, f *fakeTransport, r *Runtime) string {
 
 // TestAFailedDocumentKeepsWhatTheRetainedOneWithholds: until the new
 // document is on the broker, the old one is what Home Assistant reads, and
-// the per-entity config it withholds must survive a sweep (HQ-P1-err-50).
+// the per-entity config it withholds must survive a sweep.
 func TestAFailedDocumentKeepsWhatTheRetainedOneWithholds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -127,7 +127,7 @@ func TestAFailedDocumentKeepsWhatTheRetainedOneWithholds(t *testing.T) {
 	}
 	f.mu.Unlock()
 	// The supersede step retracts the newly published component's old
-	// config; seed it back so the sweep has the case the row measured.
+	// config; seed it back so the sweep has a config to spare.
 	if _, err := r.PublishBundle(ctx, b); !errors.Is(err, errBrokerGone) {
 		t.Fatalf("PublishBundle = %v, want the document failure", err)
 	}
@@ -144,7 +144,7 @@ func TestAFailedDocumentKeepsWhatTheRetainedOneWithholds(t *testing.T) {
 }
 
 // TestRetractingADocumentReleasesWhatItKept: a removed device's withheld
-// per-entity configs are no longer spared by the sweep (HQ-P1-disc-50).
+// per-entity configs are no longer spared by the sweep.
 func TestRetractingADocumentReleasesWhatItKept(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -176,8 +176,7 @@ func TestRetractingADocumentReleasesWhatItKept(t *testing.T) {
 	}
 }
 
-// TestPublishBundleRefusesANodeIDHomeAssistantIgnores: without Contain too
-// (HQ-P1-disc-51).
+// TestPublishBundleRefusesANodeIDHomeAssistantIgnores: without Contain too.
 func TestPublishBundleRefusesANodeIDHomeAssistantIgnores(t *testing.T) {
 	t.Parallel()
 	for _, id := range []string{"", "a b", "dev/1", "dev+"} {
@@ -193,8 +192,7 @@ func TestPublishBundleRefusesANodeIDHomeAssistantIgnores(t *testing.T) {
 	}
 }
 
-// TestRetractSkipsAnEmptyTopic: one rule with StatePublisher.Evict
-// (HQ-P1-err-51).
+// TestRetractSkipsAnEmptyTopic: one rule with StatePublisher.Evict.
 func TestRetractSkipsAnEmptyTopic(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -206,9 +204,9 @@ func TestRetractSkipsAnEmptyTopic(t *testing.T) {
 	}
 }
 
-// TestADocumentCollidingWithAnotherDeviceIsRefused is decision 69's check
-// (HQ-P1-data-161): UniqueID joins its parts with `_`, so ("a_b", "c") and
-// ("a", "b_c") meet, and two device ids can slug to one node id.
+// TestADocumentCollidingWithAnotherDeviceIsRefused: UniqueID joins its parts
+// with `_`, so ("a_b", "c") and ("a", "b_c") meet, and two device ids can
+// slug to one node id.
 func TestADocumentCollidingWithAnotherDeviceIsRefused(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -249,7 +247,7 @@ func TestADocumentCollidingWithAnotherDeviceIsRefused(t *testing.T) {
 
 // TestConcurrentCollidingDocumentsCannotBothPass: the claims are reserved
 // before the publish, so of two concurrent documents sharing a unique id
-// exactly one reaches the broker (pre-merge M1).
+// exactly one reaches the broker.
 func TestConcurrentCollidingDocumentsCannotBothPass(t *testing.T) {
 	t.Parallel()
 	for range 200 {
@@ -286,7 +284,7 @@ func TestConcurrentCollidingDocumentsCannotBothPass(t *testing.T) {
 
 // TestASupersededDocumentReleasesItsClaims: PublishComponent retracts the
 // document through the supersede step, which must release what it kept and
-// claimed (pre-merge M2).
+// claimed.
 func TestASupersededDocumentReleasesItsClaims(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -17,7 +17,7 @@ import (
 // produce; go-mqtt's Subscribe returns on the SUBACK and the retained
 // copies arrive on the read loop afterwards, which is the other. A runtime
 // that only worked when the replay landed before Subscribe returned would
-// pass every other test of this package (HQ-P3-test-05).
+// pass every other test of this package.
 
 func TestSweepWithDeliveryAfterReturn(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package main
@@ -12,8 +12,7 @@ import (
 // A component inherits the document's shared state topic, also through its
 // own topic base (components/mqtt/discovery.py:395-418, :683, :735 at
 // 2026.12.2), so a shared state topic nothing publishes is a dead state
-// topic of that component (HQ-P2-tool-52: before the fix hadoctor saw no
-// state topic and reported nothing).
+// topic of that component.
 func TestAnInheritedStateTopicIsJudged(t *testing.T) {
 	t.Parallel()
 	for name, doc := range map[string]string{
@@ -34,7 +33,7 @@ func TestAnInheritedStateTopicIsJudged(t *testing.T) {
 }
 
 // A document Home Assistant refuses whole creates no entity: hadoctor
-// reports it as malformed and judges none of its components (pre-merge N7).
+// reports it as malformed and judges none of its components.
 func TestARefusedDocumentHasNoEntities(t *testing.T) {
 	t.Parallel()
 	c, err := load(strings.NewReader(lines(

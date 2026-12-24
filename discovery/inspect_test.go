@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -15,9 +15,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// inspectBundle is a device with one component of each platform the new
-// rules look at, every one of them clean, so a case can break exactly one
-// thing and see only that finding.
+// inspectBundle is a device whose components are all clean, so a case can break
+// exactly one thing and see only that finding.
 func inspectBundle() *discovery.Bundle {
 	return &discovery.Bundle{
 		NodeID: "dishwasher_1",
@@ -71,9 +70,10 @@ type want struct {
 	strip     bool
 }
 
-// inspectCases is every finding kind with the Home Assistant core
-// (2026.12.2) reference that decides its scope and severity. The same
-// table feeds the containment tests and the Validate-equivalence corpus.
+// inspectCases are bundles with the findings Inspect must give and the Home
+// Assistant core (2026.12.2) reference that decides their scope and severity.
+// The same table feeds the containment tests and the Validate-equivalence
+// corpus.
 var inspectCases = []struct {
 	name string
 	edit func(b *discovery.Bundle)
@@ -107,7 +107,7 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106)",
+		name: "child device without identifier cannot carry a component, is not encoded: warning",
 		edit: func(b *discovery.Bundle) {
 			b.ChildDevices = []discovery.ChildDeviceInfo{{Name: "Rack"}}
 		},
@@ -411,11 +411,10 @@ func TestInspectUnencodableComponent(t *testing.T) {
 		[]want{{"door", discovery.KindUnencodable, discovery.ScopeDocument, discovery.SeverityError, false}})
 }
 
-// TestInspectReportsTheHomeconnectCaseAsAWarning is the case that cost
-// go-homeconnect2mqtt 0.15.0 every entity of every appliance: Validate
-// reports `state_class: measurement` on a `timestamp` sensor as a blocking
-// issue, and a consumer withholding the document on it lost the device.
-// Home Assistant only logs a warning (sensor/entity.py:547-572 at 2026.12.2).
+// TestInspectReportsTheHomeconnectCaseAsAWarning: Validate reports
+// `state_class: measurement` on a `timestamp` sensor as a blocking issue, and a
+// consumer withholding the document on it loses the device. Home Assistant only
+// logs a warning (sensor/entity.py:547-572 at 2026.12.2).
 func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	t.Parallel()
 	b := homeconnectBundle()
@@ -486,8 +485,8 @@ func TestNonNumericSensorClassesMatchCore(t *testing.T) {
 	}
 }
 
-// homeconnectBundle is the shape go-homeconnect2mqtt 0.15.0 published: many
-// clean components and one timestamp sensor with a measurement state class.
+// homeconnectBundle is the shape of a go-homeconnect2mqtt document: many clean
+// components and one timestamp sensor with a measurement state class.
 func homeconnectBundle() *discovery.Bundle {
 	b := inspectBundle()
 	b.Components["finish"] = discovery.Component{

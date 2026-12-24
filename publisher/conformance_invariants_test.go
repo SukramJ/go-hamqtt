@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -95,13 +95,11 @@ func TestConformanceStateTopicSurvivesTheRoundTripThroughTheBroker(t *testing.T)
 // `command_topic` a config advertises must be matched by a filter the
 // consumer subscribes, and no `state_topic` may be.
 //
-// The second half is the load-bearing one and it is a measured defect, not a
-// hypothetical. A broker delivers a client's own publishes back to it — the
-// consumers subscribe without MQTT 5's No-Local — so a state topic covered by
-// a command filter is a write the process performs on itself. The reference
-// implementation mirrored a program's state onto its own trigger topic: the
-// echo ran the program on every boot, on every republish and once per freshly
-// discovered program, with nothing in the logs saying so.
+// The second half is the load-bearing one. A broker delivers a client's own
+// publishes back to it unless it subscribed with MQTT 5's No Local, so a
+// state topic covered by a command filter is a write the process performs on
+// itself: a program's state mirrored onto its own trigger topic would run the
+// program on every publish, with nothing in the logs saying so.
 // [ErrStateCommandCollision] is the state plane's guard for it; this test is
 // what proves the guard is armed with the filters the consumer really
 // installs.
@@ -190,12 +188,9 @@ func TestConformanceStateAndCommandTopicsAreDisjoint(t *testing.T) {
 // Three strings have to be the same and they are produced by three different
 // objects: [topic.Layout.Bridge] writes it into the config,
 // [Config.StatusTopic] is what the runtime announces on, and the client's
-// CONNECT carries whatever [Runtime.Will] returned. Two reference bridges got
-// this wrong in opposite directions — one publishes its status inside Home
-// Assistant's own birth tree, two configure a will no entity references — and
-// in both cases the broker dutifully writes `offline` on a hard crash while
-// every entity in Home Assistant stays available forever, showing the last
-// value it ever saw.
+// CONNECT carries whatever [Runtime.Will] returned. Where they differ, the
+// broker writes `offline` on a hard crash while every entity in Home
+// Assistant stays available forever, showing the last value it ever saw.
 func TestConformanceBridgeAvailabilityIsTheRuntimeStatusTopic(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()
@@ -269,10 +264,10 @@ func TestConformanceDeviceAvailabilityIsWhereTheAvailabilityPlaneWrites(t *testi
 // `hadoctor` exists to find on a live broker, asserted here before anything
 // ships.
 //
-// Every topic a retained config points at — its state topic and every entry
-// of its availability list — must be a topic some plane of this process
-// actually writes. An availability source that never publishes is not
-// neutral: under `availability_mode: all`, the default, the entity stays
+// Every topic a retained config points at — its state topic and every entry of
+// its availability list — must be a topic some plane of this process actually
+// writes. An availability source that never publishes is not neutral: under
+// `availability_mode: all`, this module's default, the entity stays
 // unavailable, and the only evidence is its absence from the dashboard.
 func TestConformanceNoConfigNamesATopicNothingPublishes(t *testing.T) {
 	f := newFleet(t)
@@ -296,12 +291,9 @@ func TestConformanceNoConfigNamesATopicNothingPublishes(t *testing.T) {
 // this process writes for its own availability lands under the discovery
 // prefix.
 //
-// The measured defect: one bridge publishes its status at
-// `<discovery_prefix>/status/lwt`, inside Home Assistant's own birth tree.
-// It is both in the wrong place and inert, and it is invisible from the code
-// that contains it because the string is assembled from a base the operator
-// configures. The prefix also means the orphan sweep's own `<prefix>/#`
-// snapshot would see it, which is a second way for the same mistake to bite.
+// A status topic such as `<discovery_prefix>/status/lwt` would sit inside
+// Home Assistant's own birth tree, and the code would not show it, because
+// the string is assembled from a base the operator configures.
 func TestConformanceAvailabilityLivesOutsideTheDiscoveryTree(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()
@@ -421,9 +413,8 @@ func TestConformanceAvailabilityGateWithoutResetLosesTheWholeFleet(t *testing.T)
 // TestConformanceBirthReplaysDiscoveryAndNotState pins what Home Assistant's
 // birth message is and is not a trigger for.
 //
-// The birth says Home Assistant restarted. Its retained configs survive that,
-// but it does not reliably re-read them across every addon reload, so the
-// discovery plane replays. The broker's retained state survived too — Home
+// The birth says Home Assistant is ready again. The discovery plane replays,
+// so that a config the broker lost comes back. The broker's retained state survived too — Home
 // Assistant re-subscribes and gets it — so a state replay on the same trigger
 // is a fleet-wide write that changes nothing. The two counterparts exist for
 // different events and wiring them together is the mistake this pins against.
@@ -472,12 +463,10 @@ func TestConformanceBirthReplaysDiscoveryAndNotState(t *testing.T) {
 // three planes.
 //
 // Retracting the discovery config is what removes the entity, and it is not
-// enough. A retained `online` that outlives the device it describes is read
-// by Home Assistant on every restart and the entity behind it stays
-// permanently available, showing the last value it ever saw; a retained state
-// value behind a retracted config is the same ghost with a number on it. The
-// three trees are separate and the broker keeps handing out whatever is left
-// in each.
+// enough. A retained `online` and a retained state value outlive it, and a
+// config that names their topics again shows the entity available at once with
+// the old value. The three trees are separate and the broker keeps handing out
+// whatever is left in each.
 //
 // The order is asserted too: the config goes first. Clearing availability
 // first only makes the entity unavailable for the moment in between, which an
@@ -545,12 +534,12 @@ func TestConformanceRetractionLeavesNoGhost(t *testing.T) {
 // only ever clears what this process itself wrote.
 //
 // Between those two correct decisions sat a ghost. On the boot after a device
-// was removed while the daemon was down, the sweep found the orphan config
-// and retracted it, the availability plane's memory was empty, and the
-// retained `online` beside the config survived — so Home Assistant kept a
-// device that no longer exists permanently available, showing its last value.
-// The sweep was also the LAST moment it could be found: the config body names
-// the availability topic, and the sweep used to discard the payload it read.
+// was removed while the daemon was down, the sweep found the orphan config and
+// retracted it, the availability plane's memory was empty, and the retained
+// `online` beside the config survived, to make the entity of any later config
+// on that topic available at once. The sweep was also the LAST moment it could
+// be found: the config body names the availability topic, and the sweep used
+// to discard the payload it read.
 //
 // [SweepRequest.Inspect] is what closes it. This test drives the composition
 // the doc comment prescribes: collect during the pass, retract after it
@@ -650,12 +639,9 @@ func availabilityTopicsOfBody(t *testing.T, body []byte) []string {
 // documented moment — after the boot snapshot — touches nothing this process
 // published, in any tree.
 //
-// The ordering rule has a measured cost behind it: a sweep that ran before a
-// plane had published judged that plane's whole fleet to be orphans and
-// deleted it, once per boot, with nothing left to re-declare it. The
-// complementary risk is the wildcard itself: `<prefix>/#` sees the birth
-// topic and, for a consumer that made the measured mistake of putting its own
-// status inside the discovery tree, would see that too.
+// The order matters: a sweep that runs before a plane has published judges
+// that plane's whole fleet to be orphans and deletes it, once per boot, with
+// nothing left to re-declare it.
 func TestConformanceSweepSparesEveryLiveTopic(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()

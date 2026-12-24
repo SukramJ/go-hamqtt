@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package topic_test
 
@@ -12,12 +12,11 @@ import (
 	"sukramj.dev/go-hamqtt/topic"
 )
 
-// slugGolden pins Slug byte for byte. Its output is a node id, an object id
-// and part of a unique id in every consumer on the discovery defaults, and
-// Home Assistant has no migration for either: a changed output is a new
-// device or entity beside the old one. Owner decision 69 keeps Slug frozen;
-// a row here changes only together with a CHANGELOG entry that says who
-// moves.
+// slugGolden pins Slug byte for byte. Its output is a node id, an object id and
+// part of a unique id in every consumer on the discovery defaults, and Home
+// Assistant has no migration for either: a changed output is a new device or
+// entity beside the old one. Slug is frozen for that reason; a row here changes
+// only together with a CHANGELOG entry that says who moves.
 var slugGolden = []struct{ in, want string }{
 	{"", "x"},
 	{" ", "x"},

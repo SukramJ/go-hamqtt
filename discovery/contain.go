@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package discovery
 
@@ -26,8 +26,8 @@ type ContainOptions struct {
 	Ignore map[string]bool
 	// StripWarnings removes the keys of every strippable warning — an
 	// unknown key and an extra key in an availability entry. Home Assistant
-	// drops each of them itself, so the document it ends up with is the
-	// same; what changes is that the payload says so. A state class
+	// drops or ignores each of them itself, so the entity it ends up with is
+	// the same; what changes is that the payload says so. A state class
 	// impossible for its device class is a warning but not strippable:
 	// Home Assistant keeps it and compiles statistics for it, so removing
 	// it would end the entity's statistics. False leaves them in place.

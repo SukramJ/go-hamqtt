@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -38,14 +38,13 @@ func componentJSON(t *testing.T, c discovery.Component) string {
 	return string(raw)
 }
 
-// TestContainPublishesTheHomeconnectDocument is the regression the whole
-// release exists for. go-homeconnect2mqtt 0.15.0 withheld every appliance's
-// document because Validate refused one component's `state_class` for its
-// `device_class: timestamp`. Home Assistant only logs a warning about that
-// (sensor/entity.py:547-572 at 2026.12.2), so containment withholds nothing:
-// every component is published. The state class is kept even with
-// StripWarnings: Home Assistant keeps it too and compiles statistics for it,
-// so stripping it would end the entity's statistics (HQ-P1-disc-103).
+// TestContainPublishesTheHomeconnectDocument: Validate refuses one component's
+// `state_class` for its `device_class: timestamp`, and a consumer that
+// withholds the document on it loses the whole appliance. Home Assistant only
+// logs a warning about that (sensor/entity.py:547-572 at 2026.12.2), so
+// containment withholds nothing: every component is published. The state class
+// is kept even with StripWarnings: Home Assistant keeps it too and compiles
+// statistics for it, so stripping it would end the entity's statistics.
 func TestContainPublishesTheHomeconnectDocument(t *testing.T) {
 	t.Parallel()
 	in := homeconnectBundle()

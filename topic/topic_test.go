@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package topic_test
 
@@ -10,10 +10,9 @@ import (
 	"sukramj.dev/go-hamqtt/topic"
 )
 
-// TestSlugTransliteratesUmlauts is the defect one reference bridge shipped by
-// omitting this step: "Größe" slugged to "gr_e", diverging from its sibling
-// projects. The ae/oe/ue/ss expansion is the family's convention; Home
-// Assistant's own slugify (python-slugify 9.1.3) writes "grosse".
+// TestSlugTransliteratesUmlauts: without the expansion "Größe" would slug to
+// "gr_e". ae/oe/ue/ss is the family's convention; Home Assistant's own slugify
+// (python-slugify 9.2.0) writes "grosse".
 func TestSlugTransliteratesUmlauts(t *testing.T) {
 	t.Parallel()
 
@@ -52,7 +51,7 @@ func TestSlugProducesLegalSegments(t *testing.T) {
 }
 
 // TestSlugNeverReturnsEmpty guards the discovery topic: an empty segment
-// produces a path Home Assistant ignores without a word.
+// produces a topic Home Assistant refuses.
 func TestSlugNeverReturnsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -174,9 +173,9 @@ func TestUnsetBucketDropsTheSegment(t *testing.T) {
 	}
 }
 
-// TestScopeRendersAboveTheDevice covers the segments a consumer puts between
-// the root and the device: openccu-loom has two (a CCU name and a wire
-// interface), go-unifi2mqtt one (a site), and the other four have none.
+// TestScopeRendersAboveTheDevice covers the segments a consumer can put between
+// the root and the device: two (a CCU name and a wire interface), one (a site)
+// or none.
 func TestScopeRendersAboveTheDevice(t *testing.T) {
 	t.Parallel()
 
@@ -190,7 +189,7 @@ func TestScopeRendersAboveTheDevice(t *testing.T) {
 		t.Errorf("Command = %q, want %q", got, want)
 	}
 
-	// One segment, and none, are the other two shapes in the family.
+	// One segment, and none.
 	one := model.S("aabbcc", "", model.BucketValues, "poe").In("default")
 	if one.Equal(model.S("aabbcc", "", model.BucketValues, "poe")) {
 		t.Errorf("the scope is not part of the slot's identity (Key %q)", one.Key())

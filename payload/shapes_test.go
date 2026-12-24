@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package payload
 
@@ -76,9 +76,9 @@ type shapeEmbeddedNonStruct struct {
 	Serial string `payload:"info"`
 }
 
-// TestHarvestShapes is the shape table HQ-P1-api-163/-164 ask for: every
-// call returns, a nil embedded pointer contributes nothing, and a name
-// resolves the way Go's promotion resolves it.
+// TestHarvestShapes is a table of struct shapes: every call returns, a nil
+// embedded pointer contributes nothing, and a name resolves the way Go's
+// promotion resolves it.
 func TestHarvestShapes(t *testing.T) {
 	t.Parallel()
 
@@ -148,9 +148,8 @@ type shapeBadTags struct {
 	Model  string `payload:"info,alt=model_id"`
 }
 
-// TestUndeclaredKindMatchesNoField: Kind(0) and any undeclared kind
-// stringify as "unknown"; a field tagged "unknown" must not be harvested
-// for them (HQ-P1-api-165).
+// TestUndeclaredKindMatchesNoField: Kind(0) and any undeclared kind stringify
+// as "unknown"; a field tagged "unknown" must not be harvested for them.
 func TestUndeclaredKindMatchesNoField(t *testing.T) {
 	t.Parallel()
 
@@ -200,10 +199,9 @@ func containsSub(s, sub string) bool {
 	return false
 }
 
-// TestParamFloat64RefusesNonDecimal: the params are a command body, peer
-// data; NaN and the infinities convert to an implementation-defined integer
-// downstream, and hex floats are not the decimal the doc promises
-// (HQ-P1-data-166).
+// TestParamFloat64RefusesNonDecimal: the params are a command body, peer data;
+// NaN and the infinities convert to an implementation-defined integer
+// downstream, and hex floats are not the decimal the doc promises.
 func TestParamFloat64RefusesNonDecimal(t *testing.T) {
 	t.Parallel()
 
@@ -232,9 +230,9 @@ func TestParamInt32RefusesNaN(t *testing.T) {
 	}
 }
 
-// TestParamStringFormatsNumbersWithoutExponent: a JSON number always decodes
-// as float64, so an id of seven digits or more sent unquoted arrived as
-// "1e+06" (HQ-P1-data-167).
+// TestParamStringFormatsNumbersWithoutExponent: a JSON number always decodes as
+// float64, so an id of seven digits or more sent unquoted must not arrive as
+// "1e+06".
 func TestParamStringFormatsNumbersWithoutExponent(t *testing.T) {
 	t.Parallel()
 

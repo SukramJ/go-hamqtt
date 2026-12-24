@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
@@ -34,9 +34,7 @@ type StdContext struct {
 	// It stays a plain key -> string lookup although [Translate] now takes
 	// arguments: the catalogue answers with the template as authored, and
 	// the substitution is [StdContext]'s job. A consumer whose translator
-	// already exists therefore keeps it unchanged and gains the parameters
-	// for free — which is what the measured consumer's own two-function
-	// pairing (a lookup plus a placeholder helper beside it) collapses to.
+	// already exists therefore keeps it unchanged and gains the parameters.
 	Translator func(key string) string
 }
 
@@ -113,9 +111,7 @@ func (c StdContext) Translate(key string, args map[string]string) string {
 //
 // Exported because a consumer that overrides [Context.Translate] — to reach
 // its own catalogue, or to pick a plural form — still wants the same
-// substitution the default does, and writing it again is how two call sites
-// end up disagreeing about the placeholder syntax. The measured consumer had
-// a private helper doing exactly this, for exactly one placeholder.
+// substitution the default does, with the same placeholder syntax.
 //
 // A placeholder with no matching argument is left standing rather than
 // blanked: an entity named "Connectivity {iface}" says where the gap is,
@@ -171,12 +167,11 @@ func DeviceSlot(dev *model.Device, e model.Entity) model.Slot {
 	if binds := e.Bindings(); len(binds) > 0 {
 		s.Scope = binds[0].Slot.Scope
 		// The channel travels with the scope. A consumer whose availability
-		// is per channel rather than per device — one measured plane
-		// publishes it per alarm zone — could otherwise not reach its own
-		// topic from LevelDevice however the slot was filled, short of
-		// smuggling the segment into Scope, which inverts what Scope means.
-		// A Layout that does not want it ignores it, exactly as it ignores
-		// Bucket and Path.
+		// is per channel rather than per device — per alarm zone, say — could
+		// otherwise not reach its own topic from LevelDevice however the slot
+		// was filled, short of smuggling the segment into Scope, which
+		// inverts what Scope means. A Layout that does not want it ignores
+		// it, exactly as it ignores Bucket and Path.
 		s.Channel = binds[0].Slot.Channel
 	}
 	return s
@@ -226,10 +221,10 @@ func (c StdContext) Availability(dev *model.Device, e model.Entity) []Availabili
 // on the device's identity: [DeviceSlot] addresses the device by
 // [model.Device.UID] — typically the discovery identifier, such as
 // `bridge_<serial>` — while the consumer's own tree keys the item on the
-// bare serial, MAC or client key that only the entity's binding carries. Such
-// a consumer used to override [Context.Availability] wholesale to change that
-// one coordinate, and with it re-implement the level loop, the smart-home
-// vocabulary switch and the parent level; it can now delegate:
+// bare serial, MAC or client key that only the entity's binding carries. Without
+// it, changing that one coordinate means overriding [Context.Availability]
+// wholesale, with the level loop, the smart-home vocabulary switch and the
+// parent level; with it, the consumer delegates:
 //
 //	func (c ctx) Availability(dev *model.Device, e model.Entity) []discovery.AvailabilityEntry {
 //		return c.StdContext.AvailabilityFrom(dev, e, discovery.BindingSlot)
@@ -331,10 +326,10 @@ func (c StdContext) availability(
 // An explicit [model.RoleAvailability] binding is a datapoint whose *value*
 // says whether the entity is available. Its envelope's own `available` flag
 // says something else entirely — whether that datapoint is itself reachable —
-// so the template reads `.value`, exactly as any other state binding does.
-// Reading `.available` here would make the explicit binding indistinguishable
-// from the fallback below except for which topic it points at, and would
-// answer a question nobody asked.
+// so the template reads `.value` (`.val` under [StatusObjectEncoding]),
+// exactly as any other state binding does. Reading `.available` here would
+// make the explicit binding indistinguishable from the fallback below except
+// for which topic it points at, and would answer a question nobody asked.
 //
 // Without such a binding the fallback reads the state datapoint's envelope
 // flag, where `.available` is the right field. That shape needs the envelope:
@@ -347,9 +342,10 @@ func (c StdContext) selfAvailability(e model.Entity) (AvailabilityEntry, bool) {
 			PayloadNotAvailable: "false",
 		}
 		// Raw encoding publishes the bare boolean, so there is nothing to
-		// reach into. Templating it anyway renders `value_json` undefined,
+		// reach into. A template that reads a field of it renders empty,
 		// which matches neither payload — and Home Assistant ignores an
-		// availability payload it does not recognise, leaving the entity
+		// availability payload it does not recognise
+		// (components/mqtt/entity.py:780-792), leaving the entity
 		// permanently unavailable with nothing on the wire to show why.
 		switch c.Enc {
 		case EnvelopeEncoding:
@@ -380,11 +376,11 @@ func (c StdContext) selfAvailability(e model.Entity) (AvailabilityEntry, bool) {
 
 // The levels of mqtt-smarthome's `<name>/connected` (spec §3.1).
 const (
-	// ConnectedBroker is 1: connected to the broker, the hardware or
-	// upstream service not reachable.
+	// ConnectedBroker is 1: the bridge is on the broker, but the device or
+	// service it bridges does not answer.
 	ConnectedBroker = 1
-	// ConnectedOperational is 2: fully operational, and the level an
-	// entity is available at by default (spec §8).
+	// ConnectedOperational is 2: both sides answer; the level an entity is
+	// available at by default (spec §8).
 	ConnectedOperational = 2
 )
 
@@ -398,12 +394,12 @@ func ConnectedTemplate(atLeast int) string {
 
 // ConnectedAvailability is the availability entry for `<name>/connected`,
 // available from atLeast upwards. [StdContext] renders it at
-// [ConnectedOperational]; spec §8 allows [ConnectedBroker] for an entity that
-// works without the device — a wake-on-LAN switch — which a [Builder] sets
-// by replacing that entry.
+// [ConnectedOperational]; spec §8 allows [ConnectedBroker] for an entity whose
+// command needs no answer from the device, which a [Builder] sets by
+// replacing that entry.
 //
-// The entry carries the four keys of a list entry and nothing else. Spec §8
-// is explicit that `availability_template` belongs to the single-topic form.
+// The entry carries the four keys of a list entry and nothing else:
+// `availability_template` is a key of the single-topic form (spec §8).
 // Inside a component, Home Assistant strips any other key from a list entry
 // (the platform schemas are `extra=REMOVE_EXTRA`, and that reaches the
 // nested entries of components/mqtt/schemas.py:109-124 at 2026.12.2), so

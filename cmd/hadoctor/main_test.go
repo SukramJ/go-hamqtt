@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -11,12 +11,12 @@ import (
 func lines(s ...string) string { return strings.Join(s, "\n") }
 
 // A real payload off a live broker: this bridge declares no availability at
-// all, which is the defect ADR 0070 predicted hadoctor would find.
+// all, which is the defect openccu-loom ADR 0070 predicted hadoctor would find.
 const mtecConfig = `{"topic":"homeassistant/binary_sensor/MTEC_grid_inject_switch/config","payload":{"unique_id":"MTEC_grid_inject_switch","name":"Netzeinspeisung-Begrenzung (Schalter)","payload_on":"1","payload_off":"0","state_topic":"MTEC/Z112200293130249/config/grid_inject_switch/state","device":{"identifiers":["Z112200293130249"],"name":"MrBurns"}}}`
 
 const mtecState = `{"topic":"MTEC/Z112200293130249/config/grid_inject_switch/state","payload":"1"}`
 
-// The same bridge family done right: bridge status plus a per-device topic.
+// Another bridge of the family: bridge status plus a per-device topic.
 const unifiConfig = `{"topic":"homeassistant/sensor/unifi_ap/uptime/config","payload":{"unique_id":"unifi_ap_uptime","state_topic":"unifi/device/ap/uptime","availability":[{"topic":"unifi/bridge/status"},{"topic":"unifi/device/ap/state"}],"availability_mode":"all"}}`
 
 const unifiTopics = `{"topic":"unifi/bridge/status","payload":"online"}

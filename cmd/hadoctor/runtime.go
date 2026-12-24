@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package main
 
@@ -20,8 +20,8 @@ import (
 //
 //   - Availability is now published by something other than the bridge LWT,
 //     so a retained marker can outlive the device it describes. The discovery
-//     config that named it is gone; the marker is not, and Home Assistant
-//     reads it on every restart.
+//     config that named it is gone; the marker is not, and a later config
+//     that names its topic again starts out available.
 //   - Commands are now subscribed from the document rather than hardcoded, so
 //     a topic can be advertised as a command and published as state by the
 //     same process.
@@ -29,19 +29,20 @@ import (
 //     them, so both can be retained for the same entity at once — which Home
 //     Assistant refuses with a log line and nothing else.
 //
-// All three are cross-payload. None is visible to hacheck, which sees one
-// config at a time, and none is visible to any single plane's unit tests.
+// All three are cross-payload. hacheck, which sees one config at a time, finds
+// an echo within one config and nothing else of them, and none is visible to
+// any single plane's unit tests.
 
 // availabilityPayloads are the payload bodies that identify a retained
 // message as an availability marker.
 //
 // Matching on the payload rather than on the topic name is what makes the
-// orphan check work at all: the topic is the consumer's to shape — one
-// measured plane publishes per channel, another per site — so there is no
-// string pattern to look for. The four tokens are the ones this module's
-// discovery pipeline writes into `payload_available`/`payload_not_available`:
-// the bare words for a bridge or device level, and the lower-cased booleans
-// for a [model.LevelSelf] datapoint.
+// orphan check work at all: the topic is the consumer's to shape — per
+// channel, per site — so there is no string pattern to look for. The four
+// tokens are the ones this module's discovery pipeline writes into
+// `payload_available`/`payload_not_available`: the bare words for a bridge or
+// device level, and the lower-cased booleans for a [model.LevelSelf]
+// datapoint.
 var availabilityPayloads = map[string]bool{
 	"online": true, "offline": true, "true": true, "false": true,
 }
@@ -56,9 +57,10 @@ var availabilityPayloads = map[string]bool{
 const maxMarkerPayload = 16
 
 // commandTopicKeys are the discovery keys naming a topic Home Assistant
-// publishes TO, whose name does not end in `command_topic`.
+// publishes TO that the suffix rule does not find: the bare `command_topic`
+// and two names of another form.
 //
-// The two exceptions are the reason this is a table plus a suffix rule rather
+// The two names are the reason this is a table plus a suffix rule rather
 // than a suffix rule alone: `cover.set_position_topic` and
 // `vacuum.set_fan_speed_topic` are command topics with a different naming
 // convention, and a check deriving them from the suffix alone would report a
@@ -73,8 +75,8 @@ var commandTopicKeys = map[string]bool{
 // to.
 //
 // Read off the body's keys rather than a fixed field list because the set
-// grows with the catalog: a climate names five command topics, a light ten,
-// and a check that knew three of them would silently pass the other twelve.
+// grows with the catalog: a climate and a light can name ten command topics
+// each, and a check that knew three of them would silently pass the others.
 func commandTopicsOf(body map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -132,17 +134,18 @@ func diagnoseRuntime(c *capture) []diagnosis {
 // diagnoseFormConflicts reports a unique id retained in both discovery forms
 // at once.
 //
-// This is the defect ADR 0070's second amendment measured against a live Home
-// Assistant 2026.9 instance, and it is the worst-behaved one in the whole
-// layer. Publishing a device document while a per-entity config for the same
-// unique id is still retained is REFUSED: the document sits retained on the
-// broker, the entity keeps its old config, and the entire signal is one
-// WARNING in Home Assistant's log. The refusal is symmetric, so a rollback
-// produces it the other way round. `migrate_discovery: true` was tried and
-// did not lift it.
+// The defect openccu-loom ADR 0070 measured against a live
+// Home Assistant 2026.9 instance. While a per-entity config is retained, a
+// device document's component with the same platform and discovery id is
+// refused: the document sits retained on the broker, the entity keeps its old
+// config, and the entire signal is one WARNING in Home Assistant's log. The
+// refusal is symmetric, so a rollback produces it the other way round.
+// `migrate_discovery: true` was tried and did not lift it. Under different
+// discovery ids the later entity is refused for its duplicate unique id
+// instead, with an ERROR.
 //
-// A capture is the only place it can be seen. Neither payload is invalid —
-// hacheck passes both — and the consumer's own logs say the publish
+// Outside Home Assistant's log only a capture shows it. Neither payload is
+// invalid — hacheck passes both — and the consumer's own logs say the publish
 // succeeded, because it did. What went wrong is that two of them are
 // retained.
 func diagnoseFormConflicts(c *capture) []diagnosis {
@@ -180,16 +183,15 @@ func diagnoseFormConflicts(c *capture) []diagnosis {
 // capture publishes as state or availability.
 //
 // A broker has no notion of "my own message": it fans every publish out to
-// every matching subscription, the publisher's own included, with the retain
-// flag clear because live routing is not a retained replay. So a consumer
-// that advertises a command topic and publishes the same topic as state is
-// commanding itself on every state change. In the measured case a program
-// entity's state was mirrored onto its trigger topic, and every state publish
-// ran the program — on every boot, on every rediscovery, for every program in
-// the house including the deliberately deactivated ones. The only signal was
-// the programs running.
+// every matching subscription, the publisher's own included unless it set No
+// Local. So a consumer that advertises a command topic and publishes the same
+// topic as state is commanding itself on every state change. In the measured
+// case a program entity's state was mirrored onto its trigger topic, and
+// every state publish ran the program — on every boot, on every rediscovery,
+// for every program in the house including the deliberately deactivated ones.
+// The only signal was the programs running.
 //
-// Reported blocking, unlike the other two checks here, because it needs no
+// Reported blocking, unlike the orphan check, because it needs no
 // ownership judgement: both topics are named by configs in the same capture,
 // and no reading of them is correct.
 func diagnoseCommandEchoes(c *capture) []diagnosis {
@@ -245,10 +247,9 @@ func diagnoseCommandEchoes(c *capture) []diagnosis {
 // config destroys it.
 //
 // What survives is a retained `online` describing a device that no longer
-// exists. Home Assistant reads it on every restart and the entity behind it
-// stays permanently available, showing the last value it ever saw — which is
-// exactly the failure two of the reference bridges shipped, and exactly the
-// one nobody can find from the code.
+// exists. Home Assistant reads only the availability topics its configs name,
+// so it shows once a config names this one again: that entity is available at
+// once, whether or not the device is there.
 //
 // Reported advisory rather than blocking, and the restriction is the reason.
 // A capture cannot decide ownership: a shared broker carries zigbee2mqtt's
@@ -288,8 +289,8 @@ func diagnoseOrphanAvailability(c *capture) []diagnosis {
 			entity: t,
 			kind:   "orphan-availability",
 			text: fmt.Sprintf("retains %q and no config references it — if this is a removed "+
-				"device's marker, Home Assistant reads it on every restart and the entity "+
-				"behind it stays available forever, showing the last value it ever saw",
+				"device's marker, an entity whose config names this topic again is shown "+
+				"available at once, whether or not the device is there",
 				c.markers[t]),
 		})
 	}

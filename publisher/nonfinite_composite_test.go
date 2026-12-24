@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -10,11 +10,10 @@ import (
 	"testing"
 )
 
-// Decision 70 inside a composite value (HQ-P2-data-59): a NaN in an
-// interface slot of a map or slice is "no value" (`null`) and the rest of
-// the value is published; one in a typed slot is refused with
-// ErrNonFiniteValue, never encoding/json's anonymous error. Before the fix
-// every case below failed the marshal and left the previous value retained.
+// The non-finite rule inside a composite value: a NaN in an interface slot
+// of a map or slice is "no value" (`null`) and the rest of the value is
+// published; one in a typed slot is refused with ErrNonFiniteValue, never
+// encoding/json's anonymous error.
 func TestNonFiniteInsideACompositeValue(t *testing.T) {
 	t.Parallel()
 	nan := math.NaN()
@@ -63,9 +62,9 @@ type marshalNaNAsNull struct{ F float64 }
 
 func (marshalNaNAsNull) MarshalJSON() ([]byte, error) { return []byte(`{"f":null}`), nil }
 
-// The status object refuses only what the marshal cannot spell (pre-merge
-// P2-L2): a json.Marshaler that renders its own NaN and a finite value
-// nested deeper than the walk's cut-off are published.
+// The status object refuses only what the marshal cannot spell: a
+// json.Marshaler that renders its own NaN and a finite value nested deeper
+// than the walk's cut-off are published.
 func TestStatusObjectRefusesOnlyWhatJSONCannotSpell(t *testing.T) {
 	t.Parallel()
 	p := &StatePublisher{}

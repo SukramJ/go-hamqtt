@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package model
 
 import "time"
 
-// Origin says where a value came from. It matters because several consumers
+// Origin says where a value came from. It matters because a consumer may
 // read the same datapoint from more than one place — a cloud API and a local
 // socket, an integration API and a legacy one — and which reading wins is a
 // policy decision, not an accident of arrival order.
 //
-// The empty Origin means unspecified, which is correct for the majority of
-// bridges that have exactly one source.
+// The empty Origin means unspecified, which is correct for a consumer that
+// has one source.
 type Origin string
 
 // State is one datapoint reading.
 //
 // Availability rides along with the value rather than in a separate topic
-// because that is what makes per-datapoint availability expressible at all: a
-// device can be reachable while one of its values is stale or unsupported, and
-// Home Assistant can only see that if the state payload says so.
+// so that per-datapoint availability needs no second topic: a device can be
+// reachable while one of its values is stale or unsupported, and the state
+// payload can say so.
 type State struct {
 	// Value is the reading. Typed as any because the model does not constrain
 	// the device's own types; the encoding layer decides how it reaches the
@@ -31,9 +31,9 @@ type State struct {
 	Origin Origin
 	// ModifiedAt is when the value last changed.
 	ModifiedAt time.Time
-	// RefreshedAt is when it was last confirmed, changed or not. The two
-	// differ for a value that is polled often and changes rarely, and Home
-	// Assistant's "last updated" means the latter.
+	// RefreshedAt is when it was last confirmed, changed or not. The two differ
+	// for a value that is polled often and changes rarely; Home Assistant
+	// separates them the same way, as last_changed and last_reported.
 	RefreshedAt time.Time
 	// Extra carries additional information alongside the value.
 	Extra map[string]any

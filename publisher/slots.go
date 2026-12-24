@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -43,8 +44,8 @@ func DeviceSlot(dev *model.Device, e model.Entity) model.Slot {
 // consumer that rebuilt it and dropped the channel, or took the parent's own
 // scope instead of the child's bindings', publishes to a topic no config
 // names. Any sub-device declaring [model.LevelParent] — a battery pack under
-// an inverter is the measured shape — then has every one of its children
-// greyed out forever, with nothing on the wire naming the mismatch.
+// an inverter, say — then has every one of its children greyed out forever,
+// with nothing on the wire naming the mismatch.
 func ParentSlot(dev *model.Device, e model.Entity) (model.Slot, bool) {
 	if dev == nil || dev.Via == nil {
 		return model.Slot{}, false
@@ -66,9 +67,10 @@ type selfEnvelope struct {
 // SelfAvailabilityPayload renders what a [model.LevelSelf] datapoint must
 // carry so the config that declares it actually matches on the wire.
 //
-// Three measured defects live in this one payload, and all three are silent —
-// Home Assistant does not report an availability payload it cannot read, it
-// simply never marks the entity available:
+// Three mistakes are possible in this one payload, and all three are silent
+// — Home Assistant ignores an availability payload that matches neither
+// token (core components/mqtt/entity.py:780-792 at 2026.12.2), so the entity
+// never becomes available:
 //
 //   - The explicit [model.RoleAvailability] binding is read through
 //     [discovery.SelfAvailabilityTemplate], which reaches for `value`, not

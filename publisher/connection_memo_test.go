@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -32,15 +32,13 @@ func (f *generationalFake) ConnectionGeneration() uint64 { return f.gen.Load() }
 // reconnect is what a consumer's connect hook does to the counter.
 func (f *generationalFake) reconnect() { f.gen.Add(1) }
 
-// TestTheRetractionsAreReSentAfterAReconnect is go-mtec2mqtt's shipped defect
-// (its PR #54, F1) driven against this package.
+// TestTheRetractionsAreReSentAfterAReconnect pins that a retraction counts
+// for the connection it was written to and for no other.
 //
-// The measured numbers there were `retractions re-sent = 0, document
-// published = true, configs still retained = 1`: the retractions were flushed
-// to a dying socket at QoS 0, memoised as done, and the retry after the
-// reconnect published the document into a tree still holding the per-entity
-// configs. Home Assistant refuses that with one WARNING in its own log and no
-// entities.
+// A retraction flushed to a dying socket at QoS 0 and memoised as done would
+// let the retry after the reconnect publish the document into a tree still
+// holding the per-entity configs. Home Assistant refuses each entity of it
+// with a WARNING in its own log and keeps the per-entity one.
 //
 // Here the first attempt fails at the document, so the runtime holds a
 // superseded memo and no declared document — exactly the state the retry

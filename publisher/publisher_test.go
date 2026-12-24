@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -131,10 +131,9 @@ func TestPublishBundleRetractsBeforePublishing(t *testing.T) {
 	}
 }
 
-// TestPublishBundleRetractsSupersededOnce pins the one deliberate deviation
-// from the reference implementation: after the first retraction the broker
-// holds nothing at those topics, so retracting again on every change of the
-// document is a message for nothing.
+// TestPublishBundleRetractsSupersededOnce: after the first retraction the
+// broker holds nothing at those topics, so retracting again on every change
+// of the document is a message for nothing.
 func TestPublishBundleRetractsSupersededOnce(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -221,7 +220,7 @@ func TestPublishComponentRetractsTheDocument(t *testing.T) {
 
 // TestPublishComponentRefusesIncompleteInput pins that the per-entity form
 // cannot be addressed without its three segments and its platform: each
-// missing one produces a topic Home Assistant silently ignores.
+// missing one produces a topic Home Assistant creates no entity from.
 func TestPublishComponentRefusesIncompleteInput(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -400,9 +399,9 @@ func TestPublishRejectsEmptyTopicAndNilBundle(t *testing.T) {
 }
 
 // TestRepublishReportsWhatWentOutAndWhatDidNot covers the per-topic failure
-// branch a review found untested, and the reason it matters: Republish is
-// the answer to a broker that came back without its retained store, so it
-// runs at exactly the moment the broker is least healthy.
+// branch, and the reason it matters: Republish is the answer to a broker
+// that came back without its retained store, so it runs at exactly the
+// moment the broker is least healthy.
 //
 // A count that included a refused publish would tell the consumer the fleet
 // is re-declared when part of it is not — and a config that never landed is

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package discovery
 
@@ -31,15 +31,14 @@ var (
 	coreVersion = regexp.MustCompile(`\b20\d{2}\.\d+\.\d+(?:b\d+)?\b`)
 )
 
-// TestCoreCitationsArePinned is the standing guard against citation rot
-// (review decision 59, HQ-P3-cite-106). Every file that cites Home
-// Assistant core carries a pin note naming the core version its citations
-// were read at, and that version is the snapshot go-ha-catalog carries: the
-// tables this module checks against and the lines it cites answer to one
-// core. A catalog bump to a new snapshot turns this red until someone has
-// re-read the citations and moved the pins. A line that names another
-// version beside a citation is the drift the phase-3 cite pass found (78 of
-// 278 citations read at older cores).
+// TestCoreCitationsArePinned is the standing guard against stale citations.
+// Every file that cites Home Assistant core carries a pin note naming the core
+// version its citations were read at, and that version is the snapshot
+// go-ha-catalog carries: the tables this module checks against and the lines it
+// cites answer to one core. A catalog bump to a new snapshot turns this red
+// until someone has re-read the citations and moved the pins. A line that names
+// another version beside a citation is one read at another core, and is
+// refused.
 //
 // CI cannot fetch core, so this checks the pin, not the lines; the re-read
 // is a person's job, and this test says when it is due.
@@ -47,10 +46,9 @@ func TestCoreCitationsArePinned(t *testing.T) {
 	t.Parallel()
 	want := hacatalog.SnapshotVersion
 	// In a consumer that selects a newer go-ha-catalog than this module
-	// requires, the snapshot moved under citations this module has not
-	// re-read yet; that is this module's next re-read, not the consumer's
-	// failure (HQ-P3 pre-merge PM-10).
-	if sel, req := r3cSelectedCatalog(), r3cRequiredCatalog(t); sel != "" && req != "" && sel != req {
+	// requires, the snapshot moved under citations this module has not re-read
+	// yet; that is this module's next re-read, not the consumer's failure.
+	if sel, req := selectedCatalog(), requiredCatalog(t); sel != "" && req != "" && sel != req {
 		t.Skipf("go-ha-catalog %s selected, this module requires %s", sel, req)
 	}
 	root := ".."
@@ -131,9 +129,9 @@ func citationLines(path string, changelog bool) ([]string, error) {
 	return out, sc.Err()
 }
 
-// r3cSelectedCatalog is the go-ha-catalog version the test binary was
-// built with, "" when the build carries no module information.
-func r3cSelectedCatalog() string {
+// selectedCatalog is the go-ha-catalog version the test binary was built with,
+// "" when the build carries no module information.
+func selectedCatalog() string {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return ""
@@ -149,10 +147,10 @@ func r3cSelectedCatalog() string {
 	return ""
 }
 
-// r3cRequiredCatalog is the go-ha-catalog version this module's go.mod
-// requires, "" when go.mod is not beside the package (a module cache copy
-// carries it; a vendored tree may not).
-func r3cRequiredCatalog(t *testing.T) string {
+// requiredCatalog is the go-ha-catalog version this module's go.mod requires,
+// "" when go.mod is not beside the package (a module cache copy carries it; a
+// vendored tree may not).
+func requiredCatalog(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "go.mod"))
 	if err != nil {

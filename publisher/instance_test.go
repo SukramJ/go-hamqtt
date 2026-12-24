@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -40,20 +41,20 @@ func testInstance(t *testing.T, tr Transport, cfg InstanceConfig) *Instance {
 	return i
 }
 
-// TestInfoGolden pins `<name>/info` to the byte: the spec §6 fields, `go` as
+// TestInfoGolden pins `<name>/info` to the byte: the mqtt-smarthome 2.0 §6 fields, `go` as
 // the runtime key, `started` in UTC ISO 8601 with milliseconds, and the
 // project's own fields beside them.
 func TestInfoGolden(t *testing.T) {
 	t.Parallel()
 
 	f := newFake()
-	i := testInstance(t, f, InstanceConfig{Extra: map[string]any{"mode": "cloud"}})
+	i := testInstance(t, f, InstanceConfig{Extra: map[string]any{"site": "roof"}})
 	if err := i.AnnounceInfo(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got := lastPublish(t, f)
-	want := `{"go":"go1.27.1","host":"pi4","maintenance":true,"mode":"cloud","name":"go-zendure2mqtt",` +
-		`"pid":4242,"spec":"2.0","started":"2026-10-06T06:00:00.000Z","version":"1.2.3"}`
+	want := `{"go":"go1.27.1","host":"pi4","maintenance":true,"name":"go-zendure2mqtt",` +
+		`"pid":4242,"site":"roof","spec":"2.0","started":"2026-10-06T06:00:00.000Z","version":"1.2.3"}`
 	if got.topic != "zendure/info" || string(got.payload) != want {
 		t.Errorf("%s = %s\nwant %s", got.topic, got.payload, want)
 	}
@@ -62,43 +63,53 @@ func TestInfoGolden(t *testing.T) {
 	}
 }
 
-// TestInfoIsASheCoreInstance replays she's services inventory
-// (she-services-inventory.js): exactly two levels, an object with a non-empty
-// string `name` and string `version` makes a core instance rather than a
-// legacy one; `started` must parse, `pid` must be an integer, and
-// `maintenance` is read as `=== true`.
-func TestInfoIsASheCoreInstance(t *testing.T) {
+// TestInfoFulfilsTheSpec reads `info` as a consumer of spec §6 does: found
+// under `+/info`, every required and recommended field present with its type,
+// `maintenance` following the configuration.
+func TestInfoFulfilsTheSpec(t *testing.T) {
 	t.Parallel()
 
-	i := testInstance(t, newFake(), InstanceConfig{})
-	body, err := i.Info()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var info map[string]any
-	if err := json.Unmarshal(body, &info); err != nil {
-		t.Fatal(err)
-	}
-	if name, ok := info["name"].(string); !ok || name == "" {
-		t.Error("no string name: she would list a legacy instance")
-	}
-	if _, ok := info["version"].(string); !ok {
-		t.Error("no string version")
-	}
-	if info["spec"] != SpecVersion {
-		t.Errorf("spec = %v", info["spec"])
-	}
-	if _, err := time.Parse(time.RFC3339, info["started"].(string)); err != nil {
-		t.Errorf("started does not parse: %v", err)
-	}
-	if pid, ok := info["pid"].(float64); !ok || pid != float64(int64(pid)) {
-		t.Errorf("pid = %v", info["pid"])
-	}
-	if info["maintenance"] != true {
-		t.Errorf("maintenance = %v", info["maintenance"])
-	}
-	if strings.Count(i.cfg.Layout.Info(), "/") != 1 {
-		t.Errorf("%q is not two levels", i.cfg.Layout.Info())
+	started := time.Date(2026, 3, 1, 23, 30, 15, 250e6, time.FixedZone("", -5*3600))
+	for _, disabled := range []bool{false, true} {
+		f := newFake()
+		i := testInstance(t, f, InstanceConfig{Started: started, MaintenanceDisabled: disabled})
+		if err := i.AnnounceInfo(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		got := lastPublish(t, f)
+		if name, rest, _ := strings.Cut(got.topic, "/"); name == "" || rest != "info" || !got.retain {
+			t.Errorf("published %s retain %v, want <name>/info retained", got.topic, got.retain)
+		}
+		// Pointers tell an absent field from a zero one; the types reject a
+		// number sent as text and a pid with a fraction.
+		var doc struct {
+			Name, Version, Spec, Go, Host *string
+			PID                           *int
+			Started                       *time.Time
+			Maintenance                   *bool
+		}
+		if err := json.Unmarshal(got.payload, &doc); err != nil {
+			t.Fatalf("%v: %s", err, got.payload)
+		}
+		for field, v := range map[string]*string{
+			"name": doc.Name, "version": doc.Version, "spec": doc.Spec, "go": doc.Go, "host": doc.Host,
+		} {
+			if v == nil || *v == "" {
+				t.Errorf("%s missing or empty: %s", field, got.payload)
+			}
+		}
+		if doc.Spec != nil && *doc.Spec != "2.0" {
+			t.Errorf("spec = %q", *doc.Spec)
+		}
+		if doc.PID == nil || *doc.PID <= 0 {
+			t.Errorf("pid missing or not positive: %s", got.payload)
+		}
+		if doc.Started == nil || !doc.Started.Equal(started) {
+			t.Errorf("started = %v, want the instant %v", doc.Started, started)
+		}
+		if doc.Maintenance == nil || *doc.Maintenance == disabled {
+			t.Errorf("maintenance disabled = %v, but info says %s", disabled, got.payload)
+		}
 	}
 }
 
@@ -107,7 +118,7 @@ func TestInfoReservedKeysCannotBeOverridden(t *testing.T) {
 	t.Parallel()
 
 	i := testInstance(t, newFake(), InstanceConfig{
-		Extra:               map[string]any{"name": "lgtv2mqtt", "maintenance": true, "commit": "abc"},
+		Extra:               map[string]any{"name": "other2mqtt", "maintenance": true, "commit": "abc"},
 		MaintenanceDisabled: true,
 	})
 	body, _ := i.Info()
@@ -157,7 +168,7 @@ func TestInfoExtraFuncIsResolvedPerRender(t *testing.T) {
 }
 
 // maintenanceRig is an instance wired to a command router over a broker that
-// echoes, so a test publishes a maintenance command the way she does.
+// echoes, so a test publishes a maintenance command as a consumer does.
 type maintenanceRig struct {
 	broker *cmdBroker
 	router *CommandRouter
@@ -266,6 +277,46 @@ func TestMaintenanceIgnoresRetainedAndUnknown(t *testing.T) {
 	}
 }
 
+// TestMaintenanceEmptyPayload: on a router that normalises every `set`, an
+// empty payload still is a restart, whose payload spec §7 leaves open, but no
+// log level. A retained restart is ignored even where the router delivers it.
+func TestMaintenanceEmptyPayload(t *testing.T) {
+	t.Parallel()
+
+	const restart, loglevel = "zendure/maintenance/set/restart", "zendure/maintenance/set/loglevel"
+	var asked atomic.Int32
+	var level slog.LevelVar
+	level.Set(slog.LevelError)
+	down := make(chan struct{})
+	rig := newMaintenanceRig(t, InstanceConfig{
+		SetLogLevel: LevelVarSetter(&level),
+		Supervised:  func() bool { asked.Add(1); return true },
+		Shutdown:    func() { close(down) },
+	}, CommandConfig{NormalizeSet: true, DeliverRetained: true})
+
+	rig.send(loglevel, "", false)
+	if level.Level() != slog.LevelError || strings.Contains(rig.log.String(), "level=WARN") {
+		t.Errorf("empty loglevel: level %v\n%s", level.Level(), rig.log.String())
+	}
+	rig.send(loglevel, "debug", false)
+	if level.Level() != slog.LevelDebug {
+		t.Errorf("level = %v, want debug", level.Level())
+	}
+
+	// Supervised is asked on the router's worker before any shutdown, so once
+	// send returns, no question means no restart.
+	rig.send(restart, "", true)
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("a retained restart was acted on\n%s", rig.log.String())
+	}
+	rig.send(restart, "", false)
+	select {
+	case <-down:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("an empty restart did not run the shutdown\n%s", rig.log.String())
+	}
+}
+
 // TestMaintenanceDisabled: no route, no stats, and info says so.
 func TestMaintenanceDisabled(t *testing.T) {
 	t.Parallel()
@@ -303,9 +354,64 @@ func TestStatsInterval(t *testing.T) {
 	}
 }
 
+// checkStatsShape says what a `<name>/maintenance/stats` document lacks of
+// the spec §7 fields this module promises everywhere: each a non-negative
+// number, `rss` above zero. `cpu` may be absent, but not another type.
+func checkStatsShape(payload []byte) error {
+	var doc map[string]any
+	if err := json.Unmarshal(payload, &doc); err != nil {
+		return fmt.Errorf("stats are not a JSON object: %w", err)
+	}
+	for _, field := range []string{"rss", "heapUsed", "heapTotal", "uptime", "ts"} {
+		if n, ok := doc[field].(float64); !ok || n < 0 {
+			return fmt.Errorf("stats field %s = %v, want a number", field, doc[field])
+		}
+	}
+	if doc["rss"] == float64(0) {
+		return errors.New("stats field rss is zero")
+	}
+	if cpu, present := doc["cpu"]; present {
+		if _, ok := cpu.(float64); !ok {
+			return fmt.Errorf("stats field cpu = %v, want a number", cpu)
+		}
+	}
+	return nil
+}
+
+// TestStatsPublishedWithoutStatm: a host without a statm file still gets a
+// complete document on the wire.
+func TestStatsPublishedWithoutStatm(t *testing.T) {
+	t.Parallel()
+
+	f := newFake()
+	i := testInstance(t, f, InstanceConfig{})
+	now := i.cfg.Started.Add(time.Minute)
+	i.publishStats(context.Background(), newStatsSampler(i.cfg.Started, filepath.Join(t.TempDir(), "no-statm")), now)
+	got := lastPublish(t, f)
+	if got.topic != "zendure/maintenance/stats" || !got.retain {
+		t.Errorf("published %s retain %v", got.topic, got.retain)
+	}
+	if err := checkStatsShape(got.payload); err != nil {
+		t.Errorf("%v: %s", err, got.payload)
+	}
+}
+
+// TestResidentApprox: mapped less released, and never below zero, which an
+// unsigned difference would turn into a huge reading.
+func TestResidentApprox(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range []struct{ total, released, want uint64 }{
+		{4096, 0, 4096}, {4096, 1024, 3072}, {4096, 4096, 0}, {1024, 4096, 0},
+	} {
+		if got := residentApprox(c.total, c.released); got != c.want {
+			t.Errorf("residentApprox(%d, %d) = %d, want %d", c.total, c.released, got, c.want)
+		}
+	}
+}
+
 // TestStatsWithoutProc: off Linux there is no statm, and rss is the Go
-// runtime's approximation rather than missing — she drops a document
-// without it.
+// runtime's approximation rather than missing.
 func TestStatsWithoutProc(t *testing.T) {
 	t.Parallel()
 
@@ -353,8 +459,8 @@ func TestStatsReadsStatm(t *testing.T) {
 }
 
 // TestRunStatsPublishes: the first document goes out at start, retained on
-// `<name>/maintenance/stats`, and on every platform it carries the numeric
-// rss she requires before it keeps the document at all.
+// `<name>/maintenance/stats`, and on every platform it has the shape
+// [checkStatsShape] asks for.
 func TestRunStatsPublishes(t *testing.T) {
 	t.Parallel()
 
@@ -379,81 +485,11 @@ func TestRunStatsPublishes(t *testing.T) {
 	if err := json.Unmarshal(got.payload, &stats); err != nil {
 		t.Fatal(err)
 	}
-	if !sheParseStats(got.payload) {
-		t.Errorf("she would discard this stats document: %s", got.payload)
+	if err := checkStatsShape(got.payload); err != nil {
+		t.Errorf("%v: %s", err, got.payload)
 	}
 	if _, ok := stats["eventLoopLag"]; ok {
 		t.Error("eventLoopLag published")
-	}
-}
-
-// sheParseStats is she's parseStats (she-services-inventory.js): the
-// document is kept only when `rss` is a finite number.
-func sheParseStats(payload []byte) bool {
-	var doc map[string]any
-	if json.Unmarshal(payload, &doc) != nil {
-		return false
-	}
-	_, ok := doc["rss"].(float64)
-	return ok
-}
-
-// TestStatsSheKeepsTheDocumentWithoutProc: the she-compat property where it
-// broke — a host with no statm still publishes a document she keeps.
-func TestStatsSheKeepsTheDocumentWithoutProc(t *testing.T) {
-	t.Parallel()
-
-	s := newStatsSampler(time.Now(), filepath.Join(t.TempDir(), "absent"))
-	body, err := json.Marshal(s.sample(time.Now()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !sheParseStats(body) {
-		t.Errorf("she would discard %s", body)
-	}
-	if residentApprox(10, 20) != 0 || residentApprox(30, 10) != 20 {
-		t.Error("residentApprox arithmetic")
-	}
-}
-
-// TestSheRestartWithEmptyPayloadFires: she's Restart button publishes
-// `<name>/maintenance/set/restart` with an EMPTY payload, not retained
-// (she-services-api.js). It must restart a supervised instance — on a router
-// that normalises `set` payloads too, which drops empty ones everywhere else
-// — while a retained empty message still does nothing.
-//
-// The negative half is read from Supervised, which the restart path calls
-// inline on the handler before it hands Shutdown to a goroutine of its own:
-// send returns after the handler ran, so a count of zero there is a verdict,
-// where a fixed wait for Shutdown would pass on a restart that is merely late
-// (as FuzzMaintenance does).
-func TestSheRestartWithEmptyPayloadFires(t *testing.T) {
-	t.Parallel()
-
-	var supervised atomic.Int32
-	done := make(chan struct{}, 1)
-	rig := newMaintenanceRig(t, InstanceConfig{
-		Shutdown:   func() { done <- struct{}{} },
-		Supervised: func() bool { supervised.Add(1); return true },
-	}, CommandConfig{NormalizeSet: true, DeliverRetained: true})
-
-	rig.send("zendure/maintenance/set/restart", "", true)
-	if n := supervised.Load(); n != 0 {
-		t.Fatalf("a retained empty restart reached the restart path (%d calls)", n)
-	}
-	rig.send("zendure/maintenance/set/restart", "", false)
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("she's empty restart did not run the shutdown")
-	}
-
-	var level slog.LevelVar
-	ll := newMaintenanceRig(t, InstanceConfig{SetLogLevel: LevelVarSetter(&level)}, CommandConfig{NormalizeSet: true})
-	ll.send("zendure/maintenance/set/loglevel", "", false)
-	ll.send("zendure/maintenance/set/loglevel", "debug", false) // what she sends
-	if level.Level() != slog.LevelDebug {
-		t.Errorf("level = %v", level.Level())
 	}
 }
 

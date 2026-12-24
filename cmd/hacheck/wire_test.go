@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -17,9 +17,9 @@ func runCLI(t *testing.T, args []string, in string) (code int, stdout, stderr st
 }
 
 // TestAnAbbreviatedConfigIsExpandedFirst: Home Assistant accepts abbreviated
-// keys and the `~` topic base on the wire, and ESPHome and Tasmota publish
-// them. Read literally, such a config has no unique_id and no state topic,
-// and the tool failed a capture Home Assistant reads without complaint.
+// keys and the `~` topic base on the wire. Read literally, such a config has
+// no unique_id and no state topic, and the tool failed a capture Home
+// Assistant reads without complaint.
 func TestAnAbbreviatedConfigIsExpandedFirst(t *testing.T) {
 	t.Parallel()
 

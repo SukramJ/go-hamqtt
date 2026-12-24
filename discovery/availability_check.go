@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package discovery
 
@@ -23,9 +23,8 @@ var ErrAvailabilityUnpublished = errors.New("discovery: availability topic is no
 //
 // It exists to be asserted on. A fleet's availability topics are a very small
 // set — usually one string, occasionally one per device — and the whole of the
-// failure this function serves is a set with one member too many. The measured
-// assertion is go-mtec2mqtt's: "distinct `availability` values across all 200
-// payloads | exactly one".
+// failure this function serves is a set with one member too many. A consumer
+// with a bridge-level topic only asserts that the result has length one.
 func AvailabilityTopics(comps ...Component) []string {
 	seen := map[string]bool{}
 	// Indexed rather than ranged by value: a Component is a large struct and
@@ -59,15 +58,13 @@ func BundleAvailabilityTopics(b *Bundle) []string {
 // # What it is for
 //
 // The zero [model.Availability] resolves to `{LevelBridge, LevelDevice}` under
-// mode `all`, and `LevelDevice` names a per-device availability topic. Two
-// consumers in the ADR 0070 fan-out publish no such topic: adopting the
-// default would have left every entity permanently unavailable — 100 for one
-// bridge, 264 for another — because under `all` Home Assistant requires every
+// mode `all`, and `LevelDevice` names a per-device availability topic. For a
+// consumer that publishes no such topic the default leaves every entity
+// permanently unavailable, because under `all` Home Assistant requires every
 // listed source to say `online`, and a source nobody publishes is not
-// neutral. There is nothing on the wire and nothing in any log; both consumers
-// caught it only because their migration had a measurement step. A third is
-// the exact inverse — it publishes the device topic, and the default is the
-// right answer there — which is why the default cannot simply be changed.
+// neutral. There is nothing on the wire and nothing in any log. For a
+// consumer that does publish the device topic the default is the right
+// answer, which is why it cannot simply be changed.
 //
 // So the library cannot know which kind of consumer it is talking to, and this
 // is the call that makes the consumer say. The statement is a topic predicate
@@ -80,15 +77,11 @@ func BundleAvailabilityTopics(b *Bundle) []string {
 //		comps...)
 //
 // and the library's default then fails the render instead of greying out the
-// fleet. That is generalised from go-daikin2mqtt's own entity builder, which
-// "refuses anything that is not one plain bridge-level source ... so dropping
-// [model.BridgeOnly] produces two entries and fails the render instead of
-// silently publishing a second, never-written topic that would grey out all
-// 264 entities."
+// fleet: dropping [model.BridgeOnly] from a description adds a second entry,
+// whose topic nobody writes, and this check names it.
 //
 // A consumer whose device-level availability points at a state topic plus a
-// template — one measured plane does exactly that — accepts it here the same
-// way, because that topic is one it publishes.
+// template accepts it here the same way, because that topic is one it publishes.
 //
 // # What it cannot do
 //

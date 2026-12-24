@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -47,9 +47,8 @@ type fakeTransport struct {
 	// tear-down error branch in the package unreachable from a test — a
 	// broker that refuses an UNSUBSCRIBE, or a connection lost between the
 	// snapshot and the retractions, is exactly when a sweep must not report
-	// a clean run. A fixture that cannot fail is a fixture that certifies
-	// nothing about the failure paths, which is how the sweep's own
-	// tear-down handling reached review untested.
+	// a clean run. A fixture that cannot fail says nothing about the
+	// failure paths.
 	failUnsubscribe func(filter string) error
 
 	// hold queues every delivery instead of running it inside the call
@@ -57,7 +56,7 @@ type fakeTransport struct {
 	// schedule: go-mqtt's Subscribe returns on the SUBACK and the retained
 	// copies arrive on the read loop afterwards, and a live echo may come
 	// before or after the PUBACK. Synchronous delivery is one of those
-	// orders; asyncDelivery is the other (HQ-P3-test-05).
+	// orders; asyncDelivery is the other.
 	hold    bool
 	pending []func()
 }
@@ -98,15 +97,16 @@ func (f *fakeTransport) flush() {
 	}
 }
 
-// r3iFanout is the live delivery go-mqtt and a broker produce, shared by
+// brokerFanout is the live delivery go-mqtt and a broker produce, shared by
 // both fakes of this package — of a transport without No Local: the
 // runtime's own publishes are echoed to its subscriptions, which
-// publisher/gomqtt suppresses on every non-shared filter: the broker sends one copy per matching
-// subscription, and go-mqtt hands every identifier-less copy to every
-// matching handler (go-mqtt v1.9.0 pump.go:863-960, measured there against
-// Mosquitto 2.1.2). So n overlapping subscriptions mean n×n handler calls.
+// publisher/gomqtt suppresses on every non-shared filter: the broker sends
+// one copy per matching subscription, and go-mqtt hands every
+// identifier-less copy to every matching handler (go-mqtt v1.9.1
+// pump.go:863-960, measured there with Mosquitto 2.1.2). So n overlapping
+// subscriptions mean n×n handler calls.
 // It returns the matching handlers and the deliveries to run.
-func r3iFanout(subs map[string]Handler, topic string, payload []byte, retained bool) (targets []Handler, run func()) {
+func brokerFanout(subs map[string]Handler, topic string, payload []byte, retained bool) (targets []Handler, run func()) {
 	for filter, h := range subs {
 		if MatchFilter(filter, topic) {
 			targets = append(targets, h)
@@ -141,7 +141,7 @@ func (f *fakeTransport) Publish(_ context.Context, topic string, payload []byte,
 			f.retained[topic] = append([]byte(nil), payload...)
 		}
 	}
-	_, deliver := r3iFanout(f.subs, topic, append([]byte(nil), payload...), false)
+	_, deliver := brokerFanout(f.subs, topic, append([]byte(nil), payload...), false)
 	if f.hold {
 		f.pending = append(f.pending, deliver)
 		f.mu.Unlock()
@@ -189,7 +189,7 @@ func (f *fakeTransport) Subscribe(_ context.Context, filter string, qos byte, h 
 		// The broker's replay for the new filter is an ordinary PUBLISH
 		// on the client, and go-mqtt hands an identifier-less PUBLISH to
 		// every unstamped subscription whose filter matches it, not only
-		// to the one just made (go-mqtt v1.9.0 pump.go:906-923). Two
+		// to the one just made (go-mqtt v1.9.1 pump.go:907-924). Two
 		// overlapping subscriptions on one client therefore each see the
 		// other's replay; a fake that delivered to the new handler alone
 		// hid that cross-delivery from every test.

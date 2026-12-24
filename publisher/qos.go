@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -12,19 +12,15 @@ import (
 // byte that goes on the wire.
 //
 // It exists because a plain `byte` cannot tell *unset* from *deliberately
-// QoS 0*, and all four runtime types read the zero value as unset and
-// coerced it to 1. The measured need is
-// [go-zendure2mqtt](https://github.com/SukramJ/go-zendure2mqtt): the ADR 0070
-// phase-5 pilot measurement of 2026-09-12 found that bridge publishes **every
-// message at QoS 0** (`discovery.go:78`, `coordinator.go:88,128,138,171,269`)
-// and recorded "cannot be preserved" against the column — adopting the
-// runtime would have changed the delivery guarantees of a whole installed
-// base on the wire, inside a migration step whose purpose was something else,
-// with a broker capture as the only evidence.
+// QoS 0*, and the runtime types read the zero value as unset and resolve it
+// to their default, mostly 1. A bridge whose installed base publishes every
+// message at QoS 0 could not say so: adopting the runtime would change its
+// delivery guarantees on the wire, with a broker capture as the only
+// evidence.
 //
 // The default is unchanged and still right: a retained config lost at QoS 0
-// is a config a consumer may never publish again. What changes is that saying
-// so and saying nothing are now different statements.
+// is a config a consumer may never publish again. With this type, saying so
+// and saying nothing are different statements.
 //
 // The numeric values are chosen so that a config written before this type
 // existed keeps its meaning: [QoSAtLeastOnce] and [QoSExactlyOnce] are the
@@ -36,9 +32,9 @@ type QoS byte
 
 const (
 	// QoSUnset is the zero value: no opinion, so the type's own documented
-	// default applies. Every runtime type in this package defaults to
-	// [QoSAtLeastOnce] except [StateConfig.PulseQoS], which defaults to
-	// [QoSAtMostOnce].
+	// default applies. That is [QoSAtLeastOnce], except for
+	// [StateConfig.PulseQoS], [InstanceConfig.QoS], and [StateConfig.QoS]
+	// under the status-object encoding, which default to [QoSAtMostOnce].
 	//
 	// A level that came from a configuration file is never this. Convert it
 	// with [QoSFromWire], which maps the operator's 0 to [QoSAtMostOnce]
@@ -133,18 +129,13 @@ var ErrQoSOutOfRange = errors.New("publisher: qos must be 0, 1 or 2")
 // QoSFromWire turns an operator-supplied 0, 1 or 2 into the [QoS] that means
 // it, and refuses anything else.
 //
-// This is the one conversion every consumer in the family has to write, and
-// it is where the trap this type exists to create actually catches people.
-// `QoS(cfg.MQTT.QoS)` compiles, reads correctly and is wrong for exactly one
-// input: an operator who configured `MQTT_QOS: 0` gets [QoSUnset], which
-// every constructor here resolves to QoS 1. Nothing on the wire says so and
-// nothing in a log does either — the bridge simply publishes at a level its
-// own documentation promises it does not. It was recorded as a finding in
-// two separate consumer migrations (go-homeconnect2mqtt phase 7 F9,
-// "`MQTT_QOS: 0` becomes QoS 1 on migration"; go-mtec2mqtt steps 4+5, where
-// omitting the field "would have tripled this bridge's broker traffic and
-// changed the delivery guarantee of an installed base"), and both wrote this
-// function by hand to close it.
+// A consumer whose operator sets the level needs this conversion, and
+// it is where leaving out a step goes unnoticed. `QoS(cfg.MQTT.QoS)`
+// compiles, reads correctly and is wrong for exactly one input: an operator
+// who configured `MQTT_QOS: 0` gets [QoSUnset], which every constructor here
+// resolves to QoS 1. Nothing in a log says so — the bridge publishes at a
+// level its operator did not choose, with an acknowledgement for every
+// message.
 //
 // The mapping is the only one that is not a guess: 0 is [QoSAtMostOnce] —
 // deliberate at most once, never "unset" — 1 is [QoSAtLeastOnce] and 2 is
@@ -160,10 +151,9 @@ var ErrQoSOutOfRange = errors.New("publisher: qos must be 0, 1 or 2")
 //		panic(err) // a composition-root mistake, like a nil transport
 //	}
 //
-// Pin the result off the transport call rather than off this constant: both
-// consumers that verify it assert on the QoS byte a stub was actually handed,
-// which is what kept the pin honest across three layers of plane migration
-// underneath it.
+// A test pins the result on the transport call rather than on this constant:
+// it asserts on the QoS byte a stub was actually handed, which holds
+// whatever changes in between.
 func QoSFromWire(b byte) (QoS, error) {
 	switch b {
 	case 0:

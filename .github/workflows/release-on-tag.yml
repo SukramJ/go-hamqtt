@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-hamqtt Authors.
 name: "Release: Create from Tag"
 # Creates the GitHub Release for a pushed module tag. The module is consumed
 # via the Go proxy, so there are no build artifacts — the release body is the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -16,11 +16,10 @@ import (
 // is omitted where the platform cannot answer it rather than reported as
 // zero, which a dashboard would plot as a real reading.
 //
-// `rss` is never omitted: she discards the whole document when it is not a
-// number (parseStats in its services inventory), so a missing `rss` would
-// cost every other field too. Where the kernel's resident set size cannot be
-// read without cgo — anywhere but Linux — it is approximated, see
-// [residentApprox].
+// `rss` is never omitted: spec §7 excuses only the fields of a heap or an
+// event loop a runtime does not have, and every process has memory. Where
+// the kernel's resident set size cannot be read without cgo — anywhere but
+// Linux — it is approximated, see [residentApprox].
 type processStats struct {
 	RSS       uint64   `json:"rss"`
 	HeapUsed  uint64   `json:"heapUsed"`
@@ -40,8 +39,9 @@ var heapMetrics = []string{
 	"/memory/classes/heap/released:bytes",
 }
 
-// statsSampler remembers the previous CPU reading, so `cpu` is the share of
-// one core over the interval rather than since start.
+// statsSampler remembers the previous CPU reading, so `cpu` covers the time
+// since the last sample, as a share of one core, rather than the time since
+// start.
 type statsSampler struct {
 	started time.Time
 	statm   string

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package discovery
 
@@ -31,19 +31,16 @@ import (
 // key by key, comp's key winning, so a frame contributing a key comp never
 // mentioned cannot be lost to a single non-nil map.
 //
-// # The measured need
+// # When it is needed
 //
-// The combined-projection plane of the first full consumer receives a finished
-// [Component] built outside the model — its name, its value template, its
-// options and its bounds are all the projection's, and a description
-// repeating any of them would be a second source for a string the model layer
-// already owns. What it needs from the model is only the frame: the device and
-// origin blocks, the state topic, the availability list and mode, the unique
-// id. With nothing but [RenderComponent] it rendered that frame and then
-// gap-filled by hand — six `if comp.X == ""` lines, one per key, and the
-// standing risk of forgetting the seventh when a key is added here.
+// A consumer may hold a finished [Component] built outside the model — its
+// name, its value template, its options and its bounds are all the
+// projection's, and a description repeating any of them would be a second
+// source for the same string. What it needs from the model is only the frame:
+// the device and origin blocks, the state topic, the availability list and
+// mode, the unique id.
 //
-// The fill is reflective for that reason: a key added to [Component] is
+// The fill is reflective: a key added to [Component] is
 // carried by this function on the day it is added, which a hand-written list
 // of fields is exactly what fails to do.
 func RenderFrame(ctx Context, dev *model.Device, e model.Entity, origin Origin, comp Component) (Component, error) {
@@ -58,8 +55,7 @@ func RenderFrame(ctx Context, dev *model.Device, e model.Entity, origin Origin, 
 // mergeUnder fills the unset fields of comp from frame.
 //
 // Reflection over the struct rather than a field list: the whole point of the
-// function is that a key added to [Component] needs no second edit here, and a
-// hand-written list is what the consumers were already maintaining by hand.
+// function is that a key added to [Component] needs no second edit here.
 func mergeUnder(comp, frame Component) Component {
 	out := comp
 	dst := reflect.ValueOf(&out).Elem()

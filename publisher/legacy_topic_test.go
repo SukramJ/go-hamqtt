@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -13,12 +13,12 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// TestSupersededTopicsHonoursAStatedLegacyForm is the measured need of
-// [LegacyTopicFunc]: go-zendure2mqtt's 29 retained configs are keyed
+// TestSupersededTopicsHonoursAStatedLegacyForm pins what [LegacyTopicFunc] is
+// for: go-zendure2mqtt's configs were keyed
 // `<prefix>/<platform>/<unique_id>/config`, with no node-id level, so the
-// five-segment default retracted none of them — the device bundle would have
-// been published while every per-entity config was still retained, which Home
-// Assistant refuses with one `WARNING` line and no entities.
+// five-segment default retracts none of them — the device bundle would be
+// published while every per-entity config is still retained, and Home
+// Assistant refuses each entity of it with a WARNING.
 func TestSupersededTopicsHonoursAStatedLegacyForm(t *testing.T) {
 	t.Parallel()
 
@@ -82,12 +82,11 @@ func TestSupersededTopicsHonoursAStatedLegacyForm(t *testing.T) {
 	})
 }
 
-// TestSupersededTopicsRetractsATombstonedEntityByUniqueID is the measured
-// gap of the v0.27.0–v0.29.0 review: a tombstone carries a platform and
-// nothing else, so a consumer wiring [LegacyTopicByUniqueID] —
-// go-zendure2mqtt's exact wiring — retracted nothing at all for a removed
-// entity, and its stale retained per-entity config went on re-creating it as
-// a permanently unavailable phantom on every MQTT-integration restart. The
+// TestSupersededTopicsRetractsATombstonedEntityByUniqueID pins that a removed
+// entity stays addressable: a tombstone carries a platform and nothing else,
+// so with [LegacyTopicByUniqueID] it alone names no topic to retract, and the
+// stale retained per-entity config would go on re-creating the entity as a
+// permanently unavailable phantom on every MQTT-integration restart. The
 // sweep cannot reach it either: the node-id-less form parses with an empty
 // NodeID and a node-id-scoped Owns declines it.
 func TestSupersededTopicsRetractsATombstonedEntityByUniqueID(t *testing.T) {

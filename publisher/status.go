@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -38,8 +38,8 @@ var ErrNonFiniteValue = errors.New("publisher: non-finite status value")
 // [StatePublisher] and needs the identical bytes; the publisher renders
 // through it.
 type StatusObject struct {
-	// Val is the value as it would be published plain: a JSON boolean,
-	// number, string, or a structured value.
+	// Val is the plain value in JSON: a boolean, number, string, or a
+	// structured value.
 	Val any
 	// TS is when the value was observed, LC when it last changed, both in
 	// milliseconds since the epoch. The spec requires both, and LC <= TS.
@@ -105,12 +105,13 @@ type statusMemo struct {
 // PublishStatus writes one retained status item as a status object and
 // reports whether it reached the broker.
 //
-// The gate compares `val` and the extension, never `ts`: a sensor re-reporting
-// 21.5 °C every ten seconds is one publish, not one per poll, which is the
-// spec §3.2 rule an adapter "MUST NOT republish unchanged state". The
-// extension is compared because it can carry state of its own — a project's
-// per-item availability flag — whose change must reach the broker even when
-// the value stands still.
+// The gate compares `val` and the extension, never `ts`: a sensor
+// re-reporting 21.5 °C every ten seconds is one publish, not one per poll.
+// That is stricter than spec §3.2, which asks for a publish on a meaningful
+// change and rules out only the tight loop. The extension is compared
+// because it can carry state of its own — a project's per-item availability
+// flag — whose change must reach the broker even when the value stands
+// still.
 //
 // `lc` is tracked per topic and moves only when `val` does; `ts` is the
 // observation's time. [StatePublisher.Republish] re-sends the cached object
@@ -176,8 +177,8 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 }
 
 // PulseStatus writes one occurrence as a status object that is not retained
-// — an event, an impulse, a device error (spec §3.2: one-shot events MUST
-// NOT be retained). The event type, or whatever the occurrence reports, is
+// — an event, an impulse, a device error, which spec §3.2 keeps out of the
+// retained tree. The event type, or whatever the occurrence reports, is
 // `val`; `ts` and `lc` are both the observation's time, because every
 // occurrence is a change.
 //
@@ -216,10 +217,9 @@ func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, e
 	var unsupported *json.UnsupportedValueError
 	if errors.As(err, &unsupported) && hasNonFinite(reflect.ValueOf(obs.Value)) {
 		// A status object always carries a value, and a composite with a
-		// non-finite inside has none to give (decision 70, HQ-P2-data-59).
-		// encoding/json also says "unsupported value" for a cycle, which
-		// is not a non-finite float and keeps json's error
-		// (HQ-P4-data-141).
+		// non-finite inside has none to give. encoding/json also says "unsupported
+		// value" for a cycle, which is not a non-finite float and keeps json's
+		// error.
 		return nil, nil, ErrNonFiniteValue
 	}
 	if err == nil && string(val) == "null" {
@@ -231,8 +231,7 @@ func (p *StatePublisher) marshalObservation(obs Observation) (val, ext []byte, e
 	if p.cfg.ExtensionKey != "" && obs.Ext != nil {
 		ext, err = json.Marshal(obs.Ext)
 		if errors.As(err, &unsupported) && hasNonFinite(reflect.ValueOf(obs.Ext)) {
-			// The same rule names the same error in the extension
-			// (HQ-P4-err-149).
+			// The same rule names the same error in the extension.
 			return nil, nil, fmt.Errorf("publisher: marshal status extension: %w", ErrNonFiniteValue)
 		}
 		if err != nil {

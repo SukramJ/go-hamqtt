@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -61,7 +61,7 @@ func publishBeside(r *Runtime, b *discovery.Bundle) <-chan error {
 }
 
 // collidingWith returns another device's bundle carrying one of b's unique
-// ids: decision 69's check must refuse it while b is declared.
+// ids: the collision check must refuse it while b is declared.
 func collidingWith(b *discovery.Bundle) *discovery.Bundle {
 	other := testBundleFor("dev_other")
 	c := other.Components["temperature"]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package payload
 
@@ -15,19 +15,16 @@ import (
 // call a consumer receives, as JSON already unmarshalled into a
 // map[string]any.
 //
-// They live here because every consumer of this module needs the same
-// coercions and for the same reason: Home Assistant's templating decides
-// what type reaches the wire, and a caller cannot control it. A
-// `{{ value }}` template sends the string "42" where the author meant a
-// number, `payload_on` sends whatever the platform's default spelling is,
-// and an automation written by hand sends a JSON bool. A consumer that
-// accepted only the declared Go type would reject a command that Home
-// Assistant considers well formed, and the operator would see a control
-// that does nothing.
+// They live here because a consumer that takes commands needs these
+// coercions, and for one reason: Home Assistant's templating decides what
+// type reaches the wire, and a caller cannot control it. A `{{ value }}`
+// template sends the string "42" where the author meant a number,
+// `payload_on` sends the string the config names or "ON", and an automation
+// written by hand sends a JSON bool. A consumer that accepted only the
+// declared Go type would reject a command that Home Assistant considers well
+// formed, and the operator would see a control that does nothing.
 //
-// Nothing here touches a published string. These are the read side, which
-// is why the reference consumer's golden payload pins correctly say
-// nothing about them.
+// Nothing here touches a published string. These are the read side.
 
 // ErrMissingParam is returned when a required key is absent from the
 // request body. Wrapped with the offending key so a log line names it.
@@ -39,19 +36,17 @@ var ErrInvalidParam = errors.New("payload: param has invalid type")
 
 // ParamBool decodes a required bool param.
 //
-// JSON numbers (1 / 0) coerce to true / false because that is what Home
-// Assistant's MQTT layer typically sends through `payload_on` /
-// `payload_off` templates, and the listed string spellings are accepted
-// for the same reason.
+// JSON numbers coerce, 0 to false: a config whose `payload_on` and
+// `payload_off` are 1 and 0 puts those on the wire. The listed string spellings
+// are accepted for the same reason.
 //
-// The spelling list is deliberately exact rather than case-insensitive,
-// and deliberately excludes "yes"/"no". This decoder coerces north-bound
-// service-call JSON, where the set of spellings is whatever Home
-// Assistant emits and is therefore knowable; a consumer's own coercion of
-// *device* values against a parameter descriptor is a different boundary
-// with a different set, and the two are not meant to converge. Widening
-// this one to be generous would make a malformed automation look like a
-// working one.
+// The spelling list is deliberately exact rather than case-insensitive, and
+// deliberately excludes "yes"/"no". This decoder coerces north-bound
+// service-call JSON, where the set of spellings is what the consumer's own
+// discovery configs name and is therefore knowable; a consumer's own coercion
+// of *device* values against a parameter descriptor is a different boundary
+// with a different set, and the two are not meant to converge. Widening this
+// one to be generous would make a malformed automation look like a working one.
 func ParamBool(params map[string]any, key string) (bool, error) {
 	raw, ok := params[key]
 	if !ok {

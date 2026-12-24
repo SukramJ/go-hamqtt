@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -15,8 +16,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// TestFieldsStructsCarryOnlyLegalKeys is the guard the reference
-// implementations lacked. Home Assistant's discovery schema is
+// TestFieldsStructsCarryOnlyLegalKeys holds each struct to its platform's key
+// set. Home Assistant's platform schemas, vacuum's apart, are
 // extra=REMOVE_EXTRA: a key a platform does not declare is dropped without an
 // error on the wire or a line in any log, so a typo costs a feature and leaves
 // nothing to debug. The catalog knows the exact key set per platform, so a
@@ -197,9 +198,9 @@ func TestPtrKeepsAZeroOnTheWire(t *testing.T) {
 	}
 }
 
-// TestComponentCarriesThePerEntityFrame covers the discovery form five of the
-// six consuming projects still publish: one retained config per entity, each
-// repeating the device and origin blocks a bundle would carry once.
+// TestComponentCarriesThePerEntityFrame covers the per-entity discovery form:
+// one retained config per entity, each repeating the device and origin blocks a
+// bundle would carry once.
 //
 // Home Assistant declares `device` on 31 of the 32 platforms and `origin` on
 // 30, so these are ordinary keys there — a consumer on that form could not
@@ -269,12 +270,11 @@ func TestBundleComponentOmitsTheFrame(t *testing.T) {
 // TestNameNullIsNotTheSameAsAnAbsentName pins a distinction that decides how
 // every entity of a device is labelled.
 //
-// entity.py's _set_entity_name reads `config.get(CONF_NAME, UNDEFINED)`: an
-// explicit null comes back as None and becomes the entity's name — Home
-// Assistant then shows the device's name alone — while an absent key comes
-// back UNDEFINED and makes Home Assistant derive a default instead. A consumer
-// publishing one composite entity per device needs the null, or the device
-// name appears twice in every label.
+// Home Assistant tells the two apart (components/mqtt/entity.py:2116-2129):
+// with a null the entity has no name and is shown under the device's name
+// alone; with an absent key it takes a default or derived name. A consumer
+// publishing one composite entity per device needs the null, or the device name
+// appears twice in every label.
 func TestNameNullIsNotTheSameAsAnAbsentName(t *testing.T) {
 	t.Parallel()
 

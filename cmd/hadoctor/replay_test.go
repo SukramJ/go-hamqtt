@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package main
@@ -94,7 +94,7 @@ func TestTheCaptureIsReplayed(t *testing.T) {
 // TestARetainedMigrationRequestIsNotAnEntity: Home Assistant reads a config
 // payload of only `{"migrate_discovery": true}` (or its abbreviation) as a
 // request to migrate the entity on that topic, not as an entity
-// (components/mqtt/discovery.py:125-140). The tool counted it as an entity
+// (components/mqtt/discovery.py:125-139). The tool counted it as an entity
 // without availability.
 func TestARetainedMigrationRequestIsNotAnEntity(t *testing.T) {
 	t.Parallel()

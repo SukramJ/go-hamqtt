@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -25,12 +25,12 @@ func (s *slowPublishFake) Publish(ctx context.Context, topic string, payload []b
 	return s.fakeTransport.Publish(ctx, topic, payload, qos, retain)
 }
 
-// The birth cooldown runs from the end of a replay (HQ-P2-peer-03): a
-// replay that outlasts the cooldown is still followed by a full cooldown,
-// so one birth per cooldown cannot keep the publish path replaying back to
-// back. Here a replay takes 20 s against the default 10 s cooldown; the
-// replay's share of two minutes must stay near 20/(20+10). Before the fix
-// the path was busy for 120 s of 120 s.
+// The birth cooldown runs from the end of a replay: a replay that outlasts
+// the cooldown is still followed by a full cooldown, so one birth per
+// cooldown cannot keep the publish path replaying back to back. Here a
+// replay takes 20 s against the default 10 s cooldown; the replay's share of
+// two minutes must stay near 20/(20+10). A cooldown that ran from the start
+// of the replay would keep the path busy for all 120 s.
 func TestBirthReplayRestsForTheCooldown(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -62,9 +62,9 @@ func TestBirthReplayRestsForTheCooldown(t *testing.T) {
 	})
 }
 
-// Config.BirthPayload is trimmed as the received payload is
-// (HQ-P2-peer-07), and a blank one is the default: a configured "online\n"
-// must still match Home Assistant's "online".
+// Config.BirthPayload is trimmed as the received payload is, and a blank one
+// is the default: a configured "online\n" must still match Home Assistant's
+// "online".
 func TestBirthPayloadIsComparedTrimmed(t *testing.T) {
 	t.Parallel()
 	for _, configured := range []string{"online\n", " online", "   "} {

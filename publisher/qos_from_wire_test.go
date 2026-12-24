@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -16,9 +16,9 @@ import (
 // conversion: an operator who configured `MQTT_QOS: 0` must reach the broker
 // at QoS 0, and `QoS(0)` is the spelling that silently does not.
 //
-// Verified off the transport call rather than off the constant, which is what
-// both measured consumers do — the level a stub was actually handed is the
-// only thing a promise in a configuration template can be checked against.
+// Verified off the transport call rather than off the constant: the level a
+// stub was actually handed is the only thing a promise in a configuration
+// template can be checked against.
 func TestQoSFromWireKeepsAConfiguredZeroAtZero(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -71,11 +71,10 @@ func TestQoSFromWireRefusesAnythingElse(t *testing.T) {
 	}
 }
 
-// TestStatingOneStateQoSAndNotTheOtherWarns pins go-homeconnect2mqtt's
-// load-bearing catch: PulseQoS is the only field in the package whose default
-// is QoS 0, so a plane that states its state QoS and forgets this one
-// publishes pulses at a level nobody chose — and only when the two differ,
-// which is why a single-configuration test never sees it.
+// TestStatingOneStateQoSAndNotTheOtherWarns: PulseQoS defaults to QoS 0
+// whatever the state QoS is, so a plane that states its state QoS and forgets
+// this one publishes pulses at a level nobody chose — and only when the two
+// differ, which is why a single-configuration test never sees it.
 func TestStatingOneStateQoSAndNotTheOtherWarns(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -104,7 +103,7 @@ func TestStatingOneStateQoSAndNotTheOtherWarns(t *testing.T) {
 
 // StateFor copies the runtime's QoS into a StateConfig whose caller left it
 // unset; the pulse-QoS warning must then say the level was inherited rather
-// than tell the caller it stated a field it never touched (HQ-P1-doc-50).
+// than tell the caller it stated a field it never touched.
 func TestStateForNamesAnInheritedQoSInTheWarning(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Package publisher is the publish loop the consuming projects would
@@ -8,23 +8,20 @@
 // ordering Home Assistant enforces, the orphan sweep over retained discovery
 // configs, and the birth/LWT availability policy.
 //
-// It exists because ADR 0070 counted what a types-only library would leave
-// behind. Four or five near-identical copies of this loop already exist across
-// the family, and they have drifted in ways an operator pays for: one bridge's
-// daemon LWT is referenced by no entity at all, so a hard crash leaves a
-// retained "online" standing forever; another publishes its availability topic
-// inside Home Assistant's own birth tree, where it is both wrong and inert.
-// Neither defect is visible from the code that contains it — only from a
-// broker capture — which is why the policy belongs in one place with the
-// measurement written beside it.
+// It exists because several projects carried near-identical copies of this
+// loop (openccu-loom ADR 0070), and what goes wrong in such a copy
+// shows only in a broker capture: a daemon's Last Will that no entity
+// references leaves a retained "online" standing after a crash, and an
+// availability topic inside Home Assistant's own birth tree is read by
+// nobody. The policy belongs in one place, with its reason beside it.
 //
 // The transport is an interface declared here rather than
-// [sukramj.dev/go-mqtt] itself, and it speaks in plain bytes and a
-// plain QoS byte. Two reasons, both measured: the consumers wrap their client
-// differently — one publishes through a circuit breaker and subscribes around
-// it — so a concrete client type would fit none of them; and the whole
-// runtime has to be exercisable without a broker, which is what the fake in
-// this package's own tests does. A go-mqtt client is adapted in one call, see
+// [sukramj.dev/go-mqtt] itself, and it speaks in plain bytes and a plain QoS
+// byte. Two reasons: consumers wrap their client differently — one may
+// publish through a circuit breaker and subscribe around it — so a
+// concrete client type would not fit them all; and the whole runtime has to
+// be exercisable without a broker, which is what the fake in this package's
+// own tests does. A go-mqtt client is adapted in one call, see
 // [sukramj.dev/go-hamqtt/publisher/gomqtt].
 //
 // # mqtt-smarthome 2.0
@@ -70,8 +67,8 @@ import (
 // synchronously inline in the client's read loop — the same goroutine that
 // decodes PUBACK and PINGRESP — so it must return promptly. Anything that
 // publishes, and therefore waits on an acknowledgement that only that same
-// goroutine can deliver, self-deadlocks. [Runtime.WatchBirth] is the measured
-// case: it parses inline and hands the republish to a worker.
+// goroutine can deliver, self-deadlocks. [Runtime.WatchBirth] is the case in
+// this package: it parses inline and hands the republish to a worker.
 type Handler func(topic string, payload []byte, retained bool)
 
 // Transport is the narrow slice of an MQTT client this runtime needs.
@@ -80,8 +77,8 @@ type Handler func(topic string, payload []byte, retained bool)
 // for configs and availability, a subscribe for the orphan snapshot and the
 // birth topic, and the unsubscribe that takes the snapshot down again. A
 // runtime that could do more than this would be able to reach past the
-// consumer's own client policy — its QoS defaults, its breaker, its reconnect
-// loop — which is exactly what the six copies did.
+// consumer's own client policy — its QoS defaults, its breaker, its
+// reconnect loop.
 type Transport interface {
 	// Publish sends payload to topic. An empty payload with retain set is a
 	// retraction: it clears the broker's retained message.
@@ -143,26 +140,25 @@ type Config struct {
 	//
 	// It must be a topic the published entities actually reference in their
 	// `availability` list, and it must sit in the consumer's own tree rather
-	// than under the discovery prefix. Both halves are measured defects of
-	// the reference implementations: one bridge puts it at
-	// `<discovery_prefix>/status/lwt`, inside Home Assistant's own birth
-	// tree, and two reference no entity to it at all, so a hard crash leaves
-	// every entity looking available forever. [topic.Layout.Bridge] renders
-	// the right one, and [discovery.StdContext] already points
-	// [model.LevelBridge] at it.
+	// than under the discovery prefix. A topic such as
+	// `<discovery_prefix>/status/lwt` lies inside Home Assistant's own birth
+	// tree, and a topic no entity references leaves every entity looking
+	// available after a hard crash. [topic.Layout.Bridge] renders the right
+	// one, and [discovery.StdContext] already points [model.LevelBridge] at
+	// it.
 	StatusTopic string
 
 	// Layout, when set, is the same [topic.Layout] the consumer hands
 	// [discovery.StdContext]. It makes StatusTopic checkable instead of
 	// free-form.
 	//
-	// This is the one string every entity's availability list references,
-	// and under the default `availability_mode: "all"` a single typo greys
-	// out the whole fleet with nothing on the wire naming the cause. The
-	// declaring side renders it from [topic.Layout.Bridge] and the
-	// publishing side used to take a literal, so the module structurally
-	// could not compare them — and a mismatch is invisible until an
-	// operator asks why every entity is unavailable.
+	// This is the string the bridge level of an availability list references,
+	// and under `availability_mode: "all"`, this module's default, a single
+	// typo greys out every entity that has the level, with nothing on the
+	// wire naming the cause. The declaring side renders it from
+	// [topic.Layout.Bridge] and the publishing side used to take a literal,
+	// so the module structurally could not compare them — and a mismatch is
+	// invisible until an operator asks why every entity is unavailable.
 	//
 	// With Layout set, an empty StatusTopic is filled from it, and a
 	// StatusTopic that disagrees with it is a programming error [New]
@@ -174,9 +170,8 @@ type Config struct {
 	// config wants: at most once loses the config a consumer may never
 	// publish again.
 	//
-	// The default is unchanged from v0.26.0; what is new is that
-	// [QoSAtMostOnce] states QoS 0 and is honoured. See [QoS] for the
-	// measured consumer that could not say it.
+	// [QoSAtMostOnce] states QoS 0 and is honoured; see [QoS] for why the zero
+	// value cannot say it.
 	QoS QoS
 
 	// SweepWindow is how long [Runtime.Sweep] listens before judging. Zero
@@ -196,27 +191,27 @@ type Config struct {
 	// reach into a discovery tree the consumer shares with other writers.
 	// A fleet on two forms names both.
 	//
-	// The measured need is go-zendure2mqtt (ADR 0070 phase 5, measured
-	// 2026-09-12): 29 retained configs in the node-id-less four-segment
-	// form, against which the five-segment default retracted nothing — so
-	// the device bundle was published while the per-entity configs were
-	// still retained, which Home Assistant refuses with one `WARNING` line
-	// and no entities. See [LegacyTopicFunc].
+	// The case it exists for is a fleet whose retained configs are in the
+	// node-id-less four-segment form. The five-segment default retracts none
+	// of them, so the device bundle is published while the per-entity configs
+	// are still retained; Home Assistant refuses its components with one
+	// `WARNING` line each, and the entities keep their old configs. See
+	// [LegacyTopicFunc].
 	LegacyEntityTopics []LegacyTopicFunc
 
 	// SupersedeObserved makes [Runtime.PublishBundle] retract a superseded
 	// per-entity config only where the broker still retains one, instead
 	// of on every topic the legacy forms name.
 	//
-	// The blind round is not free: Home Assistant checks the discovery
-	// topic before it looks at the payload (core 2026.12.2
+	// The blind round is not free: Home Assistant checks the discovery topic
+	// before it looks at the payload (core 2026.12.2
 	// components/mqtt/entity.py:1363-1398, the entity update path; the
 	// empty-payload branch follows at :1400), so every empty retraction that
-	// reaches an entity already owned by a device document is logged as
-	// `Received a conflicting MQTT discovery message` — and the round
-	// repeats on every connection. Measured on 2026-10-12: 79 such
-	// WARNING lines per restart from a three-appliance go-homeconnect2mqtt
-	// 0.16.0, long after its migration had completed.
+	// reaches an entity already owned by a device document is logged as a
+	// conflicting discovery message (:1386-1396) — and the round repeats on
+	// every connection, long after the migration has completed: 79 such
+	// WARNING lines per restart for a bridge with three appliances, measured
+	// on 2026-10-12.
 	//
 	// With it set, the first supersede step on a connection opens one
 	// snapshot window over the discovery prefix ([Config.SweepWindow]) and
@@ -238,13 +233,12 @@ type Config struct {
 	// of configs replayed and whatever error the replay produced.
 	//
 	// A hook rather than a log line: the runtime cannot know whether a
-	// consumer counts this as a metric, logs it, or ignores it, and the one
-	// measured consumer does the first two. Nil is fine.
+	// consumer counts this as a metric, logs it, or ignores it, and consumers
+	// do either. Nil is fine.
 	//
-	// It runs on the birth dispatcher's goroutine, which [Runtime.Close]
-	// waits for: calling Close from OnResync never returns. A consumer
-	// that shuts down on a failed replay starts that shutdown in a
-	// goroutine of its own (HQ-P4-conc-103).
+	// It runs on the birth dispatcher's goroutine, which [Runtime.Close] waits
+	// for: calling Close from OnResync never returns. A consumer that shuts
+	// down on a failed replay starts that shutdown in a goroutine of its own.
 	OnResync func(replayed int, err error)
 
 	// BirthCooldown is the least time between the end of one
@@ -258,9 +252,9 @@ type Config struct {
 	// birth message. Empty means [DefaultBirthTopic], `homeassistant/status`:
 	// core builds its default birth topic from the constant default prefix,
 	// not from the configured discovery prefix
-	// (components/mqtt/const.py:286-287, :367-372 at 2026.12.2), so a
-	// runtime with another [Config.Prefix] still hears the default birth.
-	// Set it to what the operator configured as the birth topic in the MQTT
+	// (components/mqtt/const.py:286-287, :367-372 at 2026.12.2), so a runtime
+	// with another [Config.Prefix] still hears the default birth. Set it to
+	// what the operator configured as the birth topic in the MQTT
 	// integration's options, when that differs.
 	BirthTopic string
 
@@ -296,16 +290,16 @@ type Config struct {
 // DefaultSweepWindow is how long a snapshot subscription listens before it
 // decides what is an orphan.
 //
-// Two seconds, taken from the measured consumer: long enough for Mosquitto,
-// EMQX and VerneMQ to flush a retained QoS 1 queue of a few thousand configs
-// to a fresh subscriber, short enough to sit in a boot path. A window that
-// ends early does not mis-delete — the sweep retracts strictly what it saw —
-// it only leaves orphans for the next boot.
+// Two seconds: meant to be long enough for a broker to flush a retained QoS 1
+// queue of a few thousand configs to a fresh subscriber, and short enough to
+// sit in a boot path. A window that ends early does not mis-delete — the
+// sweep retracts strictly what it saw — it only leaves orphans for the next
+// boot.
 const DefaultSweepWindow = 2 * time.Second
 
 // DefaultBirthCooldown is the [Config.BirthCooldown] a zero value means.
-// Ten seconds: far below how often a Home Assistant restart can happen, far
-// above the time a replay of a few hundred configs takes.
+// Ten seconds: shorter than the interval between two Home Assistant restarts,
+// long enough to collapse a burst of births into one replay.
 const DefaultBirthCooldown = 10 * time.Second
 
 // ErrNoStatusTopic is returned by the availability calls when
@@ -320,36 +314,33 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 //
 // # A Runtime is a statement about one connection
 //
-// This is the contract, and it was learned the expensive way. Everything a
-// Runtime remembers — `superseded`, `declared`, `announced` — is a statement
-// about what A BROKER holds, while the memo itself is per PROCESS. At QoS 0
-// those are not the same statement: [Transport.Publish] returns when the
-// bytes have been written and flushed to a socket, which may then die before
-// the broker ever applied them.
+// This is the contract. What a Runtime remembers in `superseded`, `declared`
+// and `announced` is a statement about what A BROKER holds, while the memo
+// itself is per PROCESS. At QoS 0 those are not the same statement:
+// [Transport.Publish] returns when the bytes have been written and flushed to
+// a socket, which may then die before the broker ever applied them.
 //
-// go-mtec2mqtt shipped the consequence (its PR #54, finding F1, measured on
-// the reviewer's harness): a round of retractions was flushed to a dying
-// connection and memoised as done, so the in-process retry after the
-// reconnect re-sent `retractions re-sent = 0, document published = true,
-// configs still retained = 1`. Home Assistant answers that with one
-// `WARNING [mqtt.entity] Received a conflicting MQTT discovery message` in
-// its own log: no entities, no error, nothing on the wire and nothing in the
-// consumer's log.
+// The consequence, as measured on a connection cut during a migration: a
+// round of retractions was flushed to the dying connection and memoised as
+// done, so the retry after the reconnect re-sent none of them, published the
+// document, and one per-entity config was still retained. Home Assistant
+// answers that with one `WARNING` about a conflicting discovery message in
+// its own log: the entity keeps its old config, and nothing on the wire or
+// in the consumer's log says so.
 //
 // There are two ways to honour the contract and both are supported:
 //
-//   - Rebuild the Runtime on every (re)connect. This is what three consumers
-//     arrived at independently — a `func() *publisher.Runtime` factory called
-//     from the connect hook rather than a long-lived instance — and it is the
-//     recommended shape, because it covers every field this type may grow
-//     later without anyone having to enumerate them. Retire the old
-//     Runtime before the new one watches: [Runtime.Close] takes the birth
-//     subscription down by its filter, and a transport keys subscriptions
-//     by filter, so closing the old one after the new one's
-//     [Runtime.WatchBirth] unsubscribes the new one's (HQ-P2-conc-104).
-//     Cancel the old Runtime's [Runtime.Sweep] the same way: each Runtime
-//     has its own sweep slot, so an old window still open would not be
-//     serialised against the new one's (HQ-P2-doc-108).
+//   - Rebuild the Runtime on every (re)connect. A `func()
+//     *publisher.Runtime` factory called from the connect hook, rather than
+//     a long-lived instance, is the recommended shape, because it covers
+//     every field this type may grow later without anyone having to
+//     enumerate them. Retire the old Runtime before the new one watches:
+//     [Runtime.Close] takes the birth subscription down by its filter, and a
+//     transport keys subscriptions by filter, so closing the old one after
+//     the new one's [Runtime.WatchBirth] unsubscribes the new one's. Cancel
+//     the old Runtime's [Runtime.Sweep] the same way: each Runtime has its
+//     own sweep slot, so an old window still open would not be serialised
+//     against the new one's.
 //   - Implement [Generational] on the transport, and the Runtime drops the
 //     per-connection half of its memory itself, on the first call after the
 //     connection changed. [Runtime.Reset] is the same thing by hand, for a
@@ -368,7 +359,7 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // sweepSlot serialises snapshot windows end-to-end; there must never be two,
 // because a transport keys its subscriptions by filter and the second window's
 // teardown would unsubscribe the filter out from under the first. mu guards
-// the three maps below and is never held across a [Transport] call — a
+// the maps below and is never held across a [Transport] call — a
 // publish blocks on a broker acknowledgement, and holding the claim lock
 // across it would stall every other publisher and the sweep behind one slow
 // PUBACK.
@@ -382,8 +373,7 @@ var ErrNoStatusTopic = errors.New("publisher: no status topic configured")
 // not keep, and then skip that payload the next time it is offered. The
 // runtime's own replay ([Runtime.Republish], and the birth resync that calls
 // it) is not a second caller in this sense; it stamps its writes so that a
-// publish racing it keeps its dedup gate open. Every consumer in the family
-// drives a config topic from one source.
+// publish racing it keeps its dedup gate open.
 type Runtime struct {
 	tr  Transport
 	cfg Config
@@ -406,11 +396,11 @@ type Runtime struct {
 	// answer to.
 	declared map[string]cachedWrite
 	// writes and clock stamp the writes on a config topic as
-	// [StatePublisher]'s do: a publish, a retraction, a supersede, a reset
-	// and a replay's send each stamp before the transport call, and a write
-	// closes the dedup gate only while its stamp is still the latest
-	// (HQ-P1-conc-50). A retraction keeps its stamp, so a replay can tell a
-	// config retracted beside it and retract it once more (HQ-P1-conc-200).
+	// [StatePublisher]'s do: a publish, a retraction, a supersede, a reset and
+	// a replay's send each stamp before the transport call, and a write closes
+	// the dedup gate only while its stamp is still the latest. A retraction
+	// keeps its stamp, so a replay can tell a config retracted beside it and
+	// retract it once more.
 	writes map[string]uint64
 	clock  uint64
 	// announced counts the writes in flight on a topic: a Publish, and a
@@ -422,11 +412,11 @@ type Runtime struct {
 	// back when it returns, either way: on success declared carries the
 	// claim. A retraction never touches another write's count.
 	announced map[string]int
-	// retracting marks a topic the sweep is retracting right now; the
-	// channel is closed once the retraction has settled. A publish of the
-	// topic waits for it, so the sweep's empty retained message and a
-	// document published beside it reach the broker in that order and the
-	// sweep's settle cannot drop what the publish records (HQ-P2-conc-100).
+	// retracting marks a topic the sweep is retracting right now; the channel
+	// is closed once the retraction has settled. A publish of the topic waits
+	// for it, so the sweep's empty retained message and a document published
+	// beside it reach the broker in that order and the sweep's settle cannot
+	// drop what the publish records.
 	retracting map[string]chan struct{}
 	// retractFailed limits the sweep's per-topic failure warning: the
 	// topics are the broker's retained tree and the failures its answers,
@@ -452,8 +442,8 @@ type Runtime struct {
 	// epoch counts resets, so a snapshot whose window spanned one is not
 	// stored as the new connection's.
 	epoch uint64
-	// claimed is every config topic this process has published since it
-	// started, and it only ever grows — a topic retracted afterwards stays
+	// claimed is every config topic this Runtime has published since it
+	// was built, and it only ever grows — a topic retracted afterwards stays
 	// in it. It is not a dedup structure; it is the ownership evidence
 	// [SweepRequest.SelfClaimed] reads. See [Runtime.Claimed].
 	claimed map[string]bool
@@ -466,10 +456,10 @@ type Runtime struct {
 	kept      map[string][]string
 	keptCount map[string]int
 	// owners maps a published device document's topic to the identity it
-	// carries — the device's first identifier and the (platform, unique
-	// id) pairs of its components — so a second device's document that
-	// collides with it is refused (decision 69, HQ-P1-data-161). Guarded
-	// by mu; released when the document is retracted.
+	// carries — the device's first identifier and the (platform, unique id)
+	// pairs of its components — so a second device's document that collides
+	// with it is refused. Guarded by mu; released when the document is
+	// retracted.
 	owners map[string]bundleOwner
 	// uniques indexes every (platform, unique id) a published or a
 	// reserved document holds to that document's topic. A PublishBundle
@@ -477,11 +467,10 @@ type Runtime struct {
 	// colliding devices cannot both pass the check. Guarded by mu.
 	uniques map[string]string
 	// uniqueRefs counts, per key of uniques, the holders of that key on its
-	// topic: the topic's owner and every reservation still open. A key
-	// leaves the index only when its last holder lets go, so a failed
-	// publish or a retraction settling beside a successful PublishBundle of
-	// the same topic cannot take the latter's claims with it
-	// (HQ-P2-conc-101).
+	// topic: the topic's owner and every reservation still open. A key leaves
+	// the index only when its last holder lets go, so a failed publish or a
+	// retraction settling beside a successful PublishBundle of the same topic
+	// cannot take the latter's claims with it.
 	uniqueRefs map[string]int
 	// shared indexes the identity claims of documents that share their
 	// device on purpose ([discovery.Bundle.SharedDevice]): per claim, each
@@ -533,9 +522,9 @@ func New(tr Transport, cfg Config) *Runtime {
 	if cfg.BirthTopic == "" {
 		cfg.BirthTopic = DefaultBirthTopic
 	}
-	// Trimmed as the received payload is (HQ-P2-peer-07): " online" from a
-	// YAML block would otherwise never match. A blank one is the default,
-	// not a birth an empty retained clear would trigger.
+	// Trimmed as the received payload is: " online" from a YAML block would
+	// otherwise never match. A blank one is the default, not a birth an empty
+	// retained clear would trigger.
 	if cfg.BirthPayload = strings.TrimSpace(cfg.BirthPayload); cfg.BirthPayload == "" {
 		cfg.BirthPayload = BirthPayload
 	}
@@ -573,12 +562,12 @@ func New(tr Transport, cfg Config) *Runtime {
 		logger = slog.Default()
 	}
 	// Said once, at boot, because nothing else says it. LegacyEntityTopics
-	// REPLACES the default rather than adding to it, so a consumer that
-	// states one form silently stops retracting the other — and the
-	// symptom of retracting the wrong form is a migration that looks clean
-	// and changes nothing: the bundle publishes, the log is quiet, and Home
-	// Assistant refuses the document with one WARNING of its own. For a
-	// fleet spanning releases this line is the cheapest evidence there is.
+	// REPLACES the default rather than adding to it, so a consumer that states
+	// one form silently stops retracting the other — and the symptom of
+	// retracting the wrong form is a migration that looks clean and changes
+	// nothing: the bundle publishes, the log is quiet, and Home Assistant
+	// refuses its components with a WARNING of its own. For a fleet spanning
+	// releases this line is the cheapest evidence there is.
 	logger.Info("publisher.legacy_forms",
 		slog.Any("forms", legacyFormNames(cfg.LegacyEntityTopics)),
 		slog.Bool("stated", len(cfg.LegacyEntityTopics) > 0))
@@ -611,13 +600,11 @@ func New(tr Transport, cfg Config) *Runtime {
 // retracts under, in the order they were stated.
 //
 // Exported for the boot log and for a consumer's own assertion, and it
-// answers a question that had no answer: [Config.LegacyEntityTopics] replaces
-// the default rather than extending it, so naming one form silently stops
-// retracting the other, and the failure that follows is a migration that
-// looks entirely clean — the bundle publishes, this module logs nothing, and
-// the only evidence is one WARNING from Home Assistant and a fleet of
-// entities that kept their old configs. The measured fleet is
-// go-zendure2mqtt's 29 configs, ADR 0070 phase 5, 2026-09-12.
+// answers a question that had no answer: [Config.LegacyEntityTopics]
+// replaces the default rather than extending it, so naming one form silently
+// stops retracting the other, and the failure that follows is a migration
+// that looks clean: the bundle publishes, this module logs nothing, and Home
+// Assistant logs a WARNING for each entity that kept its old config.
 //
 // A consumer that stated nothing sees the default named explicitly, because
 // "unset" and "the five-segment form" are one behaviour and only one of the
@@ -641,12 +628,11 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // Publish writes one retained discovery config, and reports whether it
 // reached the broker.
 //
-// The dedup gate is the point. A consumer's boot snapshot re-renders every
-// entity it drives, and on a steady-state restart every single payload is
-// byte-identical to the retained one already on the broker — nine thousand
-// writes that change nothing, against a Home Assistant that re-reads and
-// re-validates each. Comparing the bytes turns that into zero, and the false
-// return value is what lets a consumer count the difference.
+// The dedup gate compares the payload with what this Runtime wrote last on
+// the topic, on this connection: a consumer that renders its whole fleet
+// again writes only the payloads that differ, and the false return value
+// lets it count the rest. A new Runtime starts without that record, so the
+// first snapshot after a process start writes every config once.
 //
 // The gate records what was sent, not what Home Assistant applied. Core
 // handles a discovery message whose entity is still being added by
@@ -662,8 +648,8 @@ func (r *Runtime) Prefix() string { return r.cfg.Prefix }
 // cures it; so does the next document that differs.
 //
 // An empty payload is a retraction and leaves the topic out of the declared
-// set rather than recording it, so that set keeps naming exactly the entities
-// this process drives — which is the set the sweep and the birth resync both
+// set rather than recording it, so that set keeps naming exactly the topics
+// this Runtime drives — which is the set the sweep and the birth resync both
 // read. Prefer [Runtime.Retract], which says so at the call site.
 //
 // The topic is claimed before the publish, not after: see the note on
@@ -711,9 +697,9 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		if !retraction {
 			r.unannounceLocked(topic)
 		}
-		// What the broker holds is unknown after a failed write, and a
-		// retraction beside it may have cleared the topic: the next
-		// publish of the remembered bytes must not be deduped (P2-M1).
+		// What the broker holds is unknown after a failed write, and a retraction
+		// beside it may have cleared the topic: the next publish of the remembered
+		// bytes must not be deduped.
 		if d, ok := r.declared[topic]; ok {
 			d.gated = false
 			r.declared[topic] = d
@@ -730,22 +716,20 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 	//
 	// A memo write carries the epoch it was decided in: a reset while the
 	// publish was in flight means the bytes may have gone to the dying
-	// connection, so the gate stays open and the next publish resends them
-	// (HQ-P1-conc-51).
+	// connection, so the gate stays open and the next publish resends them.
 	r.mu.Lock()
 	if retraction {
-		// A retracted document withholds nothing any more (HQ-P1-disc-50),
-		// and claims no device or unique id — unless a write started
-		// beside this one, which then owns what it records.
+		// A retracted document withholds nothing any more, and claims no device or
+		// unique id — unless a write started beside this one, which then owns what
+		// it records.
 		r.settleRetractionLocked(topic, stamp)
 	} else {
 		r.declared[topic] = cachedWrite{
 			payload: bytes.Clone(payload),
 			gated:   r.writes[topic] == stamp && r.epoch == epoch,
 		}
-		// The topic is retained again: a later publish of the other form
-		// must retract it again rather than trust the memo of an earlier
-		// retraction (HQ-P1-conc-52).
+		// The topic is retained again: a later publish of the other form must
+		// retract it again rather than trust the memo of an earlier retraction.
 		delete(r.superseded, topic)
 		// The in-flight claim has done its work: declared carries the
 		// claim from here on, and an entry left behind would keep one per
@@ -764,38 +748,38 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // PublishBundle writes one device's discovery document, retracting the
 // per-entity configs it supersedes first.
 //
-// The order is not cosmetic and it is not a preference. Measured against a
-// live Home Assistant 2026.9 instance on 2026-09-10 (openccu-loom ADR 0070,
-// amendment of that date): publishing a device bundle while a per-entity
-// config for the same unique id is still retained is refused, and the entire
-// signal is one log line on the consumer's side —
-//
-//	WARNING [mqtt.entity] Received a conflicting MQTT discovery message for
-//	entity sensor.…; the entity was previously discovered on topic
-//	homeassistant/sensor/…/config …; the conflicting discovery message was
-//	received on topic homeassistant/device/…/config
+// The order is not a preference. Home Assistant refuses a component of a
+// device bundle while the per-entity config with the same discovery id is
+// still retained, and the only signal is one line in its own log, `Received
+// a conflicting MQTT discovery message for entity …`, which goes on to name
+// the two topics (components/mqtt/entity.py:1363-1398 at 2026.12.2; measured
+// with Home Assistant 2026.9, openccu-loom ADR 0070).
 //
 // The bundle sits retained on the broker, the entity keeps its old config,
-// and nothing anywhere reports that the migration did not happen. The refusal
-// is symmetric — measured again on 2026-09-11, a per-entity config published
-// while the device document is still retained is refused the same way with
-// the topics named the other way round — so [Runtime.PublishComponent]
-// retracts in the opposite direction for exactly the same reason.
-// `migrate_discovery: true` was tried and did not lift the conflict.
+// and nothing anywhere reports that the migration did not happen. The
+// refusal is symmetric — a per-entity config published while the device
+// document is still retained is refused the same way, with the topics the
+// other way round — so [Runtime.PublishComponent] retracts in the opposite
+// direction for exactly the same reason. Setting `migrate_discovery: true`
+// on the per-entity config did not lift the conflict in the same
+// measurement, so nothing here relies on it.
 //
 // The two publishes belong together. Between the retraction and the bundle
-// the entity does not exist — absent, not merely unavailable — which is why a
-// failed retraction aborts before the bundle rather than pressing on: having
-// lost the old config and then failed to write the new one is the one outcome
-// worse than not having started. The registry entry itself survives the round
-// trip; Home Assistant keys it on `unique_id`, not on the discovery topic,
-// and the measurement kept a renamed entity_id, a custom name and the
-// device_id across the move.
+// the entity does not exist — absent, not merely unavailable — which is why
+// a failed retraction aborts before the bundle rather than pressing on:
+// having lost the old config and then failed to write the new one is the one
+// outcome worse than not having started. What the user set on the entity
+// survives the round trip: Home Assistant keeps the removed registry entry
+// under its `unique_id`, not under the discovery topic, and restores it when
+// the entity comes back (helpers/entity_registry.py:1689-1710, :1841 at
+// 2026.12.2); a renamed entity_id, a custom name and the device_id were kept
+// in the measurement.
 //
-// A superseded topic is retracted once per process rather than on every
-// change of the document. After the first retraction the broker holds nothing
-// there, so a second is a message for nothing — and a boot that rewrites a
-// device forty times would otherwise send forty rounds of them.
+// A superseded topic is retracted once per connection (see [Runtime]) rather
+// than on every change of the document. After the first retraction the
+// broker holds nothing there, so a second is a message for nothing — and a
+// boot that rewrites a device forty times would otherwise send forty rounds
+// of them.
 //
 // The dedup gate of [Runtime.Publish] applies, including its note on a
 // document Home Assistant applied only in part.
@@ -815,10 +799,10 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 		return false, errors.New("publisher: nil bundle")
 	}
 	if !coreID(b.NodeID) {
-		// Home Assistant ignores <prefix>/device/<id>/config for an id
-		// outside its TOPIC_MATCHER (components/mqtt/discovery.py:75-78,
-		// :604-611 at 2026.12.2): the document would be published, counted
-		// as declared and never read (HQ-P1-disc-51).
+		// Home Assistant ignores <prefix>/device/<id>/config for an id outside its
+		// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-614 at
+		// 2026.12.2): the document would be published, counted as declared and
+		// never read.
 		return false, fmt.Errorf("publisher: bundle %q: %w: node id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
 			b.NodeID, discovery.ErrUnpublishable)
 	}
@@ -868,8 +852,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 	}()
 
 	// Checked before the retraction, not after: a repeat publish must not
-	// tear down the per-entity topics a second time, and on a steady-state
-	// boot this is the common path.
+	// tear down the per-entity topics a second time.
 	r.mu.Lock()
 	previous, declared := r.declared[topic]
 	r.mu.Unlock()
@@ -882,10 +865,9 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 		return false, nil
 	}
 
-	// Until the new document is on the broker the old one may still be
-	// what Home Assistant reads, so both documents' withheld topics stay
-	// spared; the new set alone applies once the publish succeeded
-	// (HQ-P1-err-50).
+	// Until the new document is on the broker the old one may still be what
+	// Home Assistant reads, so both documents' withheld topics stay spared;
+	// the new set alone applies once the publish succeeded.
 	r.keepUnion(topic, withheld)
 	if err := r.supersede(ctx, SupersededTopics(r.cfg.Prefix, b, r.cfg.LegacyEntityTopics...)); err != nil {
 		return false, err
@@ -903,30 +885,30 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 
 // ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
 // document would collide with another device's document this runtime
-// published: the same node id for a device that shares no identifier and
-// no connection with the document already there; an identifier or a
-// connection another document's device (or child device) already holds;
-// or a (platform, unique_id) pair another device's document already
-// carries. A document with [discovery.Bundle.SharedDevice] set may share
-// its device's identifiers and connections with other documents that set
-// it too, when both devices carry the identical set of them — stricter than
-// the registry's any-overlap rule below, which is what merges them, so that
-// two devices that merely overlap stay refused — and a document already
-// sharing may move to a superset or subset of that set; every other claim
-// stays one document's. Identity follows Home Assistant's device
-// registry: two device blocks are the same device when any identifier or
-// any connection — a MAC compared in its normalised form — is the same
-// (helpers/device_registry.py:570-599, :1607-1634 at 2026.12.2), so a
-// republish with the identifiers reordered or the MAC written in another
-// case is the same device. Home Assistant would overwrite the first
-// device's document, merge two devices into one, or ignore the second
-// entity as a duplicate — silently each way, and nothing in a single
-// bundle can show it. The usual cause is two device
-// ids that slug to the same string ([topic.Slug] is not injective, and
-// UniqueID joins its parts with `_`); [topic.SlugID] or an override of
-// the naming is the cure. An entity that legitimately moves from one device
-// to another is refused too while the first device's document still
-// carries it: republish or retract that document first.
+// published: the same node id for a device that shares no identifier and no
+// connection with the document already there; an identifier or a connection
+// another document's device (or child device) already holds; or a (platform,
+// unique_id) pair another device's document already carries. A document with
+// [discovery.Bundle.SharedDevice] set may share its device's identifiers and
+// connections with other documents that set it too, when both devices carry
+// the identical set of them — stricter than the registry's any-overlap rule
+// below, which is what merges them, so that two devices that merely overlap
+// stay refused — and a document already sharing may move to a superset or
+// subset of that set; every other claim stays one document's. Identity
+// follows Home Assistant's device registry: two device blocks are the same
+// device when any identifier or any connection — a MAC compared in its
+// normalised form — is the same (helpers/device_registry.py:570-597,
+// :1608-1635 at 2026.12.2), so a republish with the identifiers reordered or
+// the MAC written in another case is the same device. Home Assistant would
+// overwrite the first device's document, merge two devices into one, or
+// ignore the second entity as a duplicate — the first two without a word,
+// the last with an error in its own log only — and nothing in a single
+// bundle can show it. The usual cause is two device ids that slug to the
+// same string ([topic.Slug] is not injective, and UniqueID joins its parts
+// with `_`); [topic.SlugID] or an override of the naming is the cure. An
+// entity that legitimately moves from one device to another is refused too
+// while the first device's document still carries it: republish or retract
+// that document first.
 var ErrDeviceCollision = errors.New("publisher: device document collides with another device")
 
 // bundleOwner is what a published document claims.
@@ -969,8 +951,9 @@ const identityClaim = "\x01"
 
 func identifierClaim(id string) string { return identityClaim + "i\x00" + id }
 
-// connectionClaim normalises a MAC connection as Home Assistant's
-// format_mac does (helpers/device_registry.py:570-587 at 2026.12.2).
+// connectionClaim normalises a MAC connection, and no other kind, as Home
+// Assistant's registry does (helpers/device_registry.py:590-597 at
+// 2026.12.2).
 func connectionClaim(kind, value string) string {
 	if kind == "mac" {
 		value = formatMAC(value)
@@ -978,6 +961,10 @@ func connectionClaim(kind, value string) string {
 	return identityClaim + "c\x00" + kind + "\x00" + value
 }
 
+// formatMAC is derived from Home Assistant's format_mac
+// (helpers/device_registry.py:570-587 at 2026.12.2): the spellings of a MAC
+// it knows — colons, dashes, dots, bare digits — become lower case with
+// colons, anything else stays as it is.
 func formatMAC(mac string) string {
 	s := mac
 	switch {
@@ -1118,7 +1105,7 @@ func (r *Runtime) reserveOwner(topic string, o bundleOwner) error {
 // superset or a subset of the holder's. Every document of the device can
 // then move one at a time — Home Assistant merges the superset into the
 // device and finds the same device by the subset
-// (helpers/device_registry.py:2902-2906, :3688-3699 at 2026.12.2). A key
+// (helpers/device_registry.py:2902-2906, :3673-3699 at 2026.12.2). A key
 // topic does not hold yet still needs the identical set, so the exception
 // never reaches the claims of another device: an identifier or connection
 // another document holds for a different device is refused as before. The
@@ -1267,16 +1254,16 @@ func (r *Runtime) dropClaimsLocked(topic string, o bundleOwner) {
 
 // settleRetractionLocked drops what this runtime remembers of topic after a
 // retraction stamped stamp reached the broker, and reports whether it did.
-// Only while that retraction is still the topic's latest write: a write
-// that started since owns the memos from then on, and dropping them would
-// forget a document the broker may hold — with its claims and the
-// per-entity configs it keeps (HQ-P2-conc-100, HQ-P2-conc-101).
+// Only while that retraction is still the topic's latest write: a write that
+// started since owns the memos from then on, and dropping them would forget
+// a document the broker may hold — with its claims and the per-entity
+// configs it keeps.
 func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
 	if r.writes[topic] != stamp {
-		// A newer write started beside this retraction and keeps what it
-		// records, but the order the two reached the broker in is unknown:
-		// the empty retained may have landed last. The gate opens, so the
-		// next publish of the same bytes goes out (pre-merge P2-M1).
+		// A newer write started beside this retraction and keeps what it records,
+		// but the order the two reached the broker in is unknown: the empty
+		// retained may have landed last. The gate opens, so the next publish of
+		// the same bytes goes out.
 		if d, ok := r.declared[topic]; ok {
 			d.gated = false
 			r.declared[topic] = d
@@ -1432,10 +1419,10 @@ func sortedComponentKeys(m map[string]discovery.Component) []string {
 // per-entity form, retracting the device document it supersedes first.
 //
 // The rollback direction of [Runtime.PublishBundle], and it needs the same
-// care for the same measured reason: Home Assistant's refusal is symmetric,
-// so turning device-bundle mode back off is not "stop publishing bundles".
-// Without the document retracted first, every per-entity config of that first
-// boot is refused and the only evidence is a log line.
+// care for the same reason: Home Assistant's refusal is symmetric, so
+// turning device-bundle mode back off is not "stop publishing bundles".
+// Without the document retracted first, every per-entity config of that
+// first boot is refused and the only evidence is a log line.
 //
 // objectID is the topic's object-id segment, conventionally the component key
 // the same entity has inside a bundle, so the two forms address the same
@@ -1453,15 +1440,13 @@ func (r *Runtime) PublishComponent(
 	if comp.Platform == "" {
 		return false, errors.New("publisher: component has no platform")
 	}
-	// The ids and the platform are topic segments: as for a bundle's node
-	// id, Home Assistant ignores a config whose ids fall outside its
-	// TOPIC_MATCHER (components/mqtt/discovery.py:75-78, :604-615 at
-	// 2026.12.2) and never receives one under a platform it does not
-	// subscribe (SUPPORTED_COMPONENTS only,
-	// components/mqtt/discovery.py:833-857), and a
-	// `/` in the node id would make the supersede step below retract
-	// another document's topic. Refused before anything is sent
-	// (HQ-P4-disc-143).
+	// The ids and the platform are topic segments: as for a bundle's node id,
+	// Home Assistant ignores a config whose ids fall outside its TOPIC_MATCHER
+	// (components/mqtt/discovery.py:75-78, :604-614 at 2026.12.2) and never
+	// receives one under a platform it does not subscribe
+	// (SUPPORTED_COMPONENTS only, components/mqtt/discovery.py:833-857), and a
+	// `/` in the node id would make the supersede step below retract another
+	// document's topic. Refused before anything is sent.
 	for _, id := range [...]string{nodeID, objectID} {
 		if !coreID(id) {
 			return false, fmt.Errorf("publisher: component %q: %w: id is not a legal discovery topic segment (a-z A-Z 0-9 _ -)",
@@ -1537,10 +1522,9 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 		// more. All of it only while no write of t started since; a
 		// publish beside the retraction leaves t retained again.
 		//
-		// The memo only while the connection it was sent on is still the
-		// current one, too: a reset in between means the retraction may
-		// have gone to a dying socket, and the new connection must send it
-		// again (HQ-P1-conc-51).
+		// The memo only while the connection it was sent on is still the current
+		// one, too: a reset in between means the retraction may have gone to a
+		// dying socket, and the new connection must send it again.
 		if r.settleRetractionLocked(t, stamp) && r.epoch == epoch {
 			r.superseded[t] = true
 		}
@@ -1683,8 +1667,8 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 	var errs []error
 	for _, t := range topics {
 		if t == "" {
-			// Skipped, as [StatePublisher.Evict] skips it: there is no
-			// such topic to clear (HQ-P1-err-51).
+			// Skipped, as [StatePublisher.Evict] skips it: there is no such topic to
+			// clear.
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -1726,13 +1710,13 @@ func (r *Runtime) Declared() []string {
 // rather than a process, and it is what a consumer calls from its connect
 // hook when its transport cannot implement [Generational].
 //
-// Two things happen. The superseded set is emptied, so the per-entity configs
-// a device document replaces are retracted again on the new connection —
-// which is the measured defect in full: a retraction flushed to a dying
-// socket is not a retraction the broker applied, and the memo said otherwise.
-// And the dedup gate is opened without dropping the payloads, so the next
-// publish of an unchanged config goes out once more and [Runtime.Republish]
-// and [Runtime.Declared] still know what this process drives.
+// Two things happen. The superseded set is emptied, so the per-entity
+// configs a device document replaces are retracted again on the new
+// connection — a retraction flushed to a dying socket is not a retraction
+// the broker applied, whatever the memo says. And the dedup gate is opened
+// without dropping the payloads, so the next publish of an unchanged config
+// goes out once more and [Runtime.Republish] and [Runtime.Declared] still
+// know what this process drives.
 //
 // What it does not drop is [Runtime.Claimed], which is a statement about this
 // process and stays true across any number of connections.
@@ -1760,16 +1744,16 @@ func (r *Runtime) resetLocked() {
 	r.epoch++
 }
 
-// Claimed lists every config topic this process has published since it
-// started, sorted — including the ones it has since retracted.
+// Claimed lists every config topic this Runtime has published since it was
+// built, sorted — including the ones it has since retracted.
 //
-// It is deliberately not [Runtime.Declared]. Declared is what this process
+// It is deliberately not [Runtime.Declared]. Declared is what this Runtime
 // drives right now; Claimed is what it has ever written, which is the one
 // ownership fact about a retained config that no sibling instance can forge
 // and no payload can be made to carry. [SweepRequest.SelfClaimed] is what
 // reads it, and the note there says what that does and does not buy.
 //
-// Its size is bounded by the number of distinct config topics the process
+// Its size is bounded by the number of distinct config topics the Runtime
 // has ever published, not by the fleet it drives now: nothing removes an
 // entry before the Runtime is dropped, [Runtime.Reset] included. A consumer
 // whose entities come and go under fresh topics (per-client trackers, say)
@@ -1834,9 +1818,10 @@ func (r *Runtime) checkGeneration() {
 //
 // It bypasses the dedup gate by construction — it publishes the cached bytes
 // directly — because the whole point is to write payloads the broker already
-// holds. Home Assistant keeps the retained configs across its own restart but
-// does not reliably re-read them across every addon reload and firmware
-// update, and a deterministic replay on the birth message closes that race.
+// holds. Home Assistant reads the retained configs when its discovery
+// subscribes, so a replay on the birth message adds what that read cannot
+// give: configs a broker without persistence has lost, and a document Home
+// Assistant applied only in part (see [Runtime.Publish]).
 //
 // Best-effort per topic: a breaker open for one entity must not abort the
 // replay for the fleet behind it, which would leave most of it unavailable
@@ -1877,9 +1862,8 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 			continue
 		}
 		if again, retract, done := r.settleReplay(ctx, t, stamp, entry.payload); again {
-			// Stamped and marked as the sweep's retraction is, so a
-			// publish beside it waits and lands after it, and one already
-			// in flight settles ungated (HQ-P4-conc-140).
+			// Stamped and marked as the sweep's retraction is, so a publish beside it
+			// waits and lands after it, and one already in flight settles ungated.
 			if err := r.replayRetract(ctx, t, retract, done); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: republish %s: re-retract: %w", t, err))
 			}
@@ -1891,16 +1875,15 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 
 // settleReplay is [StatePublisher.settleReplay] for config topics: the gate
 // closes only when no other write started since the replay's and the entry
-// still holds the bytes sent (HQ-P1-err-53); a config retracted beside the
-// replay is reported so it is retracted once more (HQ-P1-conc-200).
+// still holds the bytes sent; a config retracted beside the replay is
+// reported so it is retracted once more.
 //
 // The re-retraction is stamped and the topic marked in [Runtime.retracting]
 // under the lock that decided it; settleReplay returns the stamp and the
 // mark for [Runtime.replayRetract], which sends it and ends the mark. A
-// publish of the topic waits for the mark and lands after the empty
-// retained message; one already in flight sees its stamp superseded and
-// settles ungated, so its next identical publish goes out
-// (HQ-P4-conc-140).
+// publish of the topic waits for the mark and lands after the empty retained
+// message; one already in flight sees its stamp superseded and settles
+// ungated, so its next identical publish goes out.
 func (r *Runtime) settleReplay(ctx context.Context, topic string, stamp uint64, sent []byte) (again bool, retract uint64, done chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1936,9 +1919,9 @@ func (r *Runtime) settleReplay(ctx context.Context, topic string, stamp uint64, 
 // topic a publish has announced, the replay cannot, so a write already in
 // flight when the mark was set may record the topic — or be about to, with
 // its kept set and claims in place — before or after this settles. That
-// write keeps everything it records, with the gate open, since the order
-// the two reached the broker in is unknown; only a topic nobody is writing
-// is dropped (pre-merge PM-01, PM-04).
+// write keeps everything it records, with the gate open, since the order the
+// two reached the broker in is unknown; only a topic nobody is writing is
+// dropped.
 func (r *Runtime) replayRetract(ctx context.Context, topic string, stamp uint64, done chan struct{}) (err error) {
 	defer func() {
 		r.mu.Lock()
@@ -1974,30 +1957,27 @@ func (r *Runtime) stampLocked(topic string) uint64 {
 // per-entity config is exactly what has to go.
 //
 // A tombstone contributes only what its entry can be keyed on, and its entry
-// is a platform and nothing else by Home Assistant's rule. That is enough for
-// [LegacyTopicWithNodeID] and [LegacyTopicByObjectID], which key on the
+// is a platform and nothing else by Home Assistant's rule. That is enough
+// for [LegacyTopicWithNodeID] and [LegacyTopicByObjectID], which key on the
 // document's node id and the component key; it is NOT enough for
 // [LegacyTopicByUniqueID], whose key was in the payload that was just
 // emptied. The identity therefore has to be remembered outside the payload:
 // [discovery.Bundle.RemoveComponents] does it, and [discovery.Bundle.Remove]
 // does it for a key that was still declared when it was removed. A tombstone
 // with neither is skipped by that form, exactly as an undeclared `unique_id`
-// always was — and the consequence is measured rather than theoretical: the
-// deleted entity's retained per-entity config stays on the broker and
-// re-creates it as a permanently unavailable phantom on every
-// MQTT-integration restart. [Runtime.Sweep] does not catch it either when the
-// fleet is on the node-id-less form, because such a topic parses with an
-// empty [ConfigTopic.NodeID] and a node-id-scoped [SweepRequest.Owns]
-// declines it by design.
+// always was — and the consequence is that the deleted entity's retained
+// per-entity config stays on the broker and re-creates it as a permanently
+// unavailable phantom on every MQTT-integration restart. [Runtime.Sweep]
+// does not catch it either when the fleet is on the node-id-less form,
+// because such a topic parses with an empty [ConfigTopic.NodeID] and a
+// node-id-scoped [SweepRequest.Owns] declines it by design.
 //
 // forms states which per-entity topic shape the consumer's fleet is on.
 // Passing none means [LegacyTopicWithNodeID] alone, which is what this
-// function did before v0.27.0 — and which retracted nothing at all for the
-// fleet that found this: go-zendure2mqtt's 29 configs are keyed
-// `<prefix>/<platform>/<unique_id>/config`, with no node-id level, measured
-// on 2026-09-12. Several forms are unioned and de-duplicated, for a fleet
-// that spans releases. See [LegacyTopicFunc] for why this module will not
-// guess.
+// function did before v0.27.0 — and which retracts nothing for a fleet keyed
+// `<prefix>/<platform>/<unique_id>/config`, with no node-id level. Several
+// forms are unioned and de-duplicated, for a fleet that spans releases. See
+// [LegacyTopicFunc] for why this module will not guess.
 //
 // Exported because a consumer that publishes its bundles through something
 // other than [Runtime.PublishBundle] still needs the list, and deriving it a

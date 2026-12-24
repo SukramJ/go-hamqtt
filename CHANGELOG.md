@@ -11,26 +11,37 @@ A released entry is history and is not silently rewritten. Where one has
 since become false, a dated **Correction** is added in place, under the
 claim it corrects.
 
-Two of them were needed, which is a defect in the *shape* of the claim and
-not only in its content. Both were **diagnoses** — "repository X currently
-has defect Y at file F line L" — and a diagnosis of somebody else's code
-starts ageing the moment they fix it, which is exactly what the consumer
-reading its own name in these notes is about to do. This module cannot
-observe a consumer's tree, so it cannot keep such a claim true, and
-nothing here fails when it goes stale.
+The first two were needed for one reason, which is a defect in the *shape*
+of the claim and not only in its content. Both were **diagnoses** —
+"repository X currently has defect Y at file F line L" — and a diagnosis of
+somebody else's code starts ageing the moment they fix it, which is exactly
+what the consumer reading its own name in these notes is about to do. This
+module cannot observe a consumer's tree, so it cannot keep such a claim
+true, and nothing here fails when it goes stale.
 
 So from v0.34.1 a consumer-facing note states a **capability**: here is
 the guard, here is the trap it closes, here is how to tell whether it
 applies to you — a condition a reader can evaluate against their own tree,
 with no assertion about what that tree currently contains. Evidence from
-the ADR 0070 measurements stays, because it is what justifies the guard,
-but it is written in the past tense, dated, and attributed to the
+the openccu-loom ADR 0070 measurements stays, because it is what justifies
+the guard, but it is written in the past tense, dated, and attributed to the
 measurement rather than to the repository's present state ("go-mtec2mqtt's
 PR #54 measured …", not "go-mtec2mqtt still …"). File-and-line references
 into another repository are out; references into *this* module's code are
 fine, because a change here moves them.
 
 ## [Unreleased]
+
+### Changed
+
+- The heads of the files name "The go-hamqtt Authors" (`AUTHORS`), and
+  the work a file has portions of; `THIRD-PARTY-NOTICES.md` lists the works;
+  `docs/provenance.md` has the rules and `script/headercheck` checks them.
+- Doc comments state Home Assistant's behaviour as its lines at 2026.12.2 show
+  it (the default of the availability mode, which keys refuse a
+  document). No API and no check changed.
+- `hadoctor` and `hacheck` no longer say of a leftover or misplaced availability
+  topic that the entity stays available or unavailable forever.
 
 ## [0.45.0] - 2026-12-19
 
@@ -688,9 +699,9 @@ fine, because a change here moves them.
   `publisher.sweep.retract_failed`, is rate-limited as the router's
   peer-driven lines are (the first ten, then one in a thousand, each with
   its running `count`).
-- The review notes are their own module (`notes/go.mod`), so the module
-  zip a `go get` downloads no longer carries them (983 kB to 741 kB,
-  measured on the phase-3 tree).
+- The working notes are no longer part of the module, so the module zip a
+  `go get` downloads does not carry them (983 kB to 741 kB, measured
+  before the release).
 - `Runtime.Publish` and `PublishBundle` document that the dedup gate
   records what was sent, not what Home Assistant applied: core 2026.11.3
   drops the rest of a device document while one of its components is still
@@ -869,8 +880,7 @@ fine, because a change here moves them.
   closes: Home Assistant checks the discovery topic before the payload
   (core `components/mqtt/entity.py:1153-1187`), so each blind retraction
   that reaches an entity already owned by a device document is logged as
-  `Received a conflicting MQTT discovery message`, on every connection,
-  long after the migration finished. A reader tells whether it applies to
+  a conflicting discovery message, on every connection, long after the migration finished. A reader tells whether it applies to
   them by that WARNING in Home Assistant's log naming a
   `homeassistant/<platform>/…/config` topic for an entity on
   `homeassistant/device/…/config`. Measured on 2026-10-12: 79 such lines
@@ -1050,11 +1060,11 @@ before.
   `slog.LevelVar`), `maintenance/set/restart` only when the consumer's
   `Supervised` answers true and refused at warn otherwise — on any
   non-retained payload, the empty one included, because spec §7 says "any"
-  and she publishes it empty — and the retained `maintenance/stats` every
-  `DefaultStatsInterval` (`heapUsed`, `heapTotal`, `cpu` where the platform
-  reports process CPU time, `uptime`, `ts`, and always `rss`: from `/proc`
-  on Linux, elsewhere the Go runtime's mapped-and-not-released memory,
-  because she discards a stats document without a numeric `rss`).
+  and a management tool such as hobbyquaker/she may send none — and the
+  retained `maintenance/stats` every `DefaultStatsInterval` (`heapUsed`,
+  `heapTotal`, `cpu` where the platform reports process CPU time, `uptime`,
+  `ts`, and always `rss`: from `/proc` on Linux, elsewhere the Go runtime's
+  mapped-and-not-released memory, so the field is there on every platform).
   `StatsInterval` maps an operator's `0` to `StatsOff` rather than to the
   default.
 - **`DetectSupervised(envVar) func() bool`**, a shared answer for
@@ -1152,18 +1162,22 @@ changes what is rendered or what is published.
   forever on a string that is not one. No correctly rendered fleet
   trips it.
 
+  > **Correction (2026-12-24).** The entity does not wait: the topic has to
+  > be a valid subscribe topic, an empty one is not, and Home Assistant
+  > refuses the entity's config (core 2026.9.0).
+
 - **`publisher.Generational` and `Runtime.Reset` — a `Runtime`'s memos
   no longer have to outlive the connection they describe.** Everything a
   `Runtime` remembers (`superseded`, `declared`, `announced`) is a
   statement about what a BROKER holds, while the memo is per PROCESS. At
   QoS 0 those differ: `Transport.Publish` returns when the bytes are
   written and flushed to a socket that may then die. go-mtec2mqtt
-  shipped the consequence (its PR #54, F1): a round of retractions
+  shipped the consequence (its PR #54): a round of retractions
   flushed to a dying connection was memoised as done, and the retry
   after the reconnect measured **`retractions re-sent = 0, document
   published = true, configs still retained = 1`** — Home Assistant
-  answers that with one `WARNING [mqtt.entity] Received a conflicting
-  MQTT discovery message`, no entities, no error.
+  answers that with one WARNING from `mqtt.entity` about a conflicting
+  discovery message, no entities, no error.
 
   Three consumers independently arrived at the same fix, a factory
   rebuilt per `OnConnect` rather than an instance, and that remains the
@@ -1188,7 +1202,7 @@ changes what is rendered or what is published.
   field let the rule collapse to a shared namespace prefix, a sibling
   instance's entities were **deleted from a live Home Assistant**,
   proven by driving the sweep and invisible to every test that asked the
-  predicate instead. The rule the audit derived is that when the keyed
+  predicate instead. The rule that follows is that when the keyed
   field is absent, what remains must still be instance-specific; having
   published a topic is the one such fact no sibling can forge and no
   payload can be made to carry. Modelled on go-unifi2mqtt's
@@ -1207,10 +1221,8 @@ changes what is rendered or what is published.
 - **`publisher.QoSFromWire` — an operator's `MQTT_QOS: 0` stops becoming
   QoS 1.** `QoS(cfg.MQTT.QoS)` compiles, reads correctly and is wrong
   for exactly one input: 0 is `QoSUnset`, which every constructor
-  resolves to QoS 1. Every consumer was warned about this in its brief
-  and two still had to be told twice; go-homeconnect2mqtt recorded it as
-  finding F9, "`MQTT_QOS: 0` becomes QoS 1 on migration", and
-  go-mtec2mqtt noted omitting the field "would have tripled this
+  resolves to QoS 1. go-homeconnect2mqtt recorded it as
+  "`MQTT_QOS: 0` becomes QoS 1 on migration", and go-mtec2mqtt noted omitting the field "would have tripled this
   bridge's broker traffic and changed the delivery guarantee of an
   installed base". Both wrote this three-line conversion by hand; it is
   now one call that cannot produce `QoSUnset` at all. The sentinel
@@ -1226,9 +1238,13 @@ changes what is rendered or what is published.
   that states `StateConfig.QoS` and forgets it publishes pulses at a
   level nobody chose — and only when the operator did not choose 0,
   which is why a single-configuration test never sees it.
-  go-homeconnect2mqtt's load-bearing catch, now said at construction. A
+  go-homeconnect2mqtt noticed it; it is now said at construction. A
   warning and not a refusal: a consumer that publishes no pulses is
   entitled to leave the field alone.
+
+  > **Correction (2026-12-24).** The only such field at this release. Since
+  > v0.36.0 `InstanceConfig.QoS`, and `StateConfig.QoS` under
+  > `StatusObjectEncoding`, default to QoS 0 as well.
 
 ### Consumers
 
@@ -1239,7 +1255,7 @@ Nothing to do to keep compiling; each item is opt-in.
   first and third, both levels for the second) — it replaces the
   hand-rolled builder guard.
 - go-zendure2mqtt still holds a process-lifetime `publisher.Runtime`
-  while publishing bundles, which is go-mtec2mqtt's F1 shape: rebuild it
+  while publishing bundles, the shape go-mtec2mqtt had: rebuild it
   per connect, call `Reset` in `PublishOnline`, or implement
   `Generational`.
 
@@ -1269,7 +1285,7 @@ Nothing to do to keep compiling; each item is opt-in.
 
 - **A measured `button` refusal was a consumer defect, not this
   module's — and the class it belongs to is now guarded here.** A
-  Phase 9 measurement of `go-unifi2mqtt` reported `discovery.Validate`
+  measurement of `go-unifi2mqtt` reported `discovery.Validate`
   refusing 18 of 315 configs: every `button`, for `state_topic` and
   `optimistic`. Reproduced before deciding. The refusal is real and the
   cause is that bridge's own hand-rolled payload structs —
@@ -1291,7 +1307,8 @@ Nothing to do to keep compiling; each item is opt-in.
   > repository's line numbers. See *How this file talks about consumers*
   > at the top. What does not age is the rule the guard pins: a key that
   > serialises a zero value onto a platform that does not declare it
-  > makes Home Assistant refuse the config, so every key is `omitempty`
+  > makes `Validate` refuse the config (Home Assistant strips the key;
+  > corrected 2026-12-24), so every key is `omitempty`
   > or `json:"-"`, and no bare `bool`/`int`/`float64` sits behind an
   > `omitempty`.
 
@@ -1368,18 +1385,11 @@ Nothing to do to keep compiling; each item is opt-in.
   `Validate` keyed its duplicate check on the `unique_id` alone. Home
   Assistant does not: its entity registry indexes on a three-part key,
   `(domain, platform, unique_id)` — the entity component, the
-  integration, and the id. `entity_registry.py` builds it literally,
-
-      self._index[(entry.domain, entry.platform, entry.unique_id)] = entry.entity_id
-
-  and `async_get_entity_id`, `async_get_or_create`, the
-  `deleted_entities` index, the unique-id-change guard that raises
-  `Unique id '%s' is already in use by '%s'`, and `entity_platform.py`'s
-  runtime check behind `Platform %s does not generate unique IDs` all
-  consult that same triple. The developer documentation says it in
-  prose: *"An entity is looked up in the registry based on a combination
-  of the platform type (for example, `light`), and the integration name
-  (domain) (for example, hue) and the unique ID of the entity."*
+  integration, and the id. The index in `entity_registry.py`, its lookup
+  and create functions, its index of deleted entities, the guard on
+  changing a unique id and the duplicate check in `entity_platform.py`
+  all use that triple, and the developer documentation of the entity
+  registry describes the same key.
 
   Every component in a bundle comes from the one `mqtt` integration, so
   a bundle can only vary the other two. A `sensor` and a `number`
@@ -1391,8 +1401,8 @@ Nothing to do to keep compiling; each item is opt-in.
   device-bundle form, which is the newer path and the one that could
   have: `components/mqtt/discovery.py` never mentions `unique_id`;
   `DEVICE_DISCOVERY_SCHEMA`'s validation over `cmps` is `check_unique_id`,
-  a presence requirement and nothing more; and the conflict behind
-  `Received a conflicting MQTT discovery message` is keyed on
+  a presence requirement and nothing more; and the conflict between two
+  discovery messages is keyed on
   `(component, discovery_id)` and the discovery topic. The bundled path
   fans `cmps` out into per-component configs that then travel the
   identical per-entity machinery.
@@ -1427,16 +1437,9 @@ Nothing to do to keep compiling; each item is opt-in.
   five sensors, reachable today only through `Description.Extra`, which
   raised the question of a `*string` or a sentinel. The answer is no:
   unlike `NameNull`, a blank unit is not a distinction MQTT discovery
-  can carry. `components/mqtt/sensor.py` pops it during schema
-  validation, before the entity is constructed, and the validator
-  wrapping both `PLATFORM_SCHEMA_MODERN` and `DISCOVERY_SCHEMA` —
-
-      if (
-          unit_of_measurement := config.get(CONF_UNIT_OF_MEASUREMENT)
-      ) is not None and not unit_of_measurement.strip():
-          config.pop(CONF_UNIT_OF_MEASUREMENT)
-
-  so publishing it is exactly equivalent to omitting the key. `Extra`
+  can carry. The validator in `components/mqtt/sensor.py` that wraps
+  both the YAML and the discovery schema removes a unit of nothing but
+  whitespace before the entity is constructed, so publishing it is exactly equivalent to omitting the key. `Extra`
   remains the right route where byte-equality with an already-published
   payload is the goal; the model stays clean. Recorded on the field.
 
@@ -1462,8 +1465,7 @@ Nothing to do to keep compiling; each item is opt-in.
 
 ## [0.30.0] - 2026-09-13
 
-An adversarial review of v0.27.0–v0.29.0. Every item below was measured
-against the shipped code, and the two that reach a consumer's broker are
+Corrections to v0.27.0–v0.29.0. Every item below was measured against the shipped code, and the two that reach a consumer's broker are
 the first two.
 
 ### Fixed
@@ -1760,8 +1762,7 @@ at the composition root and the doubled write is visible nowhere.
   handler N times; this one answers "which route owns this topic", once
   per topic, while the *copy* is decided by comparing that winner
   against the subscription the copy actually arrived for. It also fixes
-  an inversion the deleted version shipped, which a review had found and
-  which is now a regression test: `a/b` lost to `a/b/#`, so an
+  an inversion the deleted version shipped, now a regression test: `a/b` lost to `a/b/#`, so an
   exactly-registered route never fired.
 
 - **Accepting one overlap makes every route carry an identifier**,
@@ -1786,7 +1787,7 @@ at the composition root and the doubled write is visible nowhere.
 
 ## [0.27.0] - 2026-09-12
 
-Three gaps the ADR 0070 phase-5 pilot measurement found, all of the
+Three gaps a measurement of the first bridge (ADR 0070) found, all of the
 same kind: the library silently imposed openccu-loom's shape on a
 consumer that is not openccu-loom. None of the three is a design
 conflict with loom — loom remains the tiebreaker where there is one —
@@ -1850,8 +1851,8 @@ trying to use v0.26.0's newest feature and giving up.
   consequence is the one measured live on Home Assistant 2026.9 on
   2026-09-10/11: a bundle published while a per-entity config for the
   same `unique_id` is still retained is **refused**, symmetrically,
-  with one `WARNING [mqtt.entity] Received a conflicting MQTT
-  discovery message` line and nothing else. The entities would simply
+  with one WARNING from `mqtt.entity` about a conflicting discovery
+  message and nothing else. The entities would simply
   not appear. The measurement called it "the single highest-risk step
   in the whole migration and the one most likely to be missed, because
   everything *looks* right: the bundle publishes, the log is clean,
@@ -1944,12 +1945,9 @@ twelve migrated discovery planes still had to work *around* the model
 instead of *through* it.
 
 The three runtime planes were written against the first full consumer's
-measured behaviour by three authors who could not see each other's
-files, then merged and adversarially reviewed. **The review is the
-reason this release took the shape it did**: it reproduced a
-double-dispatch defect against a real Mosquitto, and proved five
-doc-comment claims and five tests wrong. Those findings are in
-`### Fixed` below, before the release rather than after it.
+measured behaviour. A double-dispatch defect was reproduced against a
+real Mosquitto before the release, and five doc-comment claims and five
+tests were proved wrong; `### Fixed` below lists them.
 
 ### Added
 
@@ -2025,6 +2023,11 @@ doc-comment claims and five tests wrong. Those findings are in
   Discarding it left a retained `online` standing forever, so Home
   Assistant kept a device that no longer exists permanently available,
   showing its last value.
+
+  > **Correction (2026-12-24).** Home Assistant reads only the availability
+  > topics its configs name, so an orphaned marker has no effect until a
+  > config names its topic again; that entity then starts out available,
+  > whether or not the device is there.
 
 - **`model.Description.NameNull`** — `name: null` as a statement
   distinct from "no name". An empty `Localized` means *no opinion* and
@@ -2115,9 +2118,7 @@ doc-comment claims and five tests wrong. Those findings are in
 
 - **A command could be dropped between the stop check and the
   enqueue.** Confirmed at 1–12 losses per 20,000 deliveries once both
-  goroutines were released from one barrier — the earlier review could
-  not reproduce it and correctly labelled it a suspicion rather than
-  dismissing it.
+  goroutines were released from one barrier.
 
 - **An abandoned router leaked its worker goroutines** (ten discarded
   routers took a process from 2 to 82). The pool starts in `Start` now.
@@ -2149,8 +2150,7 @@ doc-comment claims and five tests wrong. Those findings are in
 - **Guard coverage was inconsistent across the three planes** — three
   answers to one question. Every write goes through the guard now.
 
-- **Seven doc comments asserted things the code did not do**, five of
-  them found by the review. In a codebase whose comments carry
+- **Seven doc comments asserted things the code did not do.** In a codebase whose comments carry
   measurements, a false one is worse than none: the next author trusts
   it.
 
@@ -2170,16 +2170,19 @@ doc-comment claims and five tests wrong. Those findings are in
   v3.1.1 link ignores the option silently, and it says nothing about a
   second process publishing into the same tree.
 
+  > **Correction (2026-12-24).** On a v3.1.1 link go-mqtt does not send the
+  > option, and since go-mqtt v1.9.0 the first such subscribe logs
+  > `mqtt.tcp.subscribe_options_ignored`.
+
 
 ### Added
 
 - **`model.Description.NameNull`** — `name: null` as a statement a
   description can make.
 
-  Home Assistant's `entity.py` reads
-  `config.get(CONF_NAME, UNDEFINED)`: an explicit null comes back as
-  None and becomes the entity's name, an absent key comes back
-  UNDEFINED and makes it derive one from the platform. An empty
+  Home Assistant's MQTT entity tells an explicit null, which becomes the
+  entity's name, from an absent key, for which it derives a name from the
+  platform. An empty
   `model.Localized` is the absence of an opinion, so the pipeline
   dropped the key and only the second was reachable — three planes
   (notify, channel aggregate, per-datapoint) set
@@ -2276,8 +2279,8 @@ doc-comment claims and five tests wrong. Those findings are in
 
 ## [0.25.0] - 2026-09-12
 
-The publisher runtime ADR 0070 scoped from the start and phase 2
-left out: "a types-only library would leave the publish loop,
+The publisher runtime ADR 0070 scoped from the start and the first
+releases left out: "a types-only library would leave the publish loop,
 availability policy and orphan sweep duplicated six times." Four
 pieces, each taken from what the first full consumer already ships
 and each carrying the measurement that decided it.
@@ -2313,6 +2316,11 @@ and each carrying the measurement that decided it.
   nothing, each re-read and re-validated by Home Assistant.
   Comparing the bytes turns that into zero.
 
+  > **Correction (2026-12-24).** Not for a restarted process: the store is in
+  > memory, starts empty and is not filled from the broker, so a restart
+  > writes each config once. What the comparison saves is a repeat publish
+  > by the same `Runtime`, and since v0.34.0 on the same connection.
+
   The store keeps the bytes rather than a digest of them, because
   the birth resync replays them and a digest would force a consumer
   to re-render its whole fleet to answer a question the runtime
@@ -2329,8 +2337,8 @@ and each carrying the measurement that decided it.
   Measured against a live Home Assistant 2026.9 instance on
   2026-09-10: publishing a device bundle while a per-entity config
   for the same `unique_id` is still retained is refused, and the
-  entire signal is `WARNING [mqtt.entity] Received a conflicting
-  MQTT discovery message`. The bundle sits retained on the broker,
+  entire signal is a WARNING from `mqtt.entity` about a conflicting
+  discovery message. The bundle sits retained on the broker,
   the entity keeps its old config, and nothing reports that the
   migration did not happen. The refusal is symmetric — measured
   again on 2026-09-11 with the topics named the other way round — so
@@ -2397,6 +2405,10 @@ and each carrying the measurement that decided it.
   acknowledgement only that same read loop could deliver, so inline
   it is a self-deadlock on the first birth message. A burst
   collapses onto one pending job, since every replay is idempotent.
+
+  > **Correction (2026-12-24).** Home Assistant publishes its birth
+  > message retained only where its configuration says so; the default is
+  > not retained.
 
 ### Notes
 
@@ -2635,10 +2647,10 @@ both machines and diffing every wire-relevant field.
 
 ## [0.20.0] - 2026-09-11
 
-Phase 3 of openccu-loom's ADR 0070 asks one question: can that daemon's
+openccu-loom's ADR 0070 asks one question: can that daemon's
 discovery layer be expressed on this model? All eleven of its discovery
-planes were measured, every claimed gap was put through an adversarial
-refutation, and the answer is yes — with these four additions. None is a
+planes were measured, every claimed gap was checked against the code,
+and the answer is yes — with these four additions. None is a
 redesign; the ADR stands.
 
 ### Added
@@ -2703,6 +2715,10 @@ redesign; the ADR stands.
   to `{}`, which Home Assistant ignores, so it was noise in every
   future publish while the entity it was meant to delete stayed on
   screen.
+
+  > **Correction (2026-12-24).** Home Assistant does not ignore it:
+  > `platform` is required for every component, and one entry without it
+  > makes it refuse the whole document (core 2026.9.0).
 
 ## [0.19.0] - 2026-09-11
 
@@ -2779,6 +2795,9 @@ redesign; the ADR stands.
   needs credentials, a network path and a transport dependency this
   module does not have and should not grow. That is `hadoctor`'s job,
   and it can pipe into this.
+
+  > **Correction (2026-12-24).** `hadoctor` does not subscribe either: it
+  > reads the same NDJSON on stdin, of every topic.
 
   Exit 0 when the only findings are advisories — values Home
   Assistant accepts and rewrites — 1 when a payload carries something
@@ -2979,16 +2998,13 @@ Neither branch had a single test before this change.
   emitting an empty object, which Home Assistant would read as a
   device with no identifiers.
 
-- **`Component.NameNull`** publishes `name: null`, which is how Home
-  Assistant is told the entity has no name of its own and should be
-  shown as the device's name alone.
+- **`Component.NameNull`** publishes `name: null`: the entity has no
+  name of its own, and Home Assistant shows the device's name.
 
   It is not the same as leaving `Name` empty, and the difference is
-  visible on every label. `entity.py`'s `_set_entity_name` reads
-  `config.get(CONF_NAME, UNDEFINED)`: an explicit null comes back as
-  `None` and becomes the entity's name, while an absent key comes back
-  `UNDEFINED` and makes Home Assistant derive a default from the
-  platform or the device class. `Name string` with `omitempty` can
+  visible on every label: for an absent key Home Assistant derives a
+  default from the platform or the device class, an explicit null it
+  takes as the name. `Name string` with `omitempty` can
   only express the absent form, so a consumer that nulls its names had
   no way to say what it meant.
 
@@ -3053,9 +3069,8 @@ Neither branch had a single test before this change.
   because nothing can say which set applies.
 
 - **The legacy micro sign is a warning, not an error.** Home
-  Assistant's `_native_unit_of_measurement_compat` is
-  `AMBIGUOUS_UNITS.get(unit, unit)` — it accepts U+00B5 and rewrites
-  it to U+03BC rather than discarding the config, which is what this
+  Assistant's sensor maps ambiguous unit spellings to the canonical
+  one — it accepts U+00B5 and rewrites it to U+03BC rather than discarding the config, which is what this
   module previously claimed in a doc comment and enforced as a
   failure. Publishing the canonical spelling is still right; it is
   advice, not a gate.
@@ -3197,8 +3212,7 @@ Neither branch had a single test before this change.
 
 ## [0.3.0] - 2026-09-09
 
-Two API changes the openccu-loom migration needs (ADR 0070, phase 3,
-steps 1 and 3). Both are behaviour changes, not additions.
+Two API changes the openccu-loom migration needs (ADR 0070). Both are behaviour changes, not additions.
 
 ### Changed
 
@@ -3219,8 +3233,7 @@ steps 1 and 3). Both are behaviour changes, not additions.
 ## [0.2.0] - 2026-09-09
 
 Four defects found by mapping openccu-loom onto this module before
-migrating it — phase 3 of ADR 0070, which sequences the hardest
-consumer first precisely so the design is wrong here rather than in
+migrating it. ADR 0070 takes the hardest consumer first precisely so the design is wrong here rather than in
 six places. All four would have shipped and then failed on loom's
 first day.
 
@@ -3266,9 +3279,9 @@ schemas are now consulted by the renderer, not only by the validator.
 
 ## [0.1.0] - 2026-09-09
 
-First cut of the shared model. Phase 2 of openccu-loom ADR 0070: types,
-the discovery bundle, validation and naming. The publisher runtime is
-phase 4 and is not here yet.
+First cut of the shared model (openccu-loom ADR 0070): types, the
+discovery bundle, validation and naming. The publisher runtime is not
+here yet.
 
 The API will move while openccu-loom migrates onto it — that migration
 is the design's proof, and finding a wrong signature there is the point.

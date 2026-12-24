@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package publisher
 
@@ -21,21 +21,20 @@ import (
 // This file is the conformance fixture: one broker, all four planes of the
 // runtime layer driven together.
 //
-// It exists because every defect this package's doc comments cite is a
-// disagreement BETWEEN planes, and a unit test cannot see one. The discovery
+// It exists because the planes can disagree with each other, and a unit test
+// of one plane cannot see that. The discovery
 // plane writes `state_topic: "bridge/AC-1/values/power"` into a config and
 // the assertion passes; the state plane writes to
 // `bridge/AC-1/VALUES/power` and its own assertion passes too. Both halves
 // are green, the entity sits at `unknown` in Home Assistant forever, and
-// nothing on the wire names the mismatch — which is the shape of four of the
-// five measured defects in §2.2 of the shared-model concept: an availability
-// topic no entity references, an entity pointing at a topic no producer
-// feeds, a declared state topic that is never published, a `default_entity_id`
-// on one platform published under another.
+// nothing on the wire names the mismatch. Of the same shape are an
+// availability topic no entity references, an entity pointing at a topic no
+// producer feeds, a declared state topic that is never published and a
+// `default_entity_id` on one platform published under another.
 //
 // So the fixture asserts agreement rather than behaviour. Every test below
-// takes the rendered config as the specification — it is the only artefact
-// Home Assistant actually reads — and checks that the plane responsible for
+// takes the rendered config as the specification — it is where Home Assistant
+// gets its topics from — and checks that the plane responsible for
 // each topic it names is the plane that writes it.
 
 // planeOp is one transport call, recorded in order across every plane.
@@ -55,11 +54,8 @@ type planeOp struct {
 
 // planeBroker is a broker that remembers, shared by all four planes.
 //
-// Named apart from this package's other two fixtures — `fakeTransport` of
-// the discovery loop and `availBroker` of the availability plane — because
-// it is deliberately the only one with a retained store AND a subscription
-// fan-out AND a cross-plane op log. The other two are narrower on purpose
-// and must not grow into this.
+// A type of its own beside `fakeTransport` and `cmdBroker`: it fails a publish
+// per topic, and its log is the one the planes share.
 type planeBroker struct {
 	mu       sync.Mutex
 	ops      []planeOp
@@ -100,7 +96,9 @@ func (b *planeBroker) Publish(_ context.Context, t string, payload []byte, qos b
 		}
 	}
 	b.mu.Unlock()
-	// Fanned out before Publish returns, exactly as a broker does.
+	// Fanned out before Publish returns, one of the orders a broker may
+	// deliver in. Unlike a broker's, a live copy keeps the sender's retain
+	// flag.
 	for _, h := range handlers {
 		h(t, payload, retain)
 	}
@@ -190,8 +188,7 @@ func (b *planeBroker) retainedTopics() []string {
 	return out
 }
 
-// holds reports whether the broker retains a non-empty payload on t, which is
-// the only question Home Assistant's own subscriber asks.
+// holds reports whether the broker retains a non-empty payload on t.
 func (b *planeBroker) holds(t string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -220,8 +217,8 @@ func (b *planeBroker) publishOrder() []planeOp {
 
 const (
 	// conformPrefix is Home Assistant's tree. conformRoot is the consumer's.
-	// They must be different strings, and one of the measured defects is a
-	// consumer that put its own availability topic inside the first one.
+	// They must be different strings: the consumer's own availability topic
+	// must not sit inside the first one.
 	conformPrefix = "homeassistant"
 	conformRoot   = "bridge"
 )
@@ -249,10 +246,9 @@ type fleet struct {
 // A wildcard, because that is what a consumer can actually install: the
 // alternative is one subscription per writable datapoint, re-derived on every
 // discovery change. `topic.Default` renders a command as the state topic plus
-// a `set` segment, so `<root>/#` is the honest shape — and it is precisely
-// that breadth that makes the state/command disjointness invariant worth
-// pinning, since a filter this wide matches every state topic too unless the
-// last segment is checked.
+// a `set` segment, so the last segment is what keeps the filter off the state
+// topics, which is why the state/command disjointness invariant is worth
+// pinning.
 func commandFilter() string { return conformRoot + "/+/+/+/set" }
 
 // newFleet wires discovery, state, command and availability over one broker,
@@ -344,7 +340,7 @@ func newFleet(t *testing.T) *fleet {
 	run := New(broker, Config{
 		Prefix: conformPrefix,
 		// The same string the layout wrote into every config's bridge-level
-		// availability entry. Passing anything else is the measured defect;
+		// availability entry. Anything else makes the marker inert;
 		// TestConformanceBridgeAvailabilityIsTheRuntimeStatusTopic is what
 		// holds the two together.
 		StatusTopic: layout.Bridge(),
@@ -529,8 +525,8 @@ func availabilityTopicsOf(c discovery.Component) []string {
 
 // assertFixtureCarriesTopics fails when the fixture has nothing to check.
 //
-// A conformance harness that iterates and skips is the one kind of test that
-// can go green by having lost its subject, and this one iterates three times:
+// A conformance harness that iterates and skips can go green by having lost its
+// subject, and this one iterates three times:
 // over state topics, over command topics and over availability entries. Each
 // has to be non-empty for the run to mean anything.
 func assertFixtureCarriesTopics(t *testing.T, b *discovery.Bundle) {

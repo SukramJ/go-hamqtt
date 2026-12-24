@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package publisher
 
@@ -25,8 +25,7 @@ func (h *hookedPublish) Publish(ctx context.Context, topic string, payload []byt
 
 // A first write in flight across a Reset may have gone to the connection
 // the reset is about; it settles ungated, so the same value goes out once
-// more (HQ-P2-conc-102), on the envelope path and the status-object path
-// alike. Before the fix the second publish was deduped.
+// more, on the envelope path and the status-object path alike.
 func TestAStateWriteAcrossAResetIsNotGated(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -49,7 +48,7 @@ func TestAStateWriteAcrossAResetIsNotGated(t *testing.T) {
 }
 
 // A StateFor publisher shares the runtime's transport, so it follows a
-// Generational transport's reconnect as the runtime does (HQ-P2-api-103):
+// Generational transport's reconnect as the runtime does:
 // after the reconnect an unchanged value goes out once more.
 func TestStateForFollowsTheGeneration(t *testing.T) {
 	t.Parallel()

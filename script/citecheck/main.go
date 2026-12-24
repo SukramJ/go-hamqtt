@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command citecheck checks this module's Home Assistant core citations
@@ -13,8 +13,8 @@
 // in the tracked sources to one core file, checks the lines exist, and
 // fingerprints them. The fingerprints are committed
 // (script/citecheck/citations.tsv): a line that exists but now holds
-// another construct — 52 of the 78 stale citations the phase-3 cite pass
-// found — changes its fingerprint, which a file-and-line check cannot see.
+// another construct changes its fingerprint, which a file-and-line check
+// cannot see.
 //
 // Usage:
 //
@@ -25,10 +25,11 @@
 // again. After the re-read, fix the citation or accept the new lines with
 // -update, in the same change as the pin notes.
 //
-// Scope: it reads `<file>.py:<line>` citations only, and indexes only the
-// `.py` files of the export. A citation of another core file — such as
-// `package_constraints.txt` — is invisible to it and is checked by hand in
-// the same re-read.
+// Scope: it reads the tracked *.go and *.md files outside testdata and notes,
+// of CHANGELOG.md the part before the first release, takes `<file>.py:<line>`
+// citations only, and indexes only the `.py` files of the export. A citation
+// of another core file — such as `package_constraints.txt` — is invisible to
+// it and is checked by hand in the same re-read.
 package main
 
 import (

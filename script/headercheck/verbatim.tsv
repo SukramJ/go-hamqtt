@@ -1,0 +1,4 @@
+# path	reason
+LICENSE	the licence text
+licenses/	licence texts of others, verbatim
+discovery/core_values.go	message texts of Home Assistant Core, which its head names

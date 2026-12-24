@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors.
 
 package model
 
@@ -77,10 +77,8 @@ func Bind(e Entity, role string) (Binding, bool) {
 
 // Command is one inbound instruction from Home Assistant.
 //
-// There is one inbound path, not two. The reference implementation had
-// commands and a separate service registry, and that duplication is what grew
-// the two contradictory discovery interfaces this model replaced with one — so
-// a service here is simply a button or a select entity with a [Commander].
+// There is one inbound path, not two: a service is a button or a select entity
+// with a [Commander], not an entry in a registry of its own.
 type Command struct {
 	// Entity is the entity the command addressed.
 	Entity Entity
@@ -105,9 +103,9 @@ type Command struct {
 // Commander handles inbound commands itself instead of letting the runtime
 // write the bound datapoint directly.
 //
-// Implement it when the mapping is not one-to-one: Home Assistant's climate
-// "off" mode is a power write, not a mode write, and only the entity knows
-// that.
+// Implement it when the mapping is not one-to-one: Home Assistant's climate has
+// "off" among its modes, many devices take it as a power write, and only the
+// entity knows that.
 type Commander interface {
 	Command(ctx context.Context, cmd Command) error
 }
@@ -159,8 +157,8 @@ type Deriver interface {
 
 // EntitySource produces the entities of a device.
 //
-// It is an interface rather than a catalog loader because the consumers get
-// their entity sets three fundamentally different ways: a static catalog, a
+// It is an interface rather than a catalog loader because consumers may get
+// their entity sets in fundamentally different ways: a static catalog, a
 // profile read from the device itself, and expansion over discovered hardware.
 // Only the first is a file.
 type EntitySource interface {

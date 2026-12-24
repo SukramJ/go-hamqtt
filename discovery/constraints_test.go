@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 go-hamqtt authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from probatio, Copyright 2026 Franck Nijhof, MIT.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -17,9 +17,8 @@ import (
 	"sukramj.dev/go-hamqtt/topic"
 )
 
-// constraintCases are the probes of HQ-P1-disc-102, -104, -105, -108 and
-// -114: each a body Home Assistant core 2026.12.2 judges differently from
-// what Inspect used to say.
+// constraintCases are bodies that one constraint of Home Assistant core
+// 2026.12.2 decides, with the verdict Inspect must give.
 var constraintCases = []struct {
 	name string
 	edit func(b *discovery.Bundle)
@@ -214,7 +213,7 @@ func TestInspectAppliesCoreConstraints(t *testing.T) {
 }
 
 // TestInspectMessagesQuoteBodyValues: a value from the body reaches
-// Finding.Message quoted, its control bytes escaped (HQ-P1-data-108).
+// Finding.Message quoted, its control bytes escaped.
 func TestInspectMessagesQuoteBodyValues(t *testing.T) {
 	t.Parallel()
 	b := inspectBundle()
@@ -240,15 +239,14 @@ func TestInspectMessagesQuoteBodyValues(t *testing.T) {
 	}
 }
 
-// TestStrippableMeansCoreDropsTheKey is the class guard of HQ-P1-disc-103:
-// a kind Contain may strip must be one Home Assistant drops itself, with
-// the core line that drops it. A kind marked strippable without a row here
-// fails.
+// TestStrippableMeansCoreDropsTheKey guards the strippable flag: a kind Contain
+// may strip must be one Home Assistant drops itself, with the core line that
+// drops it. A kind a case marks strippable without a row here fails.
 func TestStrippableMeansCoreDropsTheKey(t *testing.T) {
 	t.Parallel()
 	drops := map[discovery.FindingKind]string{
 		discovery.KindUnknownKey:      "extra=REMOVE_EXTRA on every platform schema (e.g. components/mqtt/sensor.py)",
-		discovery.KindAvailabilityKey: "the availability entry schema inherits REMOVE_EXTRA (components/mqtt/schemas.py:103-118)",
+		discovery.KindAvailabilityKey: "the availability entry schema inherits REMOVE_EXTRA (components/mqtt/schemas.py:104-126)",
 	}
 	var all []want
 	for _, tc := range inspectCases {
@@ -268,7 +266,7 @@ func TestStrippableMeansCoreDropsTheKey(t *testing.T) {
 }
 
 // TestInspectReadsEverySchemaKeyField: a constraint go-ha-catalog adds to
-// SchemaKey fails here before Inspect silently ignores it.
+// SchemaKey fails here before Inspect ignores it unnoticed.
 func TestInspectReadsEverySchemaKeyField(t *testing.T) {
 	t.Parallel()
 	read := map[string]string{
@@ -294,11 +292,10 @@ func TestInspectReadsEverySchemaKeyField(t *testing.T) {
 	}
 }
 
-// TestInspectJudgesChildDevicesAsEncoded: a declared child with no
-// component is not in the encoded document, so its identifier cannot
-// refuse it (HQ-P1-disc-106); a duplicate unique_id split across the device
-// and a child is blamed on the child's, which core processes later
-// (HQ-P1-disc-113).
+// TestInspectJudgesChildDevicesAsEncoded: a declared child with no component is
+// not in the encoded document, so its identifier cannot refuse it; a duplicate
+// unique_id split across the device and a child is blamed on the child's, which
+// core processes later.
 func TestInspectJudgesChildDevicesAsEncoded(t *testing.T) {
 	t.Parallel()
 
@@ -329,7 +326,7 @@ func TestInspectJudgesChildDevicesAsEncoded(t *testing.T) {
 
 // TestInspectBodyJudgesThePerEntityForm: unique_id is optional in the
 // per-entity form, so its absence is a warning and the rest of the body is
-// still judged (HQ-P1-disc-109); a child_device makes it required.
+// still judged; a child_device makes it required.
 func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
 	t.Parallel()
 
@@ -361,9 +358,8 @@ func TestInspectBodyJudgesThePerEntityForm(t *testing.T) {
 	}
 }
 
-// TestRenderListsNoZeroIdentifier: an identifier without a value names
-// nothing; listed it reads "alt:" and keys every such device on one string
-// (HQ-P1-api-162, render side).
+// TestRenderListsNoZeroIdentifier: an identifier without a value names nothing;
+// listed it reads "alt:" and keys every such device on one string.
 func TestRenderListsNoZeroIdentifier(t *testing.T) {
 	t.Parallel()
 	dev := &model.Device{
@@ -383,13 +379,11 @@ func TestRenderListsNoZeroIdentifier(t *testing.T) {
 	}
 }
 
-// TestInspectJudgesClosedTiltPositionsAsCore pins cover's
-// closed_tilt_positions to core's chain
-// `All(EnsureList(), [In([0, 100])], Length(min=1), Unique(), sorted)`
-// (components/mqtt/cover.py:274-280). Each verdict was measured with
-// probatio 0.13.0, core's pin: a JSON number or false equal to 0 or 100
-// passes, a string, true, 50, a duplicate (also 0 beside 0.0), [] and null
-// are refused.
+// TestInspectJudgesClosedTiltPositionsAsCore pins cover's closed_tilt_positions
+// to core (components/mqtt/cover.py:274-280): one value or a list, not empty,
+// each 0 or 100, none twice. Each verdict was measured with probatio 0.13.0,
+// core's pin: a JSON number or false equal to 0 or 100 passes, a string, true,
+// 50, a duplicate (also 0 beside 0.0), [] and null are refused.
 func TestInspectJudgesClosedTiltPositionsAsCore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -433,12 +427,12 @@ func TestInspectJudgesClosedTiltPositionsAsCore(t *testing.T) {
 	}
 }
 
-// TestInspectJudgesIconAsCore pins `cv.icon` at core 2026.12.2
-// (helpers/config_validation.py:479-486): the value is stripped, then needs
-// a colon and no whitespace. The whitespace and strip cases follow core's
-// commit f7daa8f90e2 (#187651); the bare colon, which core accepts, the
-// separators U+001C–U+001F and the no-break space, which Python counts as
-// whitespace, and a name without a prefix are added here.
+// TestInspectJudgesIconAsCore pins the icon rule of core 2026.12.2
+// (helpers/config_validation.py:479-486): the value is stripped, then needs a
+// colon and no whitespace. The whitespace and strip cases follow core's commit
+// f7daa8f90e2 (#187651); the bare colon, which core accepts, the separators
+// U+001C–U+001F and the no-break space, which Python counts as whitespace, and
+// a name without a prefix are added here.
 func TestInspectJudgesIconAsCore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -524,9 +518,9 @@ func TestInspectJudgesCoverTiltOptionsAsCore(t *testing.T) {
 	}
 }
 
-// TestInspectJudgesClimateModesAsCore pins climate's
-// `All(EnsureList(), [Coerce(HVACMode)])` (components/mqtt/climate.py:274-284
-// at 2026.12.2), measured with probatio 0.13.0.
+// TestInspectJudgesClimateModesAsCore pins climate's `modes`
+// (components/mqtt/climate.py:274-284 at 2026.12.2): one mode or a list, each a
+// member of HVACMode. The verdicts were measured with probatio 0.13.0.
 func TestInspectJudgesClimateModesAsCore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
