@@ -45,7 +45,7 @@ func checkRuntime(topic, entity string, body map[string]any, prefix string) []fi
 // checkAvailabilityTree reports an availability topic inside the discovery
 // prefix.
 //
-// The measured defect, and it is one of the five ADR 0070 names: a bridge
+// The measured defect, and openccu-loom ADR 0070 names it: a bridge
 // publishes its own status at `<discovery_prefix>/status/lwt` — inside Home
 // Assistant's own birth tree. It is in the wrong place and it is inert, and
 // it is invisible from the code that produced it because the string is
@@ -142,8 +142,8 @@ var commandTopicKeys = map[string]bool{
 // component body.
 //
 // Read off the keys rather than a fixed field list because the set grows with
-// the catalog: a climate names five command topics and a light ten, and a
-// check that knew three of them would silently pass the other twelve.
+// the catalog: a climate and a light can name ten command topics each, and a
+// check that knew three of them would silently pass the others.
 func topicsWithSuffix(body map[string]any, command bool) []string {
 	var out []string
 	seen := map[string]bool{}

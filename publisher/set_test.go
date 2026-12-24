@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from mqtt-smarthome, Copyright 2014 Oliver Wagner, MIT.
 
 package publisher
 
@@ -15,9 +15,11 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// TestParseSet is spec §5.3's acceptance table: a plain value and its
-// `{"val": …}` form arrive identically, other JSON arrives as parameters,
-// and empty or broken payloads never reach a handler.
+// TestParseSet covers the `set` payloads of mqtt-smarthome 2.0 (SPEC.md §5.1
+// and §5.3, :146-151 and :191-195 at 87018e6; the app and input-list cases
+// are after its examples): a plain value and its `{"val": …}` form arrive
+// identically, other JSON arrives as parameters, and empty or broken
+// payloads never reach a handler.
 func TestParseSet(t *testing.T) {
 	t.Parallel()
 
@@ -166,7 +168,7 @@ func (l *syncLog) logger() *slog.Logger {
 // TestRouterNormalizeSet: the router-wide opt-in. A handler that parses plain
 // values keeps working when a consumer sends `{"val": …}`, empty payloads and
 // broken JSON are dropped — the latter logged at warn with topic and payload
-// as spec §3.3 requires — and retained commands stay dropped.
+// as mqtt-smarthome 2.0 §3.3 requires — and retained commands stay dropped.
 func TestRouterNormalizeSet(t *testing.T) {
 	t.Parallel()
 
@@ -256,8 +258,8 @@ func TestRouterHandleSet(t *testing.T) {
 	}
 }
 
-// TestNumberReadsDecimalsOnly: ParseFloat's Go syntax is not the decimal
-// number spec §5.3 names (HQ-P1-cmd-12).
+// TestNumberReadsDecimalsOnly: ParseFloat's Go syntax is wider than the
+// decimal numbers of mqtt-smarthome 2.0 §5.3.
 func TestNumberReadsDecimalsOnly(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"0x1p4", "1_000", "0X10", " 1"} {

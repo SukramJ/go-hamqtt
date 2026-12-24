@@ -17,7 +17,7 @@ import (
 // from: it describes nothing at all, because every display key of a combined
 // entity is the projection's.
 func frameEntity() *model.Basic {
-	e := phase3Entity()
+	e := publishedEntity()
 	e.Description = model.Description{}
 	return e
 }
@@ -36,7 +36,7 @@ func TestRenderFrameFillsOnlyWhatTheComponentLeavesUnset(t *testing.T) {
 		StateTopic:    "gh/own/document",
 		ValueTemplate: `{{ value_json.assembled }}`,
 	}
-	comp, err := discovery.RenderFrame(phase3Context(), phase3Device(), frameEntity(),
+	comp, err := discovery.RenderFrame(publishedContext(), publishedDevice(), frameEntity(),
 		discovery.Origin{Name: "openccu-loom"}, projection)
 	if err != nil {
 		t.Fatalf("RenderFrame: %v", err)
@@ -69,8 +69,8 @@ func TestRenderFrameFillsOnlyWhatTheComponentLeavesUnset(t *testing.T) {
 func TestRenderFrameCoversEveryKeyOfComponent(t *testing.T) {
 	t.Parallel()
 
-	ctx := phase3Context()
-	dev := phase3Device()
+	ctx := publishedContext()
+	dev := publishedDevice()
 	origin := discovery.Origin{Name: "openccu-loom"}
 
 	frame, err := discovery.RenderComponent(ctx, dev, frameEntity(), origin)
@@ -98,7 +98,7 @@ func TestRenderFrameKeepsAnExplicitlyEmptyList(t *testing.T) {
 		Platform:     hacatalog.PlatformSensor,
 		Availability: []discovery.AvailabilityEntry{},
 	}
-	comp, err := discovery.RenderFrame(phase3Context(), phase3Device(), frameEntity(),
+	comp, err := discovery.RenderFrame(publishedContext(), publishedDevice(), frameEntity(),
 		discovery.Origin{Name: "openccu-loom"}, projection)
 	if err != nil {
 		t.Fatalf("RenderFrame: %v", err)
@@ -119,7 +119,7 @@ func TestRenderFrameMergesExtraKeyByKey(t *testing.T) {
 	own := map[string]any{"shared": "projection"}
 	projection := discovery.Component{Platform: hacatalog.PlatformSensor, Extra: own}
 
-	comp, err := discovery.RenderFrame(phase3Context(), phase3Device(), e,
+	comp, err := discovery.RenderFrame(publishedContext(), publishedDevice(), e,
 		discovery.Origin{Name: "openccu-loom"}, projection)
 	if err != nil {
 		t.Fatalf("RenderFrame: %v", err)
@@ -144,7 +144,7 @@ func TestRenderFrameMergesExtraKeyByKey(t *testing.T) {
 func TestRenderFrameRefusesADeviceWithNoIdentity(t *testing.T) {
 	t.Parallel()
 
-	if _, err := discovery.RenderFrame(phase3Context(), &model.Device{}, frameEntity(),
+	if _, err := discovery.RenderFrame(publishedContext(), &model.Device{}, frameEntity(),
 		discovery.Origin{Name: "x"}, discovery.Component{}); err == nil {
 		t.Error("a device with no identity was accepted")
 	}

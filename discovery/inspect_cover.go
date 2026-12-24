@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
@@ -23,7 +23,7 @@ var (
 // together and differ, the legacy tilt values do not mix with the four new
 // keys, and the open tilt position, as resolve_tilt_positions (:134-154)
 // derives it, is none of the closed ones. validate_options runs only on a
-// config the schema accepted (`All(schema, validate_options)`, :295-303), so
+// config the schema accepted (:295-303), so
 // a legacy or new tilt key whose own value the schema refuses (reported by
 // coreValues or constraints) skips these checks.
 func (in *inspector) cover(key string, body map[string]any) {
@@ -139,9 +139,9 @@ func presentKeys(body map[string]any, keys []string) []string {
 	return out
 }
 
-// climate applies climate's `modes` validator,
-// `All(EnsureList(), [Coerce(HVACMode)])` (components/mqtt/climate.py:274-284
-// at 2026.12.2): every entry must be an HVACMode value, written exactly
+// climate applies climate's `modes` validator
+// (components/mqtt/climate.py:274-284 at 2026.12.2): one value or a list, and
+// every entry must be an HVACMode value, written exactly
 // ("OFF" and 1 are refused; null and [] pass as an empty list). The values
 // are go-ha-catalog's `hvac_mode` enum, the HVACMode members of the same
 // core snapshot. Measured with probatio 0.13.0, core's pin.

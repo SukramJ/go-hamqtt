@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -21,10 +23,10 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// HQ-P4-data-102: a conversion error carries the peer's value, and a
+// A conversion error carries the peer's value, and a
 // consumer logs err.Error(); a packet-sized value must not become a
 // packet-sized (or, %q-escaped, four times that) error string.
-func TestP4SetValueErrorsCutPeerText(t *testing.T) {
+func TestSetValueErrorsCutPeerText(t *testing.T) {
 	t.Parallel()
 	big := strings.Repeat("\x01", 1<<20)
 	enum := &model.Enum{Codes: []string{"a"}}
@@ -42,7 +44,7 @@ func TestP4SetValueErrorsCutPeerText(t *testing.T) {
 	}
 }
 
-// Standing guard (HQ-P4-data-102), the sibling of
+// Standing guard, the sibling of
 // TestInboundDiagnosticsCutPeerStrings for errors: in the inbound files, a
 // fmt.Errorf argument that reads a Text, Topic or Payload field, or a topic
 // or payload parameter, goes through peerText.
@@ -83,10 +85,11 @@ func TestInboundErrorsCutPeerStrings(t *testing.T) {
 	}
 }
 
-// HQ-P4-api-145: the runtime names the topic it watches, and it is Home
-// Assistant's default whatever the discovery prefix (decision 72), so a
-// consumer subscribing on its own no longer derives it from the prefix.
-func TestP4RuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
+// The runtime names the topic it watches, and it is Home Assistant's default
+// whatever the discovery prefix (components/mqtt/const.py:287, :367-372 at
+// 2026.12.2), so a consumer subscribing on its own need not derive it from
+// the prefix.
+func TestRuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
 	t.Parallel()
 	if got := New(newFake(), Config{Prefix: "x"}).BirthTopic(); got != DefaultBirthTopic {
 		t.Errorf("BirthTopic() under prefix x = %q, want %q", got, DefaultBirthTopic)
@@ -96,12 +99,12 @@ func TestP4RuntimeBirthTopicIsTheWatchedOne(t *testing.T) {
 	}
 }
 
-// HQ-P4-data-141: a value that contains itself (twice, so the walk would
-// branch) was unrolled to the depth bound — 2^64 visits, a hang — where
-// json.Marshal returns its cycle error. Every entry point of the
+// A value that contains itself (twice, so the walk would branch), unrolled to
+// the depth bound, is 2^64 visits — a hang — where json.Marshal returns its
+// cycle error. Every entry point of the
 // non-finite rule must answer at once, and not with ErrNonFiniteValue: the
 // value's trouble is its shape, not a float.
-func TestP4CyclicValueIsRefusedNotWalked(t *testing.T) {
+func TestCyclicValueIsRefusedNotWalked(t *testing.T) {
 	t.Parallel()
 	cyclic := func(withNaN bool) any {
 		m := map[string]any{}
@@ -139,9 +142,9 @@ func TestP4CyclicValueIsRefusedNotWalked(t *testing.T) {
 	}
 }
 
-// HQ-P4-err-149: a non-finite float in the status extension is decision
-// 70's error, named as it is in the value.
-func TestP4NonFiniteExtensionIsNamed(t *testing.T) {
+// A non-finite float in the status extension is refused with the same named
+// error as one in the value.
+func TestNonFiniteExtensionIsNamed(t *testing.T) {
 	t.Parallel()
 	st := NewStatePublisher(newFake(), StateConfig{Encoding: discovery.StatusObjectEncoding, ExtensionKey: "ext"})
 	_, err := st.PublishStatus(context.Background(), "a/status", Observation{Value: 1, Ext: map[string]any{"x": math.Inf(1)}})
@@ -150,28 +153,28 @@ func TestP4NonFiniteExtensionIsNamed(t *testing.T) {
 	}
 }
 
-type p4Mode string
+type namedMode string
 
-type p4Celsius float64
+type namedFloat float64
 
-type p4Quoted string
+type quotedName string
 
-func (q p4Quoted) MarshalJSON() ([]byte, error) { return []byte(`"q:` + string(q) + `"`), nil }
+func (q quotedName) MarshalJSON() ([]byte, error) { return []byte(`"q:` + string(q) + `"`), nil }
 
-// HQ-P4-data-142: a named scalar renders on a raw topic as its underlying
-// kind does — a named string was JSON-quoted, a named float came out in
-// exponent form — while a type with its own encoding keeps it.
-func TestP4RawNamedScalarsRenderAsTheirKind(t *testing.T) {
+// A named scalar renders on a raw topic as its underlying kind does — a named
+// string is not JSON-quoted, a named float has no exponent form — while a
+// type with its own encoding keeps it.
+func TestRawNamedScalarsRenderAsTheirKind(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		v    any
 		want string
 	}{
-		{p4Mode("heat"), "heat"},
-		{p4Celsius(1e21), "1000000000000000000000"},
-		{p4Celsius(21.5), "21.5"},
+		{namedMode("heat"), "heat"},
+		{namedFloat(1e21), "1000000000000000000000"},
+		{namedFloat(21.5), "21.5"},
 		{int8(-3), "-3"},
-		{p4Quoted("x"), `"q:x"`},
+		{quotedName("x"), `"q:x"`},
 		{json.Number("1.50"), "1.50"},
 	} {
 		got, err := RenderRawValue(c.v)
@@ -181,13 +184,13 @@ func TestP4RawNamedScalarsRenderAsTheirKind(t *testing.T) {
 	}
 }
 
-// HQ-P4-disc-143: PublishComponent's ids and platform are topic segments.
-// A `/` in the node id published a five-level topic core never subscribes
-// and made the supersede step retract another document's
-// <prefix>/device/a/b/config; ids outside core's TOPIC_MATCHER, or a
-// platform core does not subscribe, published a config nobody reads.
+// PublishComponent's ids and platform are topic segments. A `/` in the node
+// id gives a five-level topic core never subscribes and has the supersede
+// step retract another document's <prefix>/device/a/b/config; ids outside
+// core's TOPIC_MATCHER, or a platform core does not subscribe, give a config
+// nobody reads (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.2).
 // Refused before anything is sent, as PublishBundle refuses its node id.
-func TestP4PublishComponentRefusesIllegalSegments(t *testing.T) {
+func TestPublishComponentRefusesIllegalSegments(t *testing.T) {
 	t.Parallel()
 	ok := discovery.Component{Platform: "sensor"}
 	for _, c := range []struct {
@@ -223,9 +226,9 @@ func TestP4PublishComponentRefusesIllegalSegments(t *testing.T) {
 	}
 }
 
-// p4Plane is one dedup-gated plane under a hook transport: the config
+// gatedPlane is one dedup-gated plane under a hook transport: the config
 // runtime or the state publisher.
-type p4Plane struct {
+type gatedPlane struct {
 	name               string
 	topic              string
 	oldP, newP         []byte
@@ -237,13 +240,13 @@ type p4Plane struct {
 	onWait func(func(string))
 }
 
-func p4Planes() []func() p4Plane {
-	return []func() p4Plane{
-		func() p4Plane {
+func gatedPlanes() []func() gatedPlane {
+	return []func() gatedPlane{
+		func() gatedPlane {
 			h := &hookTransport{fakeTransport: newFake()}
 			r := New(h, Config{})
 			const topic = "homeassistant/sensor/n/o/config"
-			return p4Plane{
+			return gatedPlane{
 				name: "config", topic: topic, oldP: []byte(`{"v":1}`), newP: []byte(`{"v":2}`), h: h,
 				publish:   func(ctx context.Context, b []byte) (bool, error) { return r.Publish(ctx, topic, b) },
 				retract:   func(ctx context.Context) error { return r.Retract(ctx, topic) },
@@ -251,11 +254,11 @@ func p4Planes() []func() p4Plane {
 				onWait:    func(f func(string)) { r.retractWait = f },
 			}
 		},
-		func() p4Plane {
+		func() gatedPlane {
 			h := &hookTransport{fakeTransport: newFake()}
 			p := NewStatePublisher(h, StateConfig{})
 			const topic = "bridge/dev/temp"
-			return p4Plane{
+			return gatedPlane{
 				name: "state", topic: topic, oldP: []byte("1"), newP: []byte("2"), h: h,
 				publish:   func(ctx context.Context, b []byte) (bool, error) { return p.Publish(ctx, topic, b) },
 				retract:   func(ctx context.Context) error { return p.Evict(ctx, topic) },
@@ -266,17 +269,17 @@ func p4Planes() []func() p4Plane {
 	}
 }
 
-// HQ-P4-conc-140: a birth replay that finds its topic retracted beside it
-// retracts once more (HQ-P1-conc-200). That re-retraction was sent
-// unstamped: a publish already in flight that reached the broker before it
-// settled with a closed gate over a topic the broker no longer held, and
-// the next identical publish sent nothing — the entity stayed deleted until
-// the next birth. Now the re-retraction is stamped, so that publish settles
-// ungated, and marked, so a publish started beside it lands after it.
-func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
+// A birth replay that finds its topic retracted beside it retracts once
+// more. Were that re-retraction unstamped, a publish already in flight that
+// reached the broker before it would settle with a closed gate over a topic
+// the broker no longer holds, and the next identical publish would send
+// nothing — the entity would stay deleted until the next birth. The
+// re-retraction is stamped, so that publish settles ungated, and marked, so
+// a publish started beside it lands after it.
+func TestReplayReRetractKeepsALaterPublish(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for _, mk := range p4Planes() {
+	for _, mk := range gatedPlanes() {
 		// A publish already in flight: stamped before the replay decides
 		// the re-retraction, on the wire just before it.
 		pl := mk()
@@ -321,7 +324,7 @@ func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
 		if empties != 1 {
 			t.Fatalf("%s fixture: %d re-retractions, want 1", pl.name, empties)
 		}
-		// The in-flight publish keeps its entry (pre-merge PM-01): the next
+		// The in-flight publish keeps its entry: the next
 		// birth replay puts it back.
 		if err := pl.republish(ctx); err != nil {
 			t.Fatal(err)
@@ -356,7 +359,7 @@ func TestP4ReplayReRetractKeepsALaterPublish(t *testing.T) {
 					if topic == pl.topic && len(payload) == 0 {
 						pl.h.before = nil
 						// The mark is set: the publish must wait for it
-						// (pre-merge PM-02), which the seam reports.
+						// which the seam reports.
 						waiting := make(chan struct{})
 						var once sync.Once
 						pl.onWait(func(string) { once.Do(func() { close(waiting) }) })

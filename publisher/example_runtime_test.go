@@ -25,10 +25,9 @@ import (
 // signature that has moved should break the build here rather than in the
 // consumer that copied it.
 //
-// The shape is the composition root every consumer in the family has, and the
-// order of the four sections is the measured one. Read the comments as the
-// reasons, not the narration: each marks a step whose omission is a defect
-// that shipped.
+// The shape is a consumer's composition root, and the order of its sections
+// matters. Read the comments as the reasons, not the narration: each says
+// what goes wrong when its step is left out.
 func Example_runtime() {
 	ctx := context.Background()
 
@@ -63,9 +62,8 @@ func Example_runtime() {
 	run := publisher.New(gomqtt.Split(breaker, client), publisher.Config{
 		// The same string the layout wrote into every config's bridge-level
 		// availability entry. Anything else and the will is inert: the broker
-		// dutifully writes `offline` on a hard crash and every entity stays
-		// available forever, showing the last value it ever saw. Two
-		// reference bridges shipped exactly that.
+		// writes `offline` on a hard crash and every entity stays available
+		// forever, showing the last value it ever saw.
 		StatusTopic: layout.Bridge(),
 	})
 	defer run.Close()
@@ -105,10 +103,10 @@ func Example_runtime() {
 	// gate.
 	avail := publisher.NewStatePublisher(gomqtt.Transport(client), publisher.StateConfig{})
 	router := publisher.NewCommandRouter(gomqtt.Transport(client), publisher.CommandConfig{
-		// Process-lifetime, NOT Start's ctx. In the measured consumer Start
-		// is reachable from a config reload, whose context ends when the
-		// reload returns; handlers derived from it had their downstream
-		// writes cancelled the moment the reload finished.
+		// Process-lifetime, NOT Start's ctx. Where Start is reachable from a
+		// config reload, its context ends when the reload returns, and
+		// handlers derived from it would have their downstream writes
+		// cancelled at that moment.
 		Lifecycle: ctx,
 	})
 	// One wildcard, not one filter per writable datapoint. Handlers run on a
@@ -154,7 +152,7 @@ func Example_runtime() {
 	// Not optional. Home Assistant refuses a malformed discovery config in
 	// its own log only, so an invalid payload is indistinguishable from a
 	// bridge that never spoke. Contain rather than Validate: Home Assistant
-	// refuses most findings one component at a time, so withholding the
+	// refuses most of these one component at a time, so withholding the
 	// whole device on one would cost every entity for one entity's fault.
 	contained := discovery.Contain(bundle, discovery.ContainOptions{})
 	if !contained.Publishable() {
@@ -193,9 +191,7 @@ func Example_runtime() {
 	// Run every topic this process publishes past the router once, at boot,
 	// and fail the boot. A broker fans a client's own publishes back to it,
 	// so a topic this process writes that a command filter matches is the
-	// process commanding itself on every report — which in the measured case
-	// ran a program on every boot, every rediscovery and every program in the
-	// house, with the programs running as the only signal.
+	// process commanding itself on every report.
 	readable, err := publisher.BundleStateTopics(bundle)
 	if err != nil {
 		return
@@ -206,10 +202,9 @@ func Example_runtime() {
 		return
 	}
 
-	// Replay every config when Home Assistant comes back. Home Assistant
-	// keeps the retained configs across its own restart but does not reliably
-	// re-read them across every addon reload, and the birth message is the one
-	// deterministic signal that it is ready again.
+	// Replay every config when Home Assistant comes back, so that one the
+	// broker lost is there again; the birth message is the one signal that
+	// Home Assistant is ready.
 	if err := run.WatchBirth(ctx); err != nil {
 		return
 	}

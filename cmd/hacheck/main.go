@@ -5,11 +5,12 @@
 // against the platform schemas extracted from Home Assistant itself.
 //
 // It exists because of the one property that makes discovery defects so
-// expensive: Home Assistant's MQTT schemas are `extra=REMOVE_EXTRA`. A key a
-// platform does not declare is dropped on arrival — no error on the wire, no
-// line in any log, and an entity that works except for the one thing that
-// key was for. Nobody notices until someone reads the payload and the schema
-// side by side, which is what this does.
+// expensive: a key a platform does not declare has no effect in Home
+// Assistant's MQTT integration (the platform schemas are
+// `extra=REMOVE_EXTRA`; vacuum's keeps the key and nothing reads it) — no
+// error on the wire, no line in any log, and an entity that works except for
+// the one thing that key was for. Nobody notices until someone reads the
+// payload and the schema side by side, which is what this does.
 //
 // Input is NDJSON on stdin, one record per line:
 //
@@ -227,9 +228,8 @@ func checkBundle(topic, node string, raw map[string]any, prefix string) []findin
 
 // inspectedKinds are the [discovery.Inspect] errors the frozen
 // [discovery.ValidateBody] does not report: the rules added after it was
-// frozen, each verified against Home Assistant core (HQ-P2-tool-51). The
-// others (unknown and required keys, device class, platform, unique id)
-// ValidateBody reports in its own words, so they are not printed twice.
+// frozen, each read off Home Assistant core. The others (unknown and
+// required keys, device class, platform, unique id) ValidateBody reports in its own words, so they are not printed twice.
 var inspectedKinds = map[discovery.FindingKind]bool{
 	discovery.KindTopic:              true,
 	discovery.KindKeyValue:           true,

@@ -31,9 +31,9 @@ type State struct {
 	Origin Origin
 	// ModifiedAt is when the value last changed.
 	ModifiedAt time.Time
-	// RefreshedAt is when it was last confirmed, changed or not. The two
-	// differ for a value that is polled often and changes rarely, and Home
-	// Assistant's "last updated" means the latter.
+	// RefreshedAt is when it was last confirmed, changed or not. The two differ
+	// for a value that is polled often and changes rarely; Home Assistant
+	// separates them the same way, as last_updated and last_reported.
 	RefreshedAt time.Time
 	// Extra carries additional information alongside the value.
 	Extra map[string]any

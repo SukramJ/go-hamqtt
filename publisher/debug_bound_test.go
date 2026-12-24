@@ -65,20 +65,18 @@ func TestPeerDrivenDebugLinesAreLimited(t *testing.T) {
 	}
 }
 
-// debugUnlimited names the peer-driven debug lines in files outside this
-// change's reach that are not limited yet; each entry is a known residual,
-// and the guard fails for any other.
+// debugUnlimited names the peer-driven debug lines that are not limited; the
+// guard fails for any other.
 var debugUnlimited = map[string]bool{}
 
 // Standing guard: in every non-test file of the package, a log record at
 // any level that carries a peer's string (built with peerAttr) sits inside
 // an `if` whose condition or init ticks a limiter — a peer can repeat it at
-// line rate. It read three files and two levels until HQ-P3-test-04, which
-// is how the sweep's per-topic retraction warning stayed outside it.
+// line rate.
 func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	for _, name := range r3iNonTestFiles(t) {
+	for _, name := range nonTestFiles(t) {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -100,13 +98,13 @@ func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 			}
 			// A logger derived with a peer attribute logs it on every
 			// record without a peerAttr of its own: the derivation is
-			// what is flagged (HQ-P3 pre-merge PM-02).
-			if (sel.Sel.Name == "With" || sel.Sel.Name == "WithGroup") && r3iAnyPeerAttr(call.Args) {
+			// what is flagged.
+			if (sel.Sel.Name == "With" || sel.Sel.Name == "WithGroup") && anyPeerAttr(call.Args) {
 				t.Errorf("%s: %s binds a peer string to a logger; log it per record under a limiter instead",
 					fset.Position(call.Pos()), sel.Sel.Name)
 				return true
 			}
-			at, isLog := r3iLogMsgArg[sel.Sel.Name]
+			at, isLog := logMsgArg[sel.Sel.Name]
 			if !isLog || len(call.Args) <= at || !carriesPeerAttr(call) {
 				return true
 			}
@@ -131,18 +129,18 @@ func TestPeerDrivenDiagnosticsSitUnderALimiter(t *testing.T) {
 	}
 }
 
-// r3iLogMsgArg maps each *slog.Logger method that writes a record to the
+// logMsgArg maps each *slog.Logger method that writes a record to the
 // index of its message argument: every level, the *Context forms, Log and
 // LogAttrs.
-var r3iLogMsgArg = map[string]int{
+var logMsgArg = map[string]int{
 	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0,
 	"DebugContext": 1, "InfoContext": 1, "WarnContext": 1, "ErrorContext": 1,
 	"Log": 2, "LogAttrs": 2,
 }
 
-// r3iNonTestFiles lists the package's non-test Go files, so a new file is
+// nonTestFiles lists the package's non-test Go files, so a new file is
 // read the day it lands.
-func r3iNonTestFiles(t *testing.T) []string {
+func nonTestFiles(t *testing.T) []string {
 	t.Helper()
 	all, err := filepath.Glob("*.go")
 	if err != nil {
@@ -171,10 +169,10 @@ var warnBounded = map[string]bool{
 }
 
 func carriesPeerAttr(call *ast.CallExpr) bool {
-	return r3iAnyPeerAttr(call.Args[1:])
+	return anyPeerAttr(call.Args[1:])
 }
 
-func r3iAnyPeerAttr(args []ast.Expr) bool {
+func anyPeerAttr(args []ast.Expr) bool {
 	found := false
 	for _, a := range args {
 		ast.Inspect(a, func(n ast.Node) bool {
@@ -191,7 +189,7 @@ func r3iAnyPeerAttr(args []ast.Expr) bool {
 
 // limited reports whether the record sits in the body of an if statement
 // that ticks a limiter in its init or condition. The else branch is the
-// tick's refusal and does not count (HQ-P3 pre-merge PM-02).
+// tick's refusal and does not count.
 func limited(stack []ast.Node) bool {
 	for i := len(stack) - 1; i >= 0; i-- {
 		ifs, ok := stack[i].(*ast.IfStmt)

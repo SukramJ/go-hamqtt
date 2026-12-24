@@ -15,7 +15,7 @@ import (
 // nameNullEntity is one entity on the given platform, with the description the
 // test wants to see projected.
 func nameNullEntity(platform hacatalog.Platform, desc model.Description) *model.Basic {
-	e := phase3Entity()
+	e := publishedEntity()
 	e.EntityPlatform = platform
 	e.Description = desc
 	return e
@@ -25,20 +25,17 @@ func nameNullEntity(platform hacatalog.Platform, desc model.Description) *model.
 // would receive.
 func nameNullBody(t *testing.T, e model.Entity) map[string]any {
 	t.Helper()
-	comp, err := discovery.RenderComponent(phase3Context(), phase3Device(), e,
+	comp, err := discovery.RenderComponent(publishedContext(), publishedDevice(), e,
 		discovery.Origin{Name: "openccu-loom"})
 	if err != nil {
 		t.Fatalf("RenderComponent: %v", err)
 	}
-	return phase3Body(t, comp)
+	return entityBody(t, comp)
 }
 
-// TestNameNullPublishesTheNullAndNotAnEmptyName. The measured need: three
-// discovery planes set [discovery.Component.NameNull] after rendering, two of
-// them by re-deriving it from the component they had just been handed, because
-// the description could not say it. `name: null` tells Home Assistant to show
-// the device's name alone; an absent key makes it derive one from the platform.
-// This pins that a description can now state the first.
+// TestNameNullPublishesTheNullAndNotAnEmptyName. `name: null` tells Home
+// Assistant to show the device's name alone; an absent key makes it derive one
+// from the platform. This pins that a description can state the first.
 func TestNameNullPublishesTheNullAndNotAnEmptyName(t *testing.T) {
 	t.Parallel()
 

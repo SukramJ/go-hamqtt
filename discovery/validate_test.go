@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -68,8 +69,9 @@ func TestValidateRequiresOrigin(t *testing.T) {
 	requireIssue(t, b, "origin.name is required")
 }
 
-// TestValidateRequiresADeviceIdentity mirrors Home Assistant's own refusal to
-// register a device it cannot key.
+// TestValidateRequiresADeviceIdentity mirrors Home Assistant's refusal of a
+// device block without an identifying value
+// (components/mqtt/schemas.py:133-140).
 func TestValidateRequiresADeviceIdentity(t *testing.T) {
 	t.Parallel()
 	b := validBundle()
@@ -89,10 +91,9 @@ func TestValidateRequiresUniqueIDs(t *testing.T) {
 }
 
 // TestValidateCatchesDuplicateUniqueIDs is the genuine collision: the same
-// platform twice with the same unique id indexes to one
-// (domain, platform, unique_id) key in Home Assistant's registry, so the second
-// entity is what `entity_platform.py` refuses with "Platform mqtt does not
-// generate unique IDs".
+// platform twice with the same unique id indexes to one (domain, platform,
+// unique_id) key in Home Assistant's registry, so the second entity is not
+// added (helpers/entity_platform.py:1048-1074).
 func TestValidateCatchesDuplicateUniqueIDs(t *testing.T) {
 	t.Parallel()
 	b := validBundle()
@@ -103,7 +104,7 @@ func TestValidateCatchesDuplicateUniqueIDs(t *testing.T) {
 }
 
 // TestValidateAllowsOneUniqueIDAcrossTwoPlatforms is the other half of the same
-// rule, and the one this validator got wrong through v0.31.0.
+// rule.
 //
 // Home Assistant's entity registry indexes on (domain, platform, unique_id) —
 // the entity component, the integration, and the id — so an `mqtt` sensor and
@@ -184,7 +185,7 @@ func TestValidateRejectsAnUnknownPlatform(t *testing.T) {
 
 // TestValidateRejectsAKeyHomeAssistantWouldDrop is the check that has no other
 // way of surfacing: Home Assistant's discovery schema removes unknown keys
-// instead of complaining, so a typo silently costs a feature.
+// instead of complaining, so a typo costs a feature unnoticed.
 func TestValidateRejectsAKeyHomeAssistantWouldDrop(t *testing.T) {
 	t.Parallel()
 	b := validBundle()
@@ -207,9 +208,9 @@ func TestValidateRejectsAnIllegalDeviceClass(t *testing.T) {
 	requireIssue(t, b, "is not valid for platform")
 }
 
-// TestValidateRejectsAnIllegalStateClass is the check that protects data
-// rather than configuration: an energy sensor published as a measurement
-// corrupts long-term statistics irreversibly.
+// TestValidateRejectsAnIllegalStateClass is the check that protects data rather
+// than configuration: an energy sensor published as a measurement records wrong
+// long-term statistics, which stay until corrected by hand.
 func TestValidateRejectsAnIllegalStateClass(t *testing.T) {
 	t.Parallel()
 	b := validBundle()
@@ -220,8 +221,8 @@ func TestValidateRejectsAnIllegalStateClass(t *testing.T) {
 	requireIssue(t, b, "state_class")
 }
 
-// TestValidateEnforcesTheEnumRules mirrors Home Assistant's own sensor
-// validator, whose logic cannot be extracted and has to be re-stated here.
+// TestValidateEnforcesTheEnumRules mirrors Home Assistant's sensor validator
+// (components/mqtt/sensor.py:114-128), code the catalog cannot carry.
 func TestValidateEnforcesTheEnumRules(t *testing.T) {
 	t.Parallel()
 
@@ -247,12 +248,11 @@ func TestValidateEnforcesTheEnumRules(t *testing.T) {
 
 // TestValidateWarnsAboutTheMicroSign pins a deliberate non-failure.
 //
-// Home Assistant maps the legacy micro sign U+00B5 through AMBIGUOUS_UNITS in
-// sensor/__init__.py's _native_unit_of_measurement_compat, and that mapping is
-// a `.get(unit, unit)`: the old spelling is accepted and rewritten, not
-// rejected. Reporting it as an error would fail a consumer's CI over twelve
-// entities that work — the false alarm that gets a validator muted, and with
-// it the real findings it was built for.
+// Home Assistant rewrites the legacy micro sign U+00B5 through its
+// AMBIGUOUS_UNITS table (components/mqtt/sensor.py:144-146,
+// components/sensor/entity.py:438-448): the old spelling is accepted, not
+// rejected. Reporting it as an error would fail a consumer's CI over entities
+// that work.
 func TestValidateWarnsAboutTheMicroSign(t *testing.T) {
 	t.Parallel()
 
@@ -268,8 +268,8 @@ func TestValidateWarnsAboutTheMicroSign(t *testing.T) {
 		}
 	}
 	if legacy == "" {
-		// A skip here read like a pass: a catalog bump that lost the
-		// mapping would have gone unnoticed (HQ-P3-test-06).
+		// Not a skip, which reads like a pass: a catalog bump that lost the
+		// mapping must be noticed.
 		t.Fatal("the go-ha-catalog snapshot normalises no micro-sign unit any more; " +
 			"re-check the catalog bump before dropping this test")
 	}
@@ -386,7 +386,7 @@ func TestRemovalRemembersTheEntityItDeletes(t *testing.T) {
 		b := validBundle()
 		b.RemoveComponents(map[string]discovery.Component{"ghost": {UniqueID: "u"}}, "ghost", "absent")
 		if _, ok := b.Components["ghost"]; ok {
-			t.Fatal("wrote a component with no platform; it marshals to {} and Home Assistant ignores it")
+			t.Fatal("wrote a component with no platform; it marshals to {} and Home Assistant refuses the document")
 		}
 		if _, ok := b.Tombstones["absent"]; ok {
 			t.Fatal("remembered a key that was never handed over")
@@ -408,8 +408,7 @@ func TestRemovalRemembersTheEntityItDeletes(t *testing.T) {
 }
 
 // TestBundleTopicUsesTheConfiguredPrefix covers the option that exists because
-// Home Assistant allows the prefix to be changed and every reference
-// implementation hardcoded it.
+// Home Assistant allows the prefix to be changed.
 func TestBundleTopicUsesTheConfiguredPrefix(t *testing.T) {
 	t.Parallel()
 

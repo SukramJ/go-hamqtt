@@ -61,7 +61,7 @@ func publishBeside(r *Runtime, b *discovery.Bundle) <-chan error {
 }
 
 // collidingWith returns another device's bundle carrying one of b's unique
-// ids: decision 69's check must refuse it while b is declared.
+// ids: the collision check must refuse it while b is declared.
 func collidingWith(b *discovery.Bundle) *discovery.Bundle {
 	other := testBundleFor("dev_other")
 	c := other.Components["temperature"]

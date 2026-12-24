@@ -19,8 +19,8 @@ import (
 
 // BirthPayload and DeathPayload are what Home Assistant publishes on its own
 // lifecycle topic: "online" once the MQTT integration has booted, "offline"
-// before it disconnects. They are the same two words a consumer's own
-// availability topic carries, which is why [discovery.PayloadOnline] and
+// before it disconnects. A consumer's own availability topic carries the
+// same two words, which is why [discovery.PayloadOnline] and
 // [discovery.PayloadOffline] are reused rather than spelled again here.
 const (
 	BirthPayload = discovery.PayloadOnline
@@ -46,22 +46,20 @@ var ErrRuntimeClosed = errors.New("publisher: runtime closed")
 //
 // It shares the discovery root with the config topics but not their grammar:
 // this is Home Assistant's topic, not a `.../config` entry, so it is built
-// from the prefix directly and [ParseConfigTopic] deliberately does not match
-// it. A consumer that puts its OWN availability topic here — one measured
-// bridge does, at `<prefix>/status/lwt` — has published it into somebody
-// else's tree, where no entity references it and nothing reads it.
+// from the prefix directly and [ParseConfigTopic] deliberately does not
+// match it. A consumer's OWN availability topic does not belong here, at
+// `<prefix>/status/lwt` say: that is Home Assistant's tree.
 //
 // Deprecated: under a non-default discovery prefix this is not where Home
-// Assistant announces itself (decision 72). A consumer that subscribes to
-// the birth message itself takes the topic the runtime watches from
+// Assistant announces itself. A consumer that subscribes to the birth
+// message itself takes the topic the runtime watches from
 // [Runtime.BirthTopic].
 func BirthTopic(prefix string) string { return topicPrefix(prefix) + "status" }
 
 // BirthTopic is the topic [Runtime.WatchBirth] listens on: the resolved
 // [Config.BirthTopic], [DefaultBirthTopic] unless the consumer set one,
 // whatever the discovery prefix. A consumer that subscribes to Home
-// Assistant's birth message on its own subscribes here, so the two agree
-// (HQ-P4-api-145).
+// Assistant's birth message on its own subscribes here, so the two agree.
 func (r *Runtime) BirthTopic() string { return r.cfg.BirthTopic }
 
 // Will is the Last Will a consumer must configure on its MQTT connection for
@@ -73,11 +71,10 @@ func (r *Runtime) BirthTopic() string { return r.cfg.BirthTopic }
 // halves agree by construction: the same topic and the same two payloads that
 // [Runtime.AnnounceOnline] and [Runtime.AnnounceOffline] use.
 //
-// That agreement is the measured defect. Two reference bridges configure a
-// will whose topic no published entity references, so the broker dutifully
-// writes "offline" on a hard crash and every entity in Home Assistant stays
-// available forever, showing the last value it ever saw. A will nobody reads
-// is indistinguishable from no will at all.
+// That agreement is the point. With a will whose topic no published entity
+// references, the broker writes "offline" on a hard crash and every entity
+// in Home Assistant stays available, showing the last value it saw. A will
+// nobody reads is indistinguishable from no will at all.
 type Will struct {
 	// Topic is [Config.StatusTopic].
 	Topic string
@@ -213,11 +210,11 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // config when Home Assistant comes back, on [Config.BirthPayload]. After
 // [Runtime.Close] it returns [ErrRuntimeClosed].
 //
-// Home Assistant keeps the retained configs across its own restart, but does
-// not reliably re-read them across every addon reload and firmware update.
-// The birth message is the one deterministic signal that it is ready again,
-// and [Runtime.Republish] on its rising edge closes the race — an entity that
-// would otherwise be missing until the consumer happens to restart.
+// The birth message is the one signal that Home Assistant is ready again,
+// and [Runtime.Republish] on it brings back what the retained configs alone
+// do not: an entity whose config the broker lost, or that Home Assistant
+// applied only in part, would otherwise be missing until the consumer
+// happens to restart.
 //
 // Home Assistant publishes its birth message without the retain flag by
 // default (core `components/mqtt/const.py:317`, `:367-372` at 2026.12.2); an
@@ -235,9 +232,9 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // is a self-deadlock on the first birth message, and it is the reason this
 // package owns a worker at all. Call [Runtime.Close] to stop it.
 //
-// One worker and no queue: the replay is idempotent, so two concurrent
-// ones buy nothing. Births that arrive while a replay runs, or within
-// [Config.BirthCooldown] of the last one's start, collapse onto one trailing
+// One worker and no queue: the replay is idempotent, so two concurrent ones
+// buy nothing. Births that arrive while a replay runs, or within
+// [Config.BirthCooldown] of the last one's end, collapse onto one trailing
 // replay that runs when the cooldown ends.
 func (r *Runtime) WatchBirth(ctx context.Context) error {
 	r.mu.Lock()
@@ -333,7 +330,8 @@ func (r *Runtime) Close() {
 }
 
 // dispatcher runs one job at a time off the caller's goroutine, collapsing a
-// burst onto a single pending job and spacing job starts by a cooldown.
+// burst onto a single pending job and keeping a cooldown between the end of
+// one and the start of the next.
 //
 // Collapsing rather than queueing, because every job this carries is a full
 // idempotent replay: running the second one after the first changes nothing,
@@ -357,10 +355,10 @@ type dispatcher struct {
 	pending func(context.Context)
 	running bool
 	closed  bool
-	// lastEnd is when the last replay finished: the cooldown runs from
-	// there, so a replay longer than the cooldown is still followed by a
-	// full cooldown and the replay's share of the publish path stays at
-	// most replay / (replay + cooldown) (HQ-P2-peer-03).
+	// lastEnd is when the last replay finished: the cooldown runs from there,
+	// so a replay longer than the cooldown is still followed by a full
+	// cooldown and the replay's share of the publish path stays at most replay
+	// / (replay + cooldown).
 	lastEnd time.Time
 	idle    sync.WaitGroup
 }

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-hamqtt Authors.
+#
 # GitHub Actions CI for go-hamqtt.
 #
 # Every step calls a make target, so CI and the local gate run one copy of
@@ -124,7 +127,7 @@ jobs:
       - name: fuzz smoke (10s per Fuzz target)
         run: make fuzz-smoke FUZZTIME=10s
       # A crasher is written to the runner's testdata/fuzz/<Target>/ and
-      # would be lost with it (HQ-P3-test-12); keep it to commit as a
+      # would be lost with it; keep it to commit as a
       # regression seed with the fix.
       - name: keep the fuzz crashers
         if: failure()

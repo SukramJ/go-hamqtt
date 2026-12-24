@@ -12,13 +12,12 @@ import (
 )
 
 // TestObjectIDIsFoundOnARealPayload is the defect this tool exists for, on a
-// payload taken verbatim off a live broker.
+// payload captured on a live broker.
 //
 // `object_id` was replaced by `default_entity_id` and is declared by none of
 // Home Assistant's 32 MQTT platforms. It is dropped on arrival with no error
-// on the wire and no line in any log, so two shipped bridges publish it to
-// this day — one of them alongside the key that replaced it, which is how it
-// went unnoticed: the entity id is right, so nothing looks wrong.
+// on the wire and no line in any log; published alongside the key that
+// replaced it, the entity id is right and nothing looks wrong.
 func TestObjectIDIsFoundOnARealPayload(t *testing.T) {
 	t.Parallel()
 

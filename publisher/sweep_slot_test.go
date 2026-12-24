@@ -19,8 +19,8 @@ func TestACancelledSlotWaiterLeavesNoGoroutine(t *testing.T) {
 	r.sweepSlot <- struct{}{}
 	// Counted are the goroutines inside the runtime, not the process's:
 	// NumGoroutine also counts what an earlier test is still winding
-	// down, which flaked this on a CI runner (PR #67).
-	base := r3cRuntimeGoroutines()
+	// down.
+	base := runtimeGoroutines()
 	for range 100 {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Microsecond)
 		if _, err := r.Sweep(ctx, SweepRequest{SelfClaimed: true}); err == nil {
@@ -28,7 +28,7 @@ func TestACancelledSlotWaiterLeavesNoGoroutine(t *testing.T) {
 		}
 		cancel()
 	}
-	during := r3cRuntimeGoroutines()
+	during := runtimeGoroutines()
 	<-r.sweepSlot
 	if during > base {
 		t.Fatalf("runtime goroutines %d while the slot is held, %d before: cancelled waiters are parked", during, base)
@@ -40,9 +40,9 @@ func TestACancelledSlotWaiterLeavesNoGoroutine(t *testing.T) {
 	}
 }
 
-// r3cRuntimeGoroutines counts the goroutines whose stack is inside a
+// runtimeGoroutines counts the goroutines whose stack is inside a
 // *Runtime method of this package.
-func r3cRuntimeGoroutines() int {
+func runtimeGoroutines() int {
 	buf := make([]byte, 1<<20)
 	for {
 		n := runtime.Stack(buf, true)

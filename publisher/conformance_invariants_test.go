@@ -95,13 +95,11 @@ func TestConformanceStateTopicSurvivesTheRoundTripThroughTheBroker(t *testing.T)
 // `command_topic` a config advertises must be matched by a filter the
 // consumer subscribes, and no `state_topic` may be.
 //
-// The second half is the load-bearing one and it is a measured defect, not a
-// hypothetical. A broker delivers a client's own publishes back to it — the
-// consumers subscribe without MQTT 5's No-Local — so a state topic covered by
-// a command filter is a write the process performs on itself. The reference
-// implementation mirrored a program's state onto its own trigger topic: the
-// echo ran the program on every boot, on every republish and once per freshly
-// discovered program, with nothing in the logs saying so.
+// The second half is the load-bearing one. A broker delivers a client's own
+// publishes back to it unless it subscribed with MQTT 5's No Local, so a
+// state topic covered by a command filter is a write the process performs on
+// itself: a program's state mirrored onto its own trigger topic would run the
+// program on every publish, with nothing in the logs saying so.
 // [ErrStateCommandCollision] is the state plane's guard for it; this test is
 // what proves the guard is armed with the filters the consumer really
 // installs.
@@ -190,12 +188,9 @@ func TestConformanceStateAndCommandTopicsAreDisjoint(t *testing.T) {
 // Three strings have to be the same and they are produced by three different
 // objects: [topic.Layout.Bridge] writes it into the config,
 // [Config.StatusTopic] is what the runtime announces on, and the client's
-// CONNECT carries whatever [Runtime.Will] returned. Two reference bridges got
-// this wrong in opposite directions — one publishes its status inside Home
-// Assistant's own birth tree, two configure a will no entity references — and
-// in both cases the broker dutifully writes `offline` on a hard crash while
-// every entity in Home Assistant stays available forever, showing the last
-// value it ever saw.
+// CONNECT carries whatever [Runtime.Will] returned. Where they differ, the
+// broker writes `offline` on a hard crash while every entity in Home
+// Assistant stays available forever, showing the last value it ever saw.
 func TestConformanceBridgeAvailabilityIsTheRuntimeStatusTopic(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()
@@ -296,12 +291,9 @@ func TestConformanceNoConfigNamesATopicNothingPublishes(t *testing.T) {
 // this process writes for its own availability lands under the discovery
 // prefix.
 //
-// The measured defect: one bridge publishes its status at
-// `<discovery_prefix>/status/lwt`, inside Home Assistant's own birth tree.
-// It is both in the wrong place and inert, and it is invisible from the code
-// that contains it because the string is assembled from a base the operator
-// configures. The prefix also means the orphan sweep's own `<prefix>/#`
-// snapshot would see it, which is a second way for the same mistake to bite.
+// A status topic such as `<discovery_prefix>/status/lwt` would sit inside
+// Home Assistant's own birth tree, and the code would not show it, because
+// the string is assembled from a base the operator configures.
 func TestConformanceAvailabilityLivesOutsideTheDiscoveryTree(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()
@@ -421,9 +413,8 @@ func TestConformanceAvailabilityGateWithoutResetLosesTheWholeFleet(t *testing.T)
 // TestConformanceBirthReplaysDiscoveryAndNotState pins what Home Assistant's
 // birth message is and is not a trigger for.
 //
-// The birth says Home Assistant restarted. Its retained configs survive that,
-// but it does not reliably re-read them across every addon reload, so the
-// discovery plane replays. The broker's retained state survived too — Home
+// The birth says Home Assistant is ready again. The discovery plane replays,
+// so that a config the broker lost comes back. The broker's retained state survived too — Home
 // Assistant re-subscribes and gets it — so a state replay on the same trigger
 // is a fleet-wide write that changes nothing. The two counterparts exist for
 // different events and wiring them together is the mistake this pins against.
@@ -650,12 +641,9 @@ func availabilityTopicsOfBody(t *testing.T, body []byte) []string {
 // documented moment — after the boot snapshot — touches nothing this process
 // published, in any tree.
 //
-// The ordering rule has a measured cost behind it: a sweep that ran before a
-// plane had published judged that plane's whole fleet to be orphans and
-// deleted it, once per boot, with nothing left to re-declare it. The
-// complementary risk is the wildcard itself: `<prefix>/#` sees the birth
-// topic and, for a consumer that made the measured mistake of putting its own
-// status inside the discovery tree, would see that too.
+// The order matters: a sweep that runs before a plane has published judges
+// that plane's whole fleet to be orphans and deletes it, once per boot, with
+// nothing left to re-declare it.
 func TestConformanceSweepSparesEveryLiveTopic(t *testing.T) {
 	f := newFleet(t)
 	ctx := context.Background()

@@ -22,14 +22,13 @@ func smartHomeLayout(t *testing.T, name string) topic.SmartHome {
 	return l
 }
 
-// sheParseConnected is she's parseConnected (she-services-inventory.js) for
-// the plain payloads: a trimmed integer 0, 1 or 2, or nothing.
-func sheParseConnected(payload []byte) (int, bool) {
-	n, err := strconv.Atoi(string(payload))
-	if err != nil || n < 0 || n > 2 {
+// connectedLevel reads a `<name>/connected` payload: one of the three plain
+// values of spec §3.1, nothing else — no JSON, no surrounding space.
+func connectedLevel(payload []byte) (int, bool) {
+	if len(payload) != 1 || payload[0] < '0' || payload[0] > '2' {
 		return 0, false
 	}
-	return n, true
+	return int(payload[0] - '0'), true
 }
 
 // TestConnectedWillAndTransitions walks spec §3.1: the will is `0` retained
@@ -60,8 +59,8 @@ func TestConnectedWillAndTransitions(t *testing.T) {
 		if got.topic != "mtec/connected" || string(got.payload) != want || !got.retain {
 			t.Errorf("published %s=%q retain %v, want %q retained", got.topic, got.payload, got.retain, want)
 		}
-		if n, ok := sheParseConnected(got.payload); !ok || strconv.Itoa(n) != want {
-			t.Errorf("she would not read %q as a connected level", got.payload)
+		if n, ok := connectedLevel(got.payload); !ok || strconv.Itoa(n) != want {
+			t.Errorf("%q is not the connected level %s of spec §3.1", got.payload, want)
 		}
 	}
 

@@ -16,9 +16,8 @@ const PresetModeField = "preset_mode"
 // JinjaQuote renders s as a single-quoted Jinja string literal, escaping the
 // backslash and the quote.
 //
-// Exported because every consumer that builds a template by hand needs it and
-// the measured one had it as a private helper, four call sites from the
-// templates it produced. A label is operator- or catalogue-authored text: an
+// Exported because every consumer that builds a template by hand needs it. A
+// label is operator- or catalogue-authored text: an
 // apostrophe in it ("Nacht'modus") closes the literal and Home Assistant logs
 // a template error against a retained payload nobody is looking at.
 func JinjaQuote(s string) string {
@@ -31,13 +30,11 @@ func JinjaQuote(s string) string {
 // `preset_mode_command_template` pair for a climate entity whose presets carry
 // display labels.
 //
-// The measured need: the climate plane of the first full consumer hand-rolls
-// both dictionaries in one function, having lifted its preset list into a
-// [model.Enum] precisely because that is the one model type pairing a code the
-// device speaks with a label a person reads. [model.Enum.Options] already
-// emits the outbound half of that pair — the `preset_modes` list — and
-// [model.Enum.Code] is already the reverse lookup, so the command template was
-// a second, string-formatted implementation of a method the model ships.
+// A preset list is a [model.Enum], the one model type pairing a code the
+// device speaks with a label a person reads. [model.Enum.Options] emits the
+// outbound half of that pair — the `preset_modes` list — and [model.Enum.Code]
+// is the reverse lookup; these templates are the same two mappings for Home
+// Assistant to run.
 //
 // It is the pair or nothing. A localised list needs both: without the value
 // template the entity reports a state that is not in its own option list and
@@ -46,8 +43,6 @@ func JinjaQuote(s string) string {
 //
 // Both dictionaries are built from the same [model.Enum] in one pass, which is
 // what makes them unable to disagree about which label belongs to which code.
-// The reference implementation's earlier shape — two index-aligned slices —
-// could, and a reorder of one of them renamed a preset in one direction only.
 //
 // Both fall back to the incoming value on a miss (`m.get(value, value)`), so a
 // preset that appears after this payload was retained passes through instead

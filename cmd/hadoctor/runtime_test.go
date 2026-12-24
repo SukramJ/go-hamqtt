@@ -10,8 +10,8 @@ import (
 )
 
 // A device document and a per-entity config for the SAME unique id, both
-// retained. This is the migration conflict ADR 0070's second amendment
-// measured against a live Home Assistant 2026.9 instance: the second publish
+// retained. This is the migration conflict openccu-loom ADR 0070's second
+// amendment measured against a live Home Assistant 2026.9 instance: the second publish
 // is refused, the entity keeps its old config, and the only evidence anywhere
 // is one WARNING line in Home Assistant's log.
 const (

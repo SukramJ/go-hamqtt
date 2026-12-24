@@ -11,7 +11,7 @@ import (
 
 // The in-flight claim ends with the publish: after a success the declared
 // set carries the claim, so announced holds only what is on the wire right
-// now, not every config topic ever written (HQ-P1-bound-50).
+// now, not every config topic ever written.
 func TestAnnouncedHoldsOnlyPublishesInFlight(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

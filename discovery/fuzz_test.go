@@ -26,10 +26,9 @@ import (
 // runs often enough to catch a write and rarely enough not to dominate.
 var fzExecs atomic.Uint64
 
-// fzCatalogPristine fails when anything has written to the catalog tables
-// the package decodes once and shares (the lift's loadCatalog). A check that
-// mutated them would change every later answer of every caller in the
-// process.
+// fzCatalogPristine fails when anything has written to the catalog tables the
+// package decodes once and shares (loadCatalog). A check that mutated them
+// would change every later answer of every caller in the process.
 func fzCatalogPristine(t *testing.T) {
 	t.Helper()
 	if fzExecs.Add(1)%512 != 0 {

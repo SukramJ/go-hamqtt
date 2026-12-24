@@ -13,8 +13,8 @@
 // in the tracked sources to one core file, checks the lines exist, and
 // fingerprints them. The fingerprints are committed
 // (script/citecheck/citations.tsv): a line that exists but now holds
-// another construct — 52 of the 78 stale citations the phase-3 cite pass
-// found — changes its fingerprint, which a file-and-line check cannot see.
+// another construct changes its fingerprint, which a file-and-line check
+// cannot see.
 //
 // Usage:
 //

@@ -1,1 +1,5 @@
 # path	work	what was read
+discovery/citations_test.go	Home Assistant Core	names it as the source whose citations the test reads
+publisher/example_smarthome_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+publisher/smarthome_conformance_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it
+publisher/status_test.go	mqtt-smarthome	names sections of the convention; no example or sentence of it

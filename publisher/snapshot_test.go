@@ -53,7 +53,7 @@ func ownsAll(ConfigTopic) bool { return true }
 // The snapshot windows subscribe the config shapes only, so a retained birth
 // on <prefix>/status is not handed to WatchBirth by every Sweep's replay:
 // go-mqtt gives an identifier-less PUBLISH to every unstamped subscription
-// that matches it (HQ-P1-peer-04).
+// that matches it.
 func TestSweepDoesNotReplayTheRetainedBirthIntoWatchBirth(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -125,8 +125,7 @@ func TestRuntimeSubscriptionsAreDisjoint(t *testing.T) {
 }
 
 // A retained config delivered twice in one window — a reconnect inside it,
-// an overlapping subscription — is inspected, listed and retracted once
-// (HQ-P1-peer-06).
+// an overlapping subscription — is inspected, listed and retracted once.
 func TestSweepCountsAReplayedConfigOnce(t *testing.T) {
 	t.Parallel()
 	topic := "homeassistant/sensor/n/o/config"
@@ -154,7 +153,7 @@ func TestSweepCountsAReplayedConfigOnce(t *testing.T) {
 }
 
 // A snapshot SUBSCRIBE that failed by timeout may be live at the broker; the
-// window takes it down anyway (HQ-P1-err-11).
+// window takes it down anyway.
 func TestSnapshotUnsubscribesAFailedSubscribe(t *testing.T) {
 	t.Parallel()
 	tr := &subHookTransport{fakeTransport: newFake()}
@@ -168,9 +167,8 @@ func TestSnapshotUnsubscribesAFailedSubscribe(t *testing.T) {
 	}
 }
 
-// The window's teardown runs whether or not the caller's context has ended
-// (HQ-P1-err-01's guard for the snapshot; the router's are in
-// command_start_test.go).
+// The window's teardown runs whether or not the caller's context has ended.
+// The same guard for the router is in command_start_test.go.
 func TestSnapshotUnsubscribesUnderAnEndedContext(t *testing.T) {
 	t.Parallel()
 	b := newDoneCtxBroker()
@@ -184,7 +182,7 @@ func TestSnapshotUnsubscribesUnderAnEndedContext(t *testing.T) {
 }
 
 // Live (non-retained) configs inside the supersede window are not evidence
-// that the broker retains anything, as in the sweep (HQ-P1-peer-50).
+// that the broker retains anything, as in the sweep.
 func TestSupersedeSnapshotCountsOnlyRetainedConfigs(t *testing.T) {
 	t.Parallel()
 	valve := "homeassistant/number/ccu_abc/valve/config"
@@ -215,7 +213,7 @@ func TestSupersedeSnapshotCountsOnlyRetainedConfigs(t *testing.T) {
 
 // A snapshot that fails without the caller's context ending is not retried
 // on every following bundle of the connection: the blind round stands until
-// the next reset, and the warning is said once (HQ-P1-err-52).
+// the next reset, and the warning is said once.
 func TestSupersedeSnapshotFailureIsRememberedForTheConnection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -243,7 +241,7 @@ func TestSupersedeSnapshotFailureIsRememberedForTheConnection(t *testing.T) {
 	}
 	r.Reset()
 	// A device of its own: testBundle's device under another node id
-	// would be the same device in Home Assistant's registry (decision 75).
+	// would be the same device in Home Assistant's registry.
 	if _, err := r.PublishBundle(ctx, testBundleFor("ccu_jkl")); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +300,7 @@ func TestEverySnapshotCollectorReadsTheRetainFlag(t *testing.T) {
 
 // The birth handler runs on the transport's read loop for every payload on
 // the birth topic, up to the packet limit; comparing it with six bytes must
-// not copy it (HQ-P1-bound-13). Not parallel: an allocation count.
+// not copy it. Not parallel: an allocation count.
 func TestBirthHandlerDoesNotCopyThePayload(t *testing.T) {
 	tr := &subHookTransport{fakeTransport: newFake()}
 	var h Handler

@@ -15,7 +15,7 @@ vocabulary.
 Recorded as [ADR 0070](https://github.com/SukramJ/openccu-loom/blob/main/docs/adr/0070-shared-ha-discovery-model-module.md).
 
 > **Status: v0.x.** openccu-loom and the bridges run on it; v1.0.0 is a
-> separate decision after the consumers have lifted onto the reviewed API.
+> separate decision after the consumers have moved onto the current API.
 > Until then a minor release may break the API, each break with a migration
 > note in `CHANGELOG.md`. Pin an exact version.
 
@@ -264,8 +264,8 @@ Seven more facts it encodes, each measured:
   retractions was flushed to a dying connection and memoised as done, so the
   retry after the reconnect re-sent `retractions re-sent = 0, document
   published = true, configs still retained = 1` — and Home Assistant answers
-  that with one `WARNING [mqtt.entity] Received a conflicting MQTT discovery
-  message` and no entities. Rebuild the runtime per connection (a
+  that with one WARNING from `mqtt.entity` about a conflicting discovery
+  message, and no entities. Rebuild the runtime per connection (a
   `func() *publisher.Runtime` factory called from the connect hook), or call
   `run.Reset()` there, or implement `publisher.Generational` on the transport
   and it happens by itself.
@@ -293,8 +293,8 @@ Seven more facts it encodes, each measured:
   for an acknowledgement only that goroutine could deliver. The router owns
   workers for exactly this.
 - **State is retained, commands are not, and a retained command re-fires.**
-  Home Assistant never publishes a command retained; somebody's
-  `mosquitto_pub -r` does, and the broker replays it on every resubscribe.
+  Home Assistant publishes a command retained only where the config sets
+  `retain`; somebody's `mosquitto_pub -r` does it too, and the broker replays it on every resubscribe.
   `CommandConfig.DeliverRetained` is off by default.
 
 ## Checking a live deployment
@@ -371,9 +371,9 @@ components is wrong. Read at core 2026.12.2 (whose schemas are built with
 
 | Home Assistant refuses… | for | where (`homeassistant/components/…`) |
 | --- | --- | --- |
-| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
+| the **whole document** | a `device` block without identifier or connection; a missing or malformed `origin` block; a malformed document-level shared option (availability, `state_topic`, `command_topic`, `qos`, `encoding`, `message_expiry_interval`); a component without `platform`, or with one that is not MQTT-capable; a component on an entity platform without `unique_id`; duplicate component or child-device ids, malformed `child_devices`, an unknown key at the document's top level or in its `device`, `origin` or child-device blocks, and neither `components` nor `child_devices` | `mqtt/schemas.py:133-140`, `:193-221`, `:261-279`, `:297-350`, applied in `mqtt/discovery.py:364-373` |
 | **one entity** | everything its platform schema rejects: a missing required key, an undeclared device class, a sensor unit its device class does not allow, `options` without `device_class: enum`, a number step below 0.001 or min > max, `entity_category: config` on a sensor or binary sensor, … | `mqtt/entity.py:395-440`; `entity_category`: `mqtt/util.py:355-367` (used at `mqtt/sensor.py:90`, `mqtt/binary_sensor.py:63`) |
-| **nothing** — it strips the key | an unknown key, an unknown key inside an `availability` entry | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`) |
+| **nothing** — it strips the key | an unknown key of a component, also inside its `availability` entries | the platform schemas are `extra=REMOVE_EXTRA` (e.g. `mqtt/sensor.py:168-171`); vacuum's keeps the key and nothing reads it |
 | **nothing** — it logs | a state class impossible for the sensor's device class | `sensor/entity.py:547-572` |
 
 Three entry points follow from that:
@@ -574,4 +574,5 @@ nothing on the wire naming the cause.
 
 ## License
 
-MIT.
+MIT. Files with portions of another project name it in their head; see
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

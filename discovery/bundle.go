@@ -118,9 +118,9 @@ type ChildDeviceInfo struct {
 // [Context.Availability], which is an interface method for that reason.
 //
 // Topic deliberately has no `omitempty`, unlike every other key this package
-// emits: Home Assistant's MQTT_AVAILABILITY_SCHEMA declares it
-// `vol.Required(CONF_TOPIC): valid_subscribe_topic`, so an entry without one
-// is refused either way and the empty string is the more legible diagnostic.
+// emits: Home Assistant requires a valid subscribe topic in every entry
+// (components/mqtt/schemas.py:113), so an entry without one is refused either
+// way and the empty string is the more legible diagnostic.
 type AvailabilityEntry struct {
 	// Topic is the topic the entry reads; never omitted, see above.
 	Topic string `json:"topic"`
@@ -180,10 +180,9 @@ type Component struct {
 	Name     string             `json:"name,omitempty"`
 	UniqueID string             `json:"unique_id,omitempty"`
 	// DefaultEntityID seeds the entity id Home Assistant assigns. There is
-	// deliberately no ObjectID field: `object_id` is not a legal MQTT
-	// discovery key on any platform as of Home Assistant 2026.9 — it was
-	// replaced by this one — and Home Assistant drops unknown keys in
-	// silence, so publishing it does nothing at all.
+	// deliberately no ObjectID field: Home Assistant removed the
+	// `object_id` option in 2026.4.0 in favour of this one and drops
+	// unknown keys in silence, so publishing it does nothing at all.
 	DefaultEntityID string               `json:"default_entity_id,omitempty"`
 	DeviceClass     string               `json:"device_class,omitempty"`
 	StateClass      hacatalog.StateClass `json:"state_class,omitempty"`
@@ -193,20 +192,10 @@ type Component struct {
 	//
 	// Unlike NameNull below, which exists because Home Assistant reads an
 	// explicit null differently from an absent key, a blank unit is not a
-	// distinction MQTT discovery can carry. The MQTT sensor platform strips it
-	// during schema validation, before the entity is ever constructed —
-	// `components/mqtt/sensor.py`:
-	//
-	//	if (
-	//	    unit_of_measurement := config.get(CONF_UNIT_OF_MEASUREMENT)
-	//	) is not None and not unit_of_measurement.strip():
-	//	    config.pop(CONF_UNIT_OF_MEASUREMENT)
-	//
-	// and that validator wraps both PLATFORM_SCHEMA_MODERN and
-	// DISCOVERY_SCHEMA, so it covers the discovery path this package feeds.
-	// (Core's generic helpers/entity.py guards the state attribute with
-	// `is not None` and would show an empty unit, but no MQTT payload can
-	// reach that branch.)
+	// distinction MQTT discovery can carry. The validator of the MQTT sensor
+	// platform removes a unit that is empty or all blanks
+	// (components/mqtt/sensor.py:106-110), and the discovery schema runs it
+	// before the entity is constructed (components/mqtt/sensor.py:168-171).
 	//
 	// So publishing the empty string is exactly equivalent to omitting the
 	// key, and a consumer migrating a fleet that emits it is reproducing a
@@ -228,8 +217,9 @@ type Component struct {
 	Max              *float64                 `json:"max,omitempty"`
 	Step             *float64                 `json:"step,omitempty"`
 
-	// The keys below are accepted by nearly every platform (28 to 30 of the
-	// 32), so they live here rather than in a per-platform Fields struct.
+	// The keys below are shared by at least half of the 32 platforms (`qos`
+	// and `encoding` by all, `command_template` by 16), so they live here
+	// rather than in a per-platform Fields struct.
 	CommandTemplate   string `json:"command_template,omitempty"`
 	Optimistic        *bool  `json:"optimistic,omitempty"`
 	EntityPicture     string `json:"entity_picture,omitempty"`
@@ -256,13 +246,11 @@ type Component struct {
 
 	// NameNull publishes `name: null`.
 	//
-	// That is how Home Assistant is told the entity has no name of its own
+	// That is how Home Assistant is told that the entity itself is unnamed
 	// and should be shown as the device's name alone, and it is *not* the
-	// same as leaving Name empty. entity.py's _set_entity_name reads
-	// `config.get(CONF_NAME, UNDEFINED)`: an explicit null comes back as None
-	// and becomes the entity's name, while an absent key comes back UNDEFINED
-	// and makes Home Assistant derive a default from the platform or the
-	// device class instead.
+	// same as leaving Name empty (components/mqtt/entity.py:2116-2130): a null
+	// becomes the entity's name, while for an absent key Home Assistant takes
+	// a default from the platform or the device class.
 	//
 	// A consumer that publishes one composite entity per device needs the
 	// null: without it every entity carries the device name twice.
@@ -273,9 +261,8 @@ type Component struct {
 	// A device bundle carries them once at the top, and [Bundle] is where they
 	// belong there — a component inside a bundle leaves both nil. But the
 	// per-entity form Home Assistant still accepts repeats them in every
-	// retained config, and that is what five of the six consuming projects
-	// publish today. Without these fields such a consumer cannot express its
-	// payload as a Component at all, which is what kept its frame untyped.
+	// retained config. Without these fields a consumer on that form cannot
+	// express its payload as a Component at all.
 	//
 	// Pointers rather than values so the bundle form omits them instead of
 	// emitting an empty object, which Home Assistant would read as a device
@@ -367,14 +354,14 @@ type Bundle struct {
 	// and nothing else, so putting the `unique_id` back into the entry would
 	// un-remove the entity this field exists to finish removing.
 	//
-	// The measured need is the retraction of the removed entity's OLD
-	// per-entity config. [Bundle.Remove] writes `Component{Platform: …}`,
-	// which has no `unique_id` — so a consumer on the node-id-less legacy
-	// form ([sukramj.dev/go-hamqtt/publisher.LegacyTopicByUniqueID],
-	// go-zendure2mqtt's fleet, measured 2026-09-12) got no legacy topic for
-	// a tombstone at all, and the deleted entity kept being rediscovered
-	// from its stale retained config on every MQTT-integration restart. The
-	// identity is not in the payload any more, so it lives here.
+	// It is needed to retract the removed entity's OLD per-entity config.
+	// [Bundle.Remove] writes `Component{Platform: …}`, which has no
+	// `unique_id` — so on the node-id-less legacy form
+	// ([sukramj.dev/go-hamqtt/publisher.LegacyTopicByUniqueID]) a tombstone
+	// alone names no legacy topic, and the deleted entity would be
+	// rediscovered from its stale retained config on every restart of the
+	// MQTT integration. The identity is not in the payload any more, so it
+	// lives here.
 	//
 	// Populated by [Bundle.Remove] from the entry it overwrites and by
 	// [Bundle.RemoveComponents] from the components handed to it; a consumer
@@ -617,10 +604,9 @@ func (b *Bundle) Keys() []string {
 // Remove marks components as deleted.
 //
 // Home Assistant removes a component from a device bundle when its entry is
-// present but carries only a platform — an empty object is not enough, and
-// omitting the key entirely leaves the entity in place. Getting this wrong is
-// how a device that switched from separate entities to a composite ends up
-// showing both forever.
+// present but carries only a platform (components/mqtt/discovery.py:665-669).
+// Omitting the key leaves the entity in place, so a device that switched from
+// separate entities to a composite would show both.
 //
 // The entry it overwrites is remembered in [Bundle.Tombstones], so a removal
 // performed on a bundle that still declared the component keeps the
@@ -635,11 +621,9 @@ func (b *Bundle) Remove(platformOf map[string]hacatalog.Platform, keys ...string
 	}
 	for _, k := range keys {
 		// A key whose platform is unknown is skipped rather than written as
-		// a component with none. Such an entry marshals to `{}`, which Home
-		// Assistant ignores — so it would be noise in every future publish
-		// while the entity it was meant to delete stays on screen. Refusing
-		// makes the caller notice it is deleting something it never
-		// declared.
+		// a component with none. Such an entry marshals to `{}`, and Home
+		// Assistant refuses the whole document over a component without a
+		// platform (components/mqtt/schemas.py:274-279).
 		platform, known := platformOf[k]
 		if !known || platform == "" {
 			continue
@@ -664,16 +648,14 @@ func (b *Bundle) Remove(platformOf map[string]hacatalog.Platform, keys ...string
 // typically the previous document's [Bundle.Components] — and the platform is
 // taken from it, so no separate platform map is needed.
 //
-// The measured need is the legacy retraction a tombstone alone cannot
-// express. Its payload entry carries a platform and nothing else, by Home
-// Assistant's rule; a consumer whose installed fleet keys its per-entity
-// configs on the `unique_id`
-// ([sukramj.dev/go-hamqtt/publisher.LegacyTopicByUniqueID],
-// go-zendure2mqtt, measured 2026-09-12) therefore had no topic to retract for
-// a removed entity, and its stale retained config went on re-creating the
-// entity as a permanently unavailable phantom on every MQTT-integration
-// restart. A key whose component carries no platform is skipped, for the
-// reason [Bundle.Remove] gives.
+// It serves the legacy retraction a tombstone alone cannot express. Its
+// payload entry carries a platform and nothing else, by Home Assistant's
+// rule; for a fleet whose per-entity configs are keyed on the `unique_id`
+// ([sukramj.dev/go-hamqtt/publisher.LegacyTopicByUniqueID]) that names no
+// topic to retract, and the stale retained config would re-create the entity
+// as a permanently unavailable one on every restart of the MQTT integration.
+// A key whose component carries no platform is skipped, for the reason
+// [Bundle.Remove] gives.
 func (b *Bundle) RemoveComponents(was map[string]Component, keys ...string) {
 	if b.Components == nil {
 		b.Components = map[string]Component{}
@@ -733,8 +715,7 @@ func (b *Bundle) rememberTombstone(key string, was Component) {
 // survives `omitempty`: a cover's position_closed is 0, a siren's
 // support_duration is false, and both are values a consumer means to publish
 // rather than omit. Go has no way to take the address of a literal, so without
-// this every call site needs a named variable — which is how a builder ends up
-// reusing one by accident.
+// this every call site needs a named variable.
 //
 //go:fix inline
 func Ptr[T any](v T) *T { return new(v) }

@@ -51,11 +51,11 @@ func TestADeliberateKeyStillFailsValidateByDefault(t *testing.T) {
 	}
 }
 
-// TestIgnoringADeclaredKeyClearsTheBundle is the case this exists for. On a
-// real fleet that one key was every blocking finding on 164 of 9,996
-// entities and turned 64 of 398 bundles Blocking() — and an invalid bundle
-// publishes NOTHING, so a consumer gating its publish on the validator would
-// have withheld a sixth of its devices.
+// TestIgnoringADeclaredKeyClearsTheBundle covers the measured case: on a real
+// fleet that one key was every blocking finding on 164 of 9,996 entities and
+// turned 64 of 398 bundles Blocking() — and an invalid bundle publishes
+// NOTHING, so a consumer gating its publish on the validator would have
+// withheld a sixth of its devices.
 func TestIgnoringADeclaredKeyClearsTheBundle(t *testing.T) {
 	t.Parallel()
 

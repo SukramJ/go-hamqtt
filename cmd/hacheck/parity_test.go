@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package main
@@ -39,7 +39,7 @@ func TestAConfigHomeAssistantCannotParseIsBlocking(t *testing.T) {
 // TestARetainedMigrationRequestIsAdvisory: Home Assistant reads a config
 // payload of only `{"migrate_discovery": true}` (or its abbreviation) as a
 // request to migrate the entity on that topic, not as an entity
-// (components/mqtt/discovery.py:125-140). The tool checked it as an entity
+// (components/mqtt/discovery.py:125-139). The tool checked it as an entity
 // and failed it for having no unique_id.
 func TestARetainedMigrationRequestIsAdvisory(t *testing.T) {
 	t.Parallel()

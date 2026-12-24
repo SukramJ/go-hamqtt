@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+
+// Structure: parallel to homeassistant/components/mqtt/util.py (Home Assistant Core) — one function per
+// validator, so that a new core release is compared validator by validator.
 
 package discovery
 
@@ -112,9 +115,9 @@ func topicKindFor(platform, key string) string {
 	return ""
 }
 
-// qosProblem is valid_qos_schema (util.py:370-373): probatio.Coerce(int)
-// then In([0, 1, 2]). Coerce(int) truncates a float (int(1.5) is 1) and
-// parses a decimal string.
+// qosProblem is valid_qos_schema (util.py:370-373): coerced to an int, then
+// one of 0, 1 and 2. The coercion truncates a float (1.5 is 1) and parses a
+// decimal string.
 func qosProblem(v any) string {
 	var n float64
 	switch x := v.(type) {
@@ -194,8 +197,8 @@ func expireAfterProblem(v any) string {
 // coreValueRules is the key→rule table of the value validators above that
 // a component (inspect_core.go) or a device document (document.go) applies
 // by key name. One table, so that a test can require a refusing and an
-// accepting case for every rule in it (HQ-P3-test-03): a rule no test sees
-// refuse can refuse everything or nothing and still pass the gate.
+// accepting case for every rule in it: a rule no test sees refuse can refuse
+// everything or nothing and still pass.
 var coreValueRules = map[string]func(any) string{
 	"qos":                     qosProblem,
 	"encoding":                encodingProblem,
@@ -210,23 +213,22 @@ var coreValueRules = map[string]func(any) string{
 	"tilt_opened_value":       strictIntProblem,
 }
 
-// strictIntProblem is cover's bare `int` on `tilt_closed_value`,
+// strictIntProblem is cover's plain int check on `tilt_closed_value`,
 // `tilt_min`, `tilt_max` and `tilt_opened_value`
 // (components/mqtt/cover.py:260-264 at 2026.12.2): an isinstance check, see
 // [strictIntRangeProblem].
 func strictIntProblem(v any) string { return strictIntRangeProblem(v, math.Inf(-1), math.Inf(1)) }
 
-// tiltAngleProblem is cover's `All(int, Range(min=-90, max=90))` on
-// `tilt_start_angle` and `tilt_end_angle` (components/mqtt/cover.py:265-270
-// at 2026.12.2).
+// tiltAngleProblem is cover's int from -90 to 90 on `tilt_start_angle` and
+// `tilt_end_angle` (components/mqtt/cover.py:265-270 at 2026.12.2).
 func tiltAngleProblem(v any) string { return strictIntRangeProblem(v, -90, 90) }
 
-// openTiltPositionProblem is cover's `All(int, Range(min=0, max=100))` on
+// openTiltPositionProblem is cover's int from 0 to 100 on
 // `open_tilt_position` (components/mqtt/cover.py:271-273 at 2026.12.2).
 func openTiltPositionProblem(v any) string { return strictIntRangeProblem(v, 0, 100) }
 
-// strictIntRangeProblem is `All(int, Range(min, max))`: the bare type `int`
-// is an isinstance check, not a coercion, so a string ("45"), a float
+// strictIntRangeProblem is an int within bounds: a bare type in a schema is
+// an isinstance check, not a coercion, so a string ("45"), a float
 // (45.5) and null are refused and a bool passes as 0 or 1 (bool is an int
 // in Python). Measured with probatio 0.13.0, core's pin. A whole float64 is
 // taken as an int: it is what encoding/json writes as `45`, and a body

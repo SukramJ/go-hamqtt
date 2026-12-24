@@ -11,9 +11,8 @@ import (
 // The fixture dispatches as go-mqtt and a broker do, because two classes of
 // defect live exactly in the difference: a live publish counted as a
 // retained config, and a retained message one subscription's replay hands
-// to another subscription on the same client. Both were invisible while the
-// fake forwarded the sender's retain flag and replayed to the new handler
-// only.
+// to another subscription on the same client. A fake that forwarded the
+// sender's retain flag, or replayed to the new handler only, would hide both.
 func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 	ctx := context.Background()
 
@@ -55,11 +54,10 @@ func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 		}
 	})
 
-	// HQ-P3-test-05, difference 1: the broker sends one copy per matching
-	// subscription and go-mqtt hands each identifier-less copy to every
-	// matching handler (pump.go:863-960), so two overlapping filters run
-	// each handler twice. The fake called each once while cmdBroker called
-	// each twice; both now share r3iFanout.
+	// The broker sends one copy per matching subscription and go-mqtt hands
+	// each identifier-less copy to every matching handler (go-mqtt v1.9.0
+	// pump.go:863-960), so two overlapping filters run each handler twice.
+	// The fake and cmdBroker share brokerFanout for this.
 	t.Run("a live publish on overlapping subscriptions runs each handler once per copy", func(t *testing.T) {
 		f := newFake()
 		var a, b int
@@ -90,8 +88,7 @@ func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 		}
 	})
 
-	// Difference 4: MQTT 5.0 §4.8.2 sends no retained message for a new
-	// shared subscription; the fake replayed one.
+	// MQTT 5.0 §4.8.2: a new shared subscription gets no retained message.
 	t.Run("a shared subscription gets no retained replay", func(t *testing.T) {
 		f := newFake()
 		f.seed("a/b", []byte("x"))
@@ -104,7 +101,7 @@ func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 		}
 	})
 
-	// Difference 5: a retained PUBLISH with an empty payload deletes the
+	// A retained PUBLISH with an empty payload deletes the
 	// retained message; a broker never replays an empty one.
 	t.Run("an empty seed deletes and is not replayed", func(t *testing.T) {
 		f := newFake()
@@ -119,7 +116,7 @@ func TestFakeDispatchesAsGoMQTTDoes(t *testing.T) {
 		}
 	})
 
-	// Differences 2 and 3: go-mqtt's Subscribe returns on the SUBACK and
+	// go-mqtt's Subscribe returns on the SUBACK and
 	// the retained copies arrive afterwards; a live echo may arrive after
 	// the PUBACK. With hold set nothing is delivered inside the call, and
 	// flush delivers it in order.

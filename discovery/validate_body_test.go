@@ -13,11 +13,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// The cases below are not invented. Every one of them was found by running
-// this validator over one consumer's 9,996 live discovery payloads, where they
-// accounted for 195 broken entities that nothing in that project's test suite
-// had ever reported — which is the whole argument for validating the
-// per-entity form rather than only the bundle.
+// The cases below come from running this validator over 9,996 live discovery
+// payloads in the per-entity form, where they accounted for 195 entities.
 func TestValidateBodyFindsTheDefectsFoundInTheField(t *testing.T) {
 	t.Parallel()
 
@@ -166,12 +163,11 @@ func TestValidateBodyAndValidateAgree(t *testing.T) {
 	}
 }
 
-// TestDispatchingPlatformPicksItsVariant is the case that made this necessary.
+// TestDispatchingPlatformPicksItsVariant checks a body against its own variant.
 // `light` has no flat key set — three sub-schemas selected by the body's own
-// `schema` key — and checking a body against the union of all three demands
-// the template schema's command_on_template of a json-schema light. That is a
-// false alarm on 62 real entities in one consumer's corpus, and a validator
-// that cries wolf is one nobody reads.
+// `schema` key — and checking a body against the union of all three demands the
+// template schema's command_on_template of a json-schema light. That is a false
+// alarm, measured on 62 entities of one fleet.
 func TestDispatchingPlatformPicksItsVariant(t *testing.T) {
 	t.Parallel()
 

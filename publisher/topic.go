@@ -69,11 +69,11 @@ func (t ConfigTopic) Topic(prefix string) string {
 // CoreReads reports whether Home Assistant reads a config on this topic at
 // all: it subscribes only to the components it supports, and its
 // TOPIC_MATCHER takes only `[a-zA-Z0-9_-]+` for the node and object ids
-// (core `components/mqtt/discovery.py:75-78`, `:604-615`, `:845-858` at
+// (core `components/mqtt/discovery.py:75-78`, `:604-614`, `:843-856` at
 // 2026.12.2); anything else it logs as an illegal topic or never sees.
-// [ParseConfigTopic] accepts such topics anyway, so a sweep can still
-// clear them; a tool or an ownership predicate that should judge only what
-// Home Assistant reads checks this.
+// [ParseConfigTopic] accepts such topics anyway, so a sweep can still clear
+// them; a tool or an ownership predicate that should judge only what Home
+// Assistant reads checks this.
 func (t ConfigTopic) CoreReads() bool {
 	if !t.Bundle && !discovery.IsSupportedComponent(t.Platform) {
 		return false
@@ -100,45 +100,39 @@ func BundleConfigTopic(prefix, nodeID string) string {
 	return topicPrefix(prefix) + BundleSegment + "/" + nodeID + "/config"
 }
 
-// ParseConfigTopic takes a retained topic apart, in each of the three forms
-// Home Assistant accepts:
+// ParseConfigTopic takes a retained topic apart, in each of the forms Home
+// Assistant accepts:
 //
 //	<prefix>/<platform>/<node_id>/<object_id>/config   one entity
 //	<prefix>/<platform>/<object_id>/config             one entity, no node id
 //	<prefix>/device/<node_id>/config                   one device document
 //	<prefix>/device/<node_id>/<object_id>/config       one device document
 //
-// The sweep has to recognise all of them or it cannot do its job. Matching
-// only the first made every device document invisible — never inspected,
-// never retracted, and therefore retained forever by a broker that no
-// consumer would ever claim it from again. Segment count plus the literal
-// first segment separates them: four segments is an entity, three beginning
-// with `device` is a document, and three beginning with anything else is an
-// entity whose node-id level was omitted.
+// The sweep has to recognise all of them: a form it does not match is never
+// inspected, never retracted, and therefore retained forever. Segment count
+// plus the literal first segment separates them: four segments is an entity,
+// three beginning with `device` is a document, and three beginning with
+// anything else is an entity whose node-id level was omitted.
 //
-// That third form used to be described here and then rejected — the function
-// returned false for it, so such a config was invisible to the sweep and
-// retained forever, the same defect the device document had. It is not
-// hypothetical: the ADR 0070 phase-5 measurement of 2026-09-12 found
-// go-zendure2mqtt publishing exactly this form,
-// `<prefix>/<platform>/<unique_id>/config`, across its whole installed fleet.
-// Its [ConfigTopic.NodeID] is empty, because the topic carries no node id and
+// The form without a node id is in use: some bridges publish
+// `<prefix>/<platform>/<unique_id>/config` for their whole fleet. Its
+// [ConfigTopic.NodeID] is empty, because the topic carries no node id and
 // inventing one would be a guess — which means an [SweepRequest.Owns] that
-// scopes on the node id declines it, as it should, and a consumer whose fleet
-// is on this form has to say so. [LegacyTopicByUniqueID] is the publishing
-// side of the same statement.
+// scopes on the node id declines it, as it should, and a consumer whose
+// fleet is on this form has to say so. [LegacyTopicByUniqueID] is the
+// publishing side of the same statement.
 //
 // Ownership is deliberately not decided here. A parallel deployment —
-// zigbee2mqtt publishes documents of its own — produces topics that parse
-// perfectly well and must not be touched, so scoping the node id is the
-// caller's job and [SweepRequest.Owns] is where it happens.
+// zigbee2mqtt publishes per-entity configs of its own — produces topics that
+// parse perfectly well and must not be touched, so scoping the node id is
+// the caller's job and [SweepRequest.Owns] is where it happens.
 //
 // Widening a parser widens what a predicate is asked about, and that is the
 // upgrade hazard of v0.29.0: an [SweepRequest.Owns] that does not read
 // [ConfigTopic.NodeID] now judges the three-segment form as well, a shape
-// Tasmota publishes into a shared discovery tree. Re-read such a predicate
-// before upgrading. One that scopes on the node id is unaffected — the
-// node-id-less form parses with an empty one, and it declines.
+// other writers publish into a shared discovery tree. Re-read such a
+// predicate before upgrading. One that scopes on the node id is unaffected —
+// the node-id-less form parses with an empty one, and it declines.
 func ParseConfigTopic(prefix, topic string) (ConfigTopic, bool) {
 	p := topicPrefix(prefix)
 	if !strings.HasPrefix(topic, p) || !strings.HasSuffix(topic, "/config") {
@@ -218,7 +212,7 @@ type LegacyEntity struct {
 // LegacyTopicFunc renders the retained per-entity config topic one component
 // occupies in a consumer's installed fleet, or "" if it occupies none.
 //
-// It exists because this module cannot guess which of the three forms Home
+// It exists because this module cannot guess which of the forms Home
 // Assistant accepts a fleet is on, and guessing wrong is harmful in both
 // directions: too narrow and [Runtime.PublishBundle] retracts nothing, so
 // every entity of the migration is refused with one `WARNING` line; too wide
@@ -226,25 +220,23 @@ type LegacyEntity struct {
 // tree. So the consumer states it, and a consumer that states nothing keeps
 // today's single form.
 //
-// The measured need is go-zendure2mqtt, ADR 0070 phase 5, measured
-// 2026-09-12: 29 retained configs at `<prefix>/<platform>/<unique_id>/config`
-// — four segments, no node-id level, which Home Assistant permits — against a
-// [SupersededTopics] that renders five. The measurement called it "the single
-// highest-risk step in the whole migration and the one most likely to be
-// missed, because everything *looks* right: the bundle publishes, the log is
-// clean, and the entities keep their old configs."
+// The case it exists for is a fleet at
+// `<prefix>/<platform>/<unique_id>/config` — four segments, no node-id
+// level, which Home Assistant permits — against a [SupersededTopics] that
+// renders five by default. The migration then looks right while nothing
+// migrates: the bundle publishes, this module logs nothing, and the entities
+// keep their old configs.
 type LegacyTopicFunc func(e LegacyEntity) string
 
 // legacyFormNames names the forms a runtime will retract under, for the boot
 // log and [Runtime.LegacyForms].
 //
-// The measured need is a fleet that spans releases: [Config.LegacyEntityTopics]
-// REPLACES the default rather than adding to it, so stating one form silently
-// stops retracting the other, and nothing anywhere said which forms were
-// active. An operator reading a migration that quietly retracted nothing had
-// no line to look at. An empty list names the default explicitly, because
-// "unset" and "the five-segment form" are the same behaviour and only one of
-// them is useful in a log.
+// [Config.LegacyEntityTopics] REPLACES the default rather than adding to it,
+// so for a fleet that spans releases, stating one form silently stops
+// retracting the other. The line tells an operator whose migration retracted
+// nothing which forms were active. An empty list names the default
+// explicitly, because "unset" and "the five-segment form" are the same
+// behaviour and only one of them is useful in a log.
 func legacyFormNames(forms []LegacyTopicFunc) []string {
 	if len(forms) == 0 {
 		return []string{legacyFormName(LegacyTopicWithNodeID) + " (default)"}
@@ -293,13 +285,12 @@ func LegacyTopicWithNodeID(e LegacyEntity) string {
 // LegacyTopicByUniqueID renders `<prefix>/<platform>/<unique_id>/config` —
 // the four-segment form, with no node-id level.
 //
-// This is go-zendure2mqtt's fleet, measured on 2026-09-12: its per-entity
-// configs are keyed on the `unique_id` and have no node-id segment at all, so
-// the five-segment default retracted none of them and the device bundle would
-// have been refused entity by entity with a single `WARNING` line as the only
-// evidence. A component with no `unique_id` yields "" and is skipped, because
-// there is nothing to key on and a topic built from a blank segment belongs to
-// nobody.
+// It is for a fleet whose per-entity configs are keyed on the `unique_id`
+// and have no node-id segment at all: the five-segment default retracts none
+// of them, and the device bundle is refused entity by entity with one
+// `WARNING` line each as the only evidence. A component with no `unique_id`
+// yields "" and is skipped, because there is nothing to key on and a topic
+// built from a blank segment belongs to nobody.
 //
 // A tombstone is the case to watch, and it is the one that reaches a
 // consumer: the entry [discovery.Bundle.Remove] writes carries a platform and

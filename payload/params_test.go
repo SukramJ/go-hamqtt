@@ -157,12 +157,10 @@ func TestParamInt32Types(t *testing.T) {
 	}
 }
 
-// TestParamInt32TruncatesAFraction pins the behaviour the doc used to read as
-// a guarantee against: out of RANGE is an error, but a fractional JSON number
-// — every number Home Assistant sends is a float64, and `2.7` on a stepped
-// field is ordinary — is truncated toward zero rather than refused. Refusing
-// would turn every slider landing between two steps into a failed command;
-// the doc now says which of the two surprises a caller gets.
+// TestParamInt32TruncatesAFraction: out of RANGE is an error, but a fractional
+// JSON number — `2.7` on a stepped field is ordinary — is truncated toward zero
+// rather than refused. Refusing would turn every slider landing between two
+// steps into a failed command.
 func TestParamInt32TruncatesAFraction(t *testing.T) {
 	for raw, want := range map[float64]int32{2.7: 2, -2.7: -2, 0.9: 0} {
 		got, err := ParamInt32(map[string]any{"k": raw}, "k")

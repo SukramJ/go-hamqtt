@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -107,7 +107,7 @@ var inspectCases = []struct {
 		want: []want{{"", discovery.KindChildDevice, discovery.ScopeDocument, discovery.SeverityError, false}},
 	},
 	{
-		name: "child device without identifier cannot carry a component, is not encoded: warning (HQ-P1-disc-106)",
+		name: "child device without identifier cannot carry a component, is not encoded: warning",
 		edit: func(b *discovery.Bundle) {
 			b.ChildDevices = []discovery.ChildDeviceInfo{{Name: "Rack"}}
 		},
@@ -411,11 +411,10 @@ func TestInspectUnencodableComponent(t *testing.T) {
 		[]want{{"door", discovery.KindUnencodable, discovery.ScopeDocument, discovery.SeverityError, false}})
 }
 
-// TestInspectReportsTheHomeconnectCaseAsAWarning is the case that cost
-// go-homeconnect2mqtt 0.15.0 every entity of every appliance: Validate
-// reports `state_class: measurement` on a `timestamp` sensor as a blocking
-// issue, and a consumer withholding the document on it lost the device.
-// Home Assistant only logs a warning (sensor/entity.py:547-572 at 2026.12.2).
+// TestInspectReportsTheHomeconnectCaseAsAWarning: Validate reports
+// `state_class: measurement` on a `timestamp` sensor as a blocking issue, and a
+// consumer withholding the document on it loses the device. Home Assistant only
+// logs a warning (sensor/entity.py:547-572 at 2026.12.2).
 func TestInspectReportsTheHomeconnectCaseAsAWarning(t *testing.T) {
 	t.Parallel()
 	b := homeconnectBundle()
@@ -486,8 +485,8 @@ func TestNonNumericSensorClassesMatchCore(t *testing.T) {
 	}
 }
 
-// homeconnectBundle is the shape go-homeconnect2mqtt 0.15.0 published: many
-// clean components and one timestamp sensor with a measurement state class.
+// homeconnectBundle is the shape of a go-homeconnect2mqtt document: many clean
+// components and one timestamp sensor with a measurement state class.
 func homeconnectBundle() *discovery.Bundle {
 	b := inspectBundle()
 	b.Components["finish"] = discovery.Component{

@@ -341,13 +341,13 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 // in them are cut to a few hundred bytes.
 //
 // Restart is the one `set`-shaped topic that accepts an empty payload, and
-// on purpose: spec §7 gives its payload as "any", and she — the management
-// tool this convention exists for — publishes it with an empty payload.
-// Normalising it like a `set` would make she's Restart button do nothing.
-// The cost is that a live subscriber also receives the empty message
-// somebody publishes to clear a retained restart topic; that is accepted,
-// because the restart only happens behind the consumer's Supervised answer,
-// and a consumer's shutdown path is latched so a second trigger is a no-op.
+// on purpose: spec §7 gives its payload as "any", so a management tool such
+// as she (github.com/hobbyquaker/she) may send none. Normalising it like a
+// `set` would drop that restart. The cost is that a live subscriber also
+// receives the empty message somebody publishes to clear a retained restart
+// topic; that is accepted, because the restart only happens behind the
+// consumer's Supervised answer, and a consumer's shutdown path is latched so
+// a second trigger is a no-op.
 //
 // Retained messages are ignored on every maintenance topic, whatever the
 // router's own [CommandConfig.DeliverRetained] says: a retained restart
@@ -509,8 +509,8 @@ var ErrStatsOff = errors.New("publisher: maintenance stats are off")
 // tick; the topic is retained, so a reconnect needs no extra publish.
 //
 // The document carries `rss` (resident set size from /proc on Linux; elsewhere
-// the Go runtime's mapped-and-not-released memory, because she discards a
-// document without it), `heapUsed` and `heapTotal` (runtime/metrics), `cpu`
+// the Go runtime's mapped-and-not-released memory, so the field is always
+// there), `heapUsed` and `heapTotal` (runtime/metrics), `cpu`
 // (percent of one core since the previous sample, where the platform reports
 // process CPU time), `uptime` (seconds) and `ts` (milliseconds). There is no
 // `eventLoopLag`: Go has no event loop.

@@ -14,14 +14,14 @@ import (
 //
 // It is derived from the primary identifier only, and never from the device
 // name: a renamed device must keep publishing to the same topic, or its old
-// retained bundle is orphaned and Home Assistant shows the device twice.
+// retained bundle stays on the broker and two documents describe the device.
 func NodeID(dev *model.Device) string {
 	return topic.Slug(dev.UID())
 }
 
 // ObjectID seeds the entity id Home Assistant will assign. It is published as
-// `default_entity_id` — `object_id` has not been a legal MQTT discovery key
-// since Home Assistant replaced it, and unknown keys are dropped in silence.
+// `default_entity_id` — Home Assistant removed the `object_id` option in
+// 2026.4.0, and unknown keys are dropped in silence.
 //
 // Device slug and entity key, in that order. The device part is included
 // because object ids share one namespace per platform across the whole broker:
@@ -40,10 +40,9 @@ func ObjectID(dev *model.Device, e model.Entity) string {
 // a namespace, the device's primary identifier, and the entity key.
 //
 // The namespace must be a constant of the consuming bridge, never a
-// configurable value. One of the reference bridges derived it from the
-// configurable MQTT root, so an operator changing the root orphaned every
-// entity at once — and the cleanup sweep could no longer recognise the old
-// topics as its own either.
+// configurable value. Derived from a configurable MQTT root, it would orphan
+// every entity at once when an operator changes the root — and the cleanup
+// sweep could no longer recognise the old topics as its own either.
 func UniqueID(namespace string, dev *model.Device, e model.Entity) string {
 	parts := make([]string, 0, 3)
 	if namespace != "" {

@@ -14,11 +14,13 @@ import (
 )
 
 // The functions of the mqtt-smarthome 2.0 grammar `<name>/<function>/<item...>`
-// (spec §3), plus `meta`, the one function this project family adds: the
-// retained descriptor companion of a status item, under the same item path.
+// (spec §3), plus `meta`, which this project family adds: the retained
+// descriptor companion of a status item, under the same item path. The spec is
+// SPEC.md of github.com/mqtt-smarthome/mqtt-smarthome, 2.0 of 2026-09-16.
 //
-// `get` is reserved by the spec and implemented by nobody; it is named so a
-// guard against colliding first-level items can refuse it too.
+// `get` is reserved: the spec defines it and says no 2.x implementation has it
+// (§3.4). It is named so a guard against colliding first-level items can refuse
+// it too.
 const (
 	FunctionConnected   = "connected"
 	FunctionStatus      = "status"
@@ -54,13 +56,13 @@ func IsFunction(s string) bool { return slices.Contains(functions, s) }
 // openccu-loom's JSON-schema light, whose command and state documents are
 // Home Assistant's own shape and cannot be templated onto `status`/`set`.
 //
-// It is not one of the spec §3 functions, which is why [IsFunction] leaves it
-// out; [IsReservedFunction] includes it.
+// [IsFunction] leaves it out, for the reason given there; [IsReservedFunction]
+// includes it.
 const FunctionHA = "ha"
 
 // IsReservedFunction reports whether s is a function name of the grammar this
-// family publishes: one of the spec functions [IsFunction] knows, or the
-// adapter function [FunctionHA].
+// family publishes: one of the functions [IsFunction] knows, or the adapter
+// function [FunctionHA].
 //
 // A new guard should call this one. It is separate from [IsFunction] because
 // changing that predicate's answer for "ha" would change existing guards

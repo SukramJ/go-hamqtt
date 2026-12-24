@@ -303,7 +303,7 @@ func load(in io.Reader, prefix string) (*capture, error) {
 		cfg := &config{form: topic.Form}
 		if topic.Form == dump.FormBundle {
 			// A document core refuses whole creates no entity, so none of
-			// its components is judged (pre-merge N7).
+			// its components is judged.
 			for _, f := range discovery.InspectDocument(raw, discovery.InspectOptions{}) {
 				if f.Scope == discovery.ScopeDocument && f.Severity == discovery.SeverityError {
 					c.retain(rec.Topic, &config{problem: &diagnosis{
@@ -316,8 +316,7 @@ func load(in io.Reader, prefix string) (*capture, error) {
 			cfg.frame = availabilityTopics(body)
 			// Each component as core builds it: the document's shared
 			// options (state and command topics among them) merged where
-			// the component sets none, then its topic base applied
-			// (HQ-P2-tool-52).
+			// the component sets none, then its topic base applied.
 			for _, dc := range discovery.DocumentComponents(raw) {
 				if len(dc.Body) <= 1 {
 					// A platform-only tombstone.

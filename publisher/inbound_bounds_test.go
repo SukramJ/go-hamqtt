@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -15,9 +17,9 @@ import (
 	"time"
 )
 
-// p0Rig is a started router over the in-package broker with a blocking
+// queueRig is a started router over the in-package broker with a blocking
 // handler on `dev/+/set`, for the queue guards below.
-type p0Rig struct {
+type queueRig struct {
 	broker  *cmdBroker
 	router  *CommandRouter
 	log     *syncLog
@@ -27,9 +29,9 @@ type p0Rig struct {
 	ran     atomic.Int64
 }
 
-func newP0Rig(t *testing.T, cfg CommandConfig) *p0Rig {
+func newQueueRig(t *testing.T, cfg CommandConfig) *queueRig {
 	t.Helper()
-	rig := &p0Rig{broker: newCmdBroker(), log: &syncLog{}, release: make(chan struct{}), started: make(chan struct{})}
+	rig := &queueRig{broker: newCmdBroker(), log: &syncLog{}, release: make(chan struct{}), started: make(chan struct{})}
 	cfg.Logger = rig.log.logger()
 	cfg.Workers = 1
 	rig.router = NewCommandRouter(rig.broker, cfg)
@@ -61,7 +63,7 @@ func newP0Rig(t *testing.T, cfg CommandConfig) *p0Rig {
 // accepted still runs when Stop drains.
 func TestCommandQueueIsBoundedAndCounts(t *testing.T) {
 	t.Parallel()
-	rig := newP0Rig(t, CommandConfig{MaxQueued: 8, QueueDepth: 4})
+	rig := newQueueRig(t, CommandConfig{MaxQueued: 8, QueueDepth: 4})
 
 	const sent = 1000
 	rig.broker.deliver("dev/a/set", []byte("1"), false)
@@ -95,7 +97,7 @@ func TestCommandQueueIsBoundedAndCounts(t *testing.T) {
 // empty queue still takes one command larger than the bound.
 func TestCommandQueueByteBound(t *testing.T) {
 	t.Parallel()
-	rig := newP0Rig(t, CommandConfig{MaxQueued: -1, MaxQueuedBytes: 1024})
+	rig := newQueueRig(t, CommandConfig{MaxQueued: -1, MaxQueuedBytes: 1024})
 	big := []byte(strings.Repeat("x", 4096))
 	rig.broker.deliver("dev/a/set", big, false) // taken by the worker or queued alone
 	rig.broker.deliver("dev/a/set", big, false)
@@ -425,7 +427,8 @@ func implSweepIgnoresLivePublishes(t *testing.T) {
 
 // TestParseConfigTopicDeviceForms: both device-document forms core reads
 // parse as documents, and the ids core's TOPIC_MATCHER refuses — or a
-// platform it does not subscribe — are reported by CoreReads.
+// platform it does not subscribe — are reported by CoreReads
+// (components/mqtt/discovery.py:75-78, :843-856 at 2026.12.2).
 func TestParseConfigTopicDeviceForms(t *testing.T) {
 	// Not parallel: AllocsPerRun reads process-wide counters.
 	got, ok := ParseConfigTopic("homeassistant", "homeassistant/device/node/obj/config")

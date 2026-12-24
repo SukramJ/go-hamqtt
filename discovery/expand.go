@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
+
+// Structure: parallel to homeassistant/components/mqtt/discovery.py (Home Assistant Core) — which key wins
+// depends on the order of the replacements, so each step has its counterpart.
 
 package discovery
 
@@ -157,7 +160,7 @@ func expandKeys(p map[string]any, table map[string]string) {
 func replaceTopicBase(p map[string]any) {
 	base, _ := p[topicBase].(string)
 	if _, isString := p[topicBase].(string); !isString {
-		// core formats any value with f"{base}"; a JSON scalar other than a
+		// core formats any value as text; a JSON scalar other than a
 		// string is rare enough that it is rendered the way JSON would.
 		base = scalarText(p[topicBase])
 	}
@@ -229,7 +232,7 @@ func truthy(v any) bool {
 }
 
 // scalarText renders a non-string `~` value as Python's str() does in core's
-// f-string, as far as a decoded JSON value allows (HQ-P2-disc-61): a
+// f-string, as far as a decoded JSON value allows: a
 // fraction as Python's repr (exponent form below 1e-4 and from 1e16 on); a
 // whole number as an integer, which is right for a JSON integer and wrong
 // for a JSON float written `1.0` (Python prints `1.0`) — encoding/json

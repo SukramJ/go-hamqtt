@@ -15,7 +15,7 @@ import (
 // TestSweepRetractFailuresAreLimited pins that a sweep whose retractions all
 // fail writes a bounded number of warnings. The topics come from the
 // broker's retained tree and the failures from its answers, so without the
-// limiter one pass writes one line per retained config (HQ-P3-test-04).
+// limiter one pass writes one line per retained config.
 func TestSweepRetractFailuresAreLimited(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -42,17 +42,17 @@ func TestSweepRetractFailuresAreLimited(t *testing.T) {
 	}
 }
 
-// r3cEmptyReplay is a transport whose broker replays an empty retained
+// emptyReplay is a transport whose broker replays an empty retained
 // message for one topic on subscribe — a broker clearing it right now, or
 // one that does not conform. The fake itself deletes a topic seeded empty,
 // as a conforming broker does, so this is the only way to reach the sweep's
 // empty-payload branch.
-type r3cEmptyReplay struct {
+type emptyReplay struct {
 	*fakeTransport
 	topic string
 }
 
-func (e r3cEmptyReplay) Subscribe(ctx context.Context, filter string, qos byte, h Handler) error {
+func (e emptyReplay) Subscribe(ctx context.Context, filter string, qos byte, h Handler) error {
 	if err := e.fakeTransport.Subscribe(ctx, filter, qos, h); err != nil {
 		return err
 	}
@@ -65,12 +65,12 @@ func (e r3cEmptyReplay) Subscribe(ctx context.Context, filter string, qos byte, 
 // TestSweepLeavesAnEmptyRetainedReplayAlone pins that an empty retained
 // message in the window is neither inspected nor retracted: the broker is
 // already clearing that topic, and retracting it again is a message for
-// nothing (HQ-P3 pre-merge PM-01).
+// nothing.
 func TestSweepLeavesAnEmptyRetainedReplayAlone(t *testing.T) {
 	t.Parallel()
 	f := newFake()
 	f.seed("homeassistant/sensor/ccu_old/x/config", []byte(`{"old":1}`))
-	tr := r3cEmptyReplay{fakeTransport: f, topic: "homeassistant/sensor/ccu_empty/x/config"}
+	tr := emptyReplay{fakeTransport: f, topic: "homeassistant/sensor/ccu_empty/x/config"}
 	r := New(tr, Config{})
 	res, err := r.Sweep(context.Background(), SweepRequest{Owns: ownsNode("ccu_"), Window: testWindow})
 	if err != nil {

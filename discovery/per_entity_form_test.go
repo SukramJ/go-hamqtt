@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
@@ -18,9 +18,8 @@ import (
 )
 
 // loomContext is a consumer whose fleet is already published: its node id and
-// its device identifier are deliberately different strings, and it publishes
-// no entity-id seed at all. Both are measured properties of openccu-loom, and
-// both were impossible to express before these additions.
+// its device identifier are deliberately different strings, and it publishes no
+// entity-id seed at all. Both are measured properties of openccu-loom.
 type loomContext struct {
 	discovery.StdContext
 }
@@ -29,7 +28,7 @@ func (loomContext) NodeID(dev *model.Device) string { return "ccu1_" + strings.T
 
 func (loomContext) ObjectID(*model.Device, model.Entity) string { return "" }
 
-func phase3Device() *model.Device {
+func publishedDevice() *model.Device {
 	return &model.Device{
 		Identity: model.Identity{IDs: []model.Identifier{{Value: "openccu-loom_0001abc"}}},
 		Name:     model.L("Thermostat"),
@@ -37,7 +36,7 @@ func phase3Device() *model.Device {
 	}
 }
 
-func phase3Entity() *model.Basic {
+func publishedEntity() *model.Basic {
 	return &model.Basic{
 		EntityKey:      "1_temperature",
 		EntityPlatform: hacatalog.PlatformSensor,
@@ -50,7 +49,7 @@ func phase3Entity() *model.Basic {
 	}
 }
 
-func phase3Context() loomContext {
+func publishedContext() loomContext {
 	return loomContext{discovery.StdContext{
 		Layout:    topic.Default{Root: "loom"},
 		Namespace: "",
@@ -65,20 +64,20 @@ func phase3Context() loomContext {
 func TestAnEmptyObjectIDSuppressesTheSeed(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
-	bundle, err := discovery.Render(phase3Context(), dev, []model.Entity{phase3Entity()},
+	dev := publishedDevice()
+	bundle, err := discovery.Render(publishedContext(), dev, []model.Entity{publishedEntity()},
 		discovery.Origin{Name: "openccu-loom"})
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	body := phase3Body(t, bundle.Components["1_temperature"])
+	body := entityBody(t, bundle.Components["1_temperature"])
 	if _, has := body["default_entity_id"]; has {
 		t.Errorf("the seed was published although the consumer declined it: %v", body["default_entity_id"])
 	}
 
 	// The default is unchanged: a consumer with no opinion still gets one.
 	std := discovery.StdContext{Layout: topic.Default{Root: "loom"}, Namespace: "x"}
-	plain, err := discovery.Render(std, phase3Device(), []model.Entity{phase3Entity()},
+	plain, err := discovery.Render(std, publishedDevice(), []model.Entity{publishedEntity()},
 		discovery.Origin{Name: "x"})
 	if err != nil {
 		t.Fatalf("Render: %v", err)
@@ -88,15 +87,15 @@ func TestAnEmptyObjectIDSuppressesTheSeed(t *testing.T) {
 	}
 }
 
-// TestNodeIDAndIdentifierCanDiffer is the gap that made the identity
-// unrepresentable: one measured consumer publishes under node id
-// `ccu1_<addr>` while its device block says `openccu-loom_<addr>`. Deriving
-// both from Identity.UID makes one of them wrong whichever way it is filled.
+// TestNodeIDAndIdentifierCanDiffer covers a consumer whose two ids differ: one
+// measured consumer publishes under node id `ccu1_<addr>` while its device
+// block says `openccu-loom_<addr>`. Deriving both from Identity.UID makes one
+// of them wrong whichever way it is filled.
 func TestNodeIDAndIdentifierCanDiffer(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
-	bundle, err := discovery.Render(phase3Context(), dev, []model.Entity{phase3Entity()},
+	dev := publishedDevice()
+	bundle, err := discovery.Render(publishedContext(), dev, []model.Entity{publishedEntity()},
 		discovery.Origin{Name: "openccu-loom"})
 	if err != nil {
 		t.Fatalf("Render: %v", err)
@@ -117,16 +116,14 @@ func TestNodeIDAndIdentifierCanDiffer(t *testing.T) {
 // its retained configs are on brokers and Home Assistant refuses a bundle
 // while a per-entity config for the same entity is still retained.
 //
-// The platform stays on the struct and leaves the bytes. Both are needed:
-// a per-entity consumer reads it to name the topic segment, and Home
-// Assistant declares the key on no platform. Clearing it here made three
-// measured consumers set it again immediately — a hatch whose only job was
-// to undo the pipeline.
+// The platform stays on the struct and leaves the bytes. Both are needed: a
+// per-entity consumer reads it to name the topic segment, and Home Assistant
+// declares the key on no platform.
 func TestRenderComponentCarriesTheFrame(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
-	comp, err := discovery.RenderComponent(phase3Context(), dev, phase3Entity(),
+	dev := publishedDevice()
+	comp, err := discovery.RenderComponent(publishedContext(), dev, publishedEntity(),
 		discovery.Origin{Name: "openccu-loom", SW: "0.77.0"})
 	if err != nil {
 		t.Fatalf("RenderComponent: %v", err)
@@ -164,7 +161,7 @@ func TestRenderComponentCarriesTheFrame(t *testing.T) {
 func TestRenderComponentRefusesADeviceWithNoIdentity(t *testing.T) {
 	t.Parallel()
 
-	if _, err := discovery.RenderComponent(phase3Context(), &model.Device{}, phase3Entity(),
+	if _, err := discovery.RenderComponent(publishedContext(), &model.Device{}, publishedEntity(),
 		discovery.Origin{Name: "x"}); err == nil {
 		t.Error("a device with no identity was rendered")
 	}
@@ -176,13 +173,13 @@ func TestRenderComponentRefusesADeviceWithNoIdentity(t *testing.T) {
 func TestAvailabilityCarriesTheChannelToo(t *testing.T) {
 	t.Parallel()
 
-	e := phase3Entity()
+	e := publishedEntity()
 	e.Description.Availability = model.Availability{
 		Levels: []model.AvailabilityLevel{model.LevelDevice},
 	}
 	entries := discovery.StdContext{
 		Layout: channelLayout{}, Namespace: "",
-	}.Availability(phase3Device(), e)
+	}.Availability(publishedDevice(), e)
 	if len(entries) != 1 || entries[0].Topic != "openccu-loom_0001abc/1" {
 		t.Errorf("entries = %+v, want the channel carried through", entries)
 	}
@@ -194,18 +191,17 @@ type channelLayout struct{ topic.Default }
 
 func (channelLayout) Availability(s model.Slot) string { return s.Address + "/" + s.Channel }
 
-// TestAvailabilityCarriesTheEntitysScope. The measurement found this the only
-// item no workaround could reach: a device availability topic inside a
-// controller and an interface cannot be rendered from a model.Identity,
-// because an identity has no scope and `model` may not import `topic`.
+// TestAvailabilityCarriesTheEntitysScope. A device availability topic inside a
+// controller and an interface cannot be rendered from a model.Identity, because
+// an identity has no scope and `model` may not import `topic`.
 func TestAvailabilityCarriesTheEntitysScope(t *testing.T) {
 	t.Parallel()
 
-	e := phase3Entity()
+	e := publishedEntity()
 	e.Description.Availability = model.Availability{
 		Levels: []model.AvailabilityLevel{model.LevelDevice},
 	}
-	entries := phase3Context().Availability(phase3Device(), e)
+	entries := publishedContext().Availability(publishedDevice(), e)
 	if len(entries) != 1 {
 		t.Fatalf("entries = %+v", entries)
 	}
@@ -216,18 +212,17 @@ func TestAvailabilityCarriesTheEntitysScope(t *testing.T) {
 }
 
 // TestParentAvailabilityKeepsTheScopeAndSwapsTheAddress: LevelParent resolves
-// through Via, which gives the right identity — and before this it still
-// could not format the string.
+// through Via, which gives the right identity; the scope comes from the entity.
 func TestParentAvailabilityKeepsTheScopeAndSwapsTheAddress(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
+	dev := publishedDevice()
 	dev.Via = &model.Identity{IDs: []model.Identifier{{Value: "openccu-loom_central"}}}
-	e := phase3Entity()
+	e := publishedEntity()
 	e.Description.Availability = model.Availability{
 		Levels: []model.AvailabilityLevel{model.LevelParent},
 	}
-	entries := phase3Context().Availability(dev, e)
+	entries := publishedContext().Availability(dev, e)
 	if len(entries) != 1 {
 		t.Fatalf("entries = %+v", entries)
 	}
@@ -238,46 +233,46 @@ func TestParentAvailabilityKeepsTheScopeAndSwapsTheAddress(t *testing.T) {
 }
 
 // TestValueTemplateIsPerEntity. Context.Encoding is one answer for a whole
-// consumer, and a consumer is rarely uniform: bare datapoint topics,
-// composites assembled by a hand-written template, and event entities that
-// must carry none. Five of eleven measured planes hit this.
+// consumer, and a consumer is rarely uniform: bare datapoint topics, composites
+// assembled by a hand-written template, and event entities that must carry
+// none.
 func TestValueTemplateIsPerEntity(t *testing.T) {
 	t.Parallel()
 
 	envelope := discovery.StdContext{Layout: topic.Default{Root: "loom"}, Namespace: "x"}
 
 	// No opinion: the encoding decides, as before.
-	derived := phase3Entity()
-	if got := phase3Render(t, envelope, derived).ValueTemplate; got != discovery.ValueTemplate {
+	derived := publishedEntity()
+	if got := renderPublished(t, envelope, derived).ValueTemplate; got != discovery.ValueTemplate {
 		t.Errorf("derived template = %q, want the envelope default", got)
 	}
 
 	// An explicit template wins over the encoding.
-	custom := phase3Entity()
+	custom := publishedEntity()
 	custom.Description.ValueTemplate = "{{ value_json.level | float * 100 }}"
-	if got := phase3Render(t, envelope, custom).ValueTemplate; got != custom.Description.ValueTemplate {
+	if got := renderPublished(t, envelope, custom).ValueTemplate; got != custom.Description.ValueTemplate {
 		t.Errorf("custom template = %q", got)
 	}
 
 	// And an entity can decline one even under envelope encoding, which an
 	// empty string cannot express because that is also "no opinion".
-	none := phase3Entity()
+	none := publishedEntity()
 	none.Description.ValueTemplate = model.NoValueTemplate
-	if got := phase3Render(t, envelope, none).ValueTemplate; got != "" {
+	if got := renderPublished(t, envelope, none).ValueTemplate; got != "" {
 		t.Errorf("declined template = %q, want none", got)
 	}
 }
 
-func phase3Render(t *testing.T, ctx discovery.Context, e model.Entity) discovery.Component {
+func renderPublished(t *testing.T, ctx discovery.Context, e model.Entity) discovery.Component {
 	t.Helper()
-	bundle, err := discovery.Render(ctx, phase3Device(), []model.Entity{e}, discovery.Origin{Name: "x"})
+	bundle, err := discovery.Render(ctx, publishedDevice(), []model.Entity{e}, discovery.Origin{Name: "x"})
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
 	return bundle.Components[e.Key()]
 }
 
-func phase3Body(t *testing.T, c discovery.Component) map[string]any {
+func entityBody(t *testing.T, c discovery.Component) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(c)
 	if err != nil {
@@ -351,13 +346,13 @@ func TestDeviceFromInfoRoundTripsAChildDevice(t *testing.T) {
 func TestRenderComponentCarriesTheChildDevice(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
+	dev := publishedDevice()
 	parentIDs := discovery.NewDeviceInfo(dev, "en").Identifiers
 	dev.Child = &model.ChildDevice{
 		IDs:  []model.Identifier{{Value: "openccu-loom_0001abc-2"}},
 		Name: model.Localized{Default: "Group 2", Lang: map[string]string{"de": "Gruppe 2"}},
 	}
-	comp, err := discovery.RenderComponent(phase3Context(), dev, phase3Entity(), discovery.Origin{Name: "x"})
+	comp, err := discovery.RenderComponent(publishedContext(), dev, publishedEntity(), discovery.Origin{Name: "x"})
 	if err != nil {
 		t.Fatalf("RenderComponent: %v", err)
 	}
@@ -390,9 +385,9 @@ func TestRenderComponentCarriesTheChildDevice(t *testing.T) {
 func TestRenderComponentRefusesAChildDeviceWithNoIdentifier(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
+	dev := publishedDevice()
 	dev.Child = &model.ChildDevice{Name: model.L("Group 2")}
-	if _, err := discovery.RenderComponent(phase3Context(), dev, phase3Entity(),
+	if _, err := discovery.RenderComponent(publishedContext(), dev, publishedEntity(),
 		discovery.Origin{Name: "x"}); err == nil {
 		t.Error("a child device with no identifier was rendered")
 	}
@@ -403,9 +398,9 @@ func TestRenderComponentRefusesAChildDeviceWithNoIdentifier(t *testing.T) {
 func TestRenderRefusesAChildDevice(t *testing.T) {
 	t.Parallel()
 
-	dev := phase3Device()
+	dev := publishedDevice()
 	dev.Child = &model.ChildDevice{IDs: []model.Identifier{{Value: "openccu-loom_0001abc-2"}}}
-	if _, err := discovery.Render(phase3Context(), dev, []model.Entity{phase3Entity()},
+	if _, err := discovery.Render(publishedContext(), dev, []model.Entity{publishedEntity()},
 		discovery.Origin{Name: "x"}); err == nil {
 		t.Error("a bundle was rendered for a device with a child device")
 	}

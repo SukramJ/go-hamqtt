@@ -6,10 +6,8 @@
 //
 // It is its own package so the runtime stays testable without a transport
 // dependency and a consumer on some other client owes nothing to this one.
-// It exists at all — rather than being left to each consumer — because the
-// same adapter was already written four times in the family, and the copies
-// drifted: the interesting one is the QoS a retained discovery config
-// is published at, which is not the QoS the state plane uses.
+// It exists at all — rather than being left to each consumer — because each
+// consumer would otherwise write the same adapter again.
 package gomqtt
 
 import (
@@ -26,12 +24,12 @@ func Transport(c mqtt.Client) publisher.Transport { return Split(c, c) }
 
 // Split wraps a publisher and a subscriber separately.
 //
-// The measured shape, and the reason [Transport] is not the only
-// constructor: a consumer publishes through a circuit breaker so a broker
-// outage fails fast, but subscribes around it, since breaking the subscribe
-// path would only delay resubscription after a reconnect without preventing
-// anything. That leaves two values where one interface is wanted, and
-// [mqtt.SplitClient] joining them again would hide which half is decorated.
+// The reason [Transport] is not the only constructor: a consumer publishes
+// through a circuit breaker so a broker outage fails fast, but subscribes
+// around it, since breaking the subscribe path would only delay
+// resubscription after a reconnect without preventing anything. That leaves
+// two values where one interface is wanted, and [mqtt.SplitClient] joining
+// them again would hide which half is decorated.
 func Split(p mqtt.Publisher, s mqtt.Subscriber) publisher.Transport {
 	return adapter{pub: p, sub: s}
 }
@@ -55,8 +53,7 @@ func Split(p mqtt.Publisher, s mqtt.Subscriber) publisher.Transport {
 // This adapter therefore does not claim the capability. A router over it
 // refuses an overlapping pair at registration with
 // [publisher.ErrAmbiguousRoutes] wrapping
-// [publisher.ErrAttributionUnavailable] — which is what the README described
-// and the shipped adapter did not do.
+// [publisher.ErrAttributionUnavailable].
 //
 // It does not offer [publisher.NoLocalSubscriber] either, for the same
 // reason: No Local is MQTT 5.0 §3.8.3.1 and a v3.1.1 broker ignores the
@@ -135,11 +132,10 @@ func (a adapter) Subscribe(ctx context.Context, filter string, qos byte, h publi
 // SubscribeNoLocal implements [publisher.NoLocalSubscriber] by asking the
 // broker not to deliver this client's own publishes back to it.
 //
-// It exists because the collision it closes is the measured one: a consumer
-// mirrored a program's state onto that program's own trigger topic, and the
-// echo ran the program on every boot, every republish and once per freshly
-// discovered program, with nothing in the logs saying so. No Local removes
-// the whole class for the process itself.
+// It exists because of the echo: a program's state mirrored onto that
+// program's own trigger topic would run the program on every boot and every
+// republish, with nothing in the logs saying so. No Local removes the whole
+// class for the process itself.
 //
 // It does NOT remove the need for [publisher.CommandRouter.CheckDisjoint]:
 // No Local is MQTT 5 only, a v3.1.1 link silently ignores the option, and it
@@ -167,14 +163,13 @@ func noLocal(filter string, more ...mqtt.SubscribeOption) []mqtt.SubscribeOption
 // subscription, so go-mqtt delivers a stamped message to this subscription
 // alone instead of re-matching its topic against every filter it holds.
 //
-// It exists because the alternative was measured and refused: a broker
-// sends one copy of a PUBLISH per matching subscription, and re-matching
-// each copy ran one command's handler twice against Mosquitto 2.1.2 on both
-// dialects — a toggle toggling twice, with nothing in any log. The router
-// therefore refused overlapping command filters outright, which cost a
-// consumer the ability to special-case one parameter name; this is what
-// buys that back. go-mqtt v1.5.0 is the first release that lets a caller
-// set an identifier.
+// It exists because a broker sends one copy of a PUBLISH per matching
+// subscription, and re-matching each copy ran one command's handler twice
+// against Mosquitto 2.1.2 on both dialects — a toggle toggling twice, with
+// nothing in any log. Without identifiers the router refuses overlapping
+// command filters outright, and a consumer cannot special-case one parameter
+// name. go-mqtt v1.5.0 is the first release that lets a caller set an
+// identifier.
 //
 // No Local is set as well, except on a shared subscription, where MQTT 5.0
 // forbids it. A Subscription Identifier

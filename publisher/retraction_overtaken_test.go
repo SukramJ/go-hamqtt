@@ -13,8 +13,7 @@ import (
 // A retraction overtaken by a newer write of the same topic — the newer
 // write reaches the broker first, or fails — leaves the broker empty; the
 // runtime keeps the memo and claims the newer write recorded but opens the
-// gate, so the next identical publish goes out (pre-merge P2-M1: red on the
-// branch before the fix, `sent=false`).
+// gate, so the next identical publish goes out.
 func TestARetractionOvertakenByANewerPublishOpensTheGate(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

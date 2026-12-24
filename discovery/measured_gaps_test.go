@@ -60,10 +60,8 @@ func gapBody(t *testing.T, key string, e model.Entity) map[string]any {
 
 // TestLevelNoneProjectsNoAvailabilityAtAll is the daemon-status case: the
 // entity's state topic IS the bridge LWT, so gating it on that topic makes it
-// unavailable in exactly the situation it exists to report. Before LevelNone
-// the model answered every entity with a mode, so an empty level list still
-// projected `availability_mode: "all"` beside an absent list — and the
-// measured consumer cleared both fields again in a post-render Builder.
+// unavailable in exactly the situation it exists to report. Neither the list
+// nor `availability_mode` may reach the payload.
 func TestLevelNoneProjectsNoAvailabilityAtAll(t *testing.T) {
 	t.Parallel()
 

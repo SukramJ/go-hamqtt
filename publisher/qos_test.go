@@ -12,11 +12,10 @@ import (
 	"testing"
 )
 
-// TestQoSAtMostOnceReachesTheWireAsZeroEverywhere is the measured need of
-// [QoS] itself: go-zendure2mqtt publishes every message at QoS 0 and, before
-// this type, could not say so — all three runtime types read the zero value as
-// unset and coerced it to 1, so adoption changed the delivery guarantees of
-// an installed base on the wire with a broker capture as the only evidence.
+// TestQoSAtMostOnceReachesTheWireAsZeroEverywhere pins what [QoS] is for: a
+// consumer that publishes every message at QoS 0 can say so. All three
+// runtime types read the zero value as unset and take it as 1, so a plain 0
+// would change the delivery guarantees with nothing to say it did.
 //
 // One test across all three types on purpose. The failure this guards against
 // is not "one constructor is wrong", it is "the three disagree", which is only

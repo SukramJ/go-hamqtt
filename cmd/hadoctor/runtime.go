@@ -73,8 +73,8 @@ var commandTopicKeys = map[string]bool{
 // to.
 //
 // Read off the body's keys rather than a fixed field list because the set
-// grows with the catalog: a climate names five command topics, a light ten,
-// and a check that knew three of them would silently pass the other twelve.
+// grows with the catalog: a climate and a light can name ten command topics
+// each, and a check that knew three of them would silently pass the others.
 func commandTopicsOf(body map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -132,7 +132,7 @@ func diagnoseRuntime(c *capture) []diagnosis {
 // diagnoseFormConflicts reports a unique id retained in both discovery forms
 // at once.
 //
-// This is the defect ADR 0070's second amendment measured against a live Home
+// This is the defect openccu-loom ADR 0070's second amendment measured against a live Home
 // Assistant 2026.9 instance, and it is the worst-behaved one in the whole
 // layer. Publishing a device document while a per-entity config for the same
 // unique id is still retained is REFUSED: the document sits retained on the

@@ -11,7 +11,7 @@ import (
 func lines(s ...string) string { return strings.Join(s, "\n") }
 
 // A real payload off a live broker: this bridge declares no availability at
-// all, which is the defect ADR 0070 predicted hadoctor would find.
+// all, which is the defect openccu-loom ADR 0070 predicted hadoctor would find.
 const mtecConfig = `{"topic":"homeassistant/binary_sensor/MTEC_grid_inject_switch/config","payload":{"unique_id":"MTEC_grid_inject_switch","name":"Netzeinspeisung-Begrenzung (Schalter)","payload_on":"1","payload_off":"0","state_topic":"MTEC/Z112200293130249/config/grid_inject_switch/state","device":{"identifiers":["Z112200293130249"],"name":"MrBurns"}}}`
 
 const mtecState = `{"topic":"MTEC/Z112200293130249/config/grid_inject_switch/state","payload":"1"}`

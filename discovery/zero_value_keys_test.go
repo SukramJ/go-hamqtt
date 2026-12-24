@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery_test
 
@@ -15,8 +16,6 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// The defect class this file guards.
-//
 // Home Assistant's MQTT discovery schemas are `extra=REMOVE_EXTRA`. A key a
 // platform does not declare is dropped during schema validation: nothing on
 // the wire says so, nothing in any log says so, and the entity comes up
@@ -25,16 +24,8 @@ import (
 // a legal key but serialises it onto a platform that never asked, because the
 // field carries no `omitempty` and Go writes its zero value out.
 //
-// Measured cause: go-unifi2mqtt's own hand-rolled payload builder declares
-//
-//	StateTopic string `json:"state_topic"`      // internal/hass/discovery.go
-//	Optimistic bool   `json:"optimistic"`       // internal/hass/control.go
-//
-// so every one of its six `button` configs carries `"state_topic": ""` and
-// `"optimistic": false`, neither of which `button` declares — 18 refusals
-// across 315 configs when that fleet was run through [ValidateBody]. That is a
-// consumer struct, not this one; these tests exist so this one never grows the
-// same shape.
+// For example a `button` config with `"state_topic": ""` and `"optimistic":
+// false`, neither of which `button` declares.
 
 // TestNoComponentKeySerialisesAZeroValue walks every discovery key this
 // package can put on the wire and requires that an unset field emits nothing.
@@ -48,19 +39,18 @@ import (
 func TestNoComponentKeySerialisesAZeroValue(t *testing.T) {
 	t.Parallel()
 
-	// The keys that are Required on their enclosing object, where an absent
-	// key is the defect and the empty value is the diagnostic. Each is a
-	// `vol.Required` marker in `homeassistant/components/mqtt/schemas.py` or
-	// `discovery.py`, so omitting it fails Home Assistant's validation just
-	// as loudly as an empty one — and `omitempty` would hide the mistake
-	// rather than fix it.
+	// The keys that are Required on their enclosing object, where an absent key
+	// is the defect and the empty value is the diagnostic. Home Assistant
+	// requires each of them at the line named, except `components`: a document
+	// needs that key or child_devices, and Bundle always writes it. `omitempty`
+	// would hide the mistake rather than fix it.
 	required := map[string]map[string]string{
-		"AvailabilityEntry": {"topic": "MQTT_AVAILABILITY_SCHEMA: vol.Required(CONF_TOPIC): valid_subscribe_topic"},
-		"Origin":            {"name": "MQTT_ORIGIN_INFO_SCHEMA: vol.Required(CONF_NAME): cv.string"},
+		"AvailabilityEntry": {"topic": "components/mqtt/schemas.py:113"},
+		"Origin":            {"name": "components/mqtt/schemas.py:216"},
 		"Bundle": {
-			"device":     "DEVICE_DISCOVERY_SCHEMA: vol.Required(CONF_DEVICE)",
-			"origin":     "DEVICE_DISCOVERY_SCHEMA: vol.Required(CONF_ORIGIN)",
-			"components": "DEVICE_DISCOVERY_SCHEMA: vol.Required(CONF_COMPONENTS)",
+			"device":     "components/mqtt/schemas.py:299",
+			"origin":     "components/mqtt/schemas.py:304",
+			"components": "components/mqtt/schemas.py:300-302, :325-328",
 		},
 	}
 
@@ -101,9 +91,9 @@ func TestNoComponentKeySerialisesAZeroValue(t *testing.T) {
 	}
 }
 
-// pressButton is the shape the measurement refused: a `button` whose consumer
-// both binds a readable datapoint and asks for `optimistic: false` — the two
-// worst cases for the keys in question, on the platform that declares neither.
+// pressButton is a `button` whose consumer both binds a readable datapoint and
+// asks for `optimistic: false` — the two worst cases for the keys in question,
+// on the platform that declares neither.
 type pressButton struct {
 	model.Basic
 	methods []string

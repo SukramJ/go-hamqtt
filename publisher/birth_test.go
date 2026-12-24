@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -17,15 +19,12 @@ import (
 )
 
 // TestWillResolvesTheConfiguredQoS pins the one line of [Runtime.Will] a test
-// using a configured level that equals its own wire byte cannot reach. The
-// v0.27.0–v0.29.0 review measured the gap: replacing `r.qos` with
-// `byte(r.cfg.QoS)` survived the suite, because the case in hand was QoS 2,
-// where the raw cast is accidentally right.
+// using a configured level that equals its own wire byte cannot reach: with
+// QoS 2, `byte(r.cfg.QoS)` in place of `r.qos` gives the same answer.
 //
 // QoSAtMostOnce is 0x80 precisely so a deliberate QoS 0 cannot be spelled by
-// omission, and it is the level go-zendure2mqtt's whole installed base runs
-// at — so the raw cast would hand that consumer's client a will at QoS 128,
-// which is not a QoS at all.
+// omission, so the raw cast would hand a consumer's client a will at QoS
+// 128, which is not a QoS at all.
 func TestWillResolvesTheConfiguredQoS(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -56,9 +55,9 @@ func TestWillResolvesTheConfiguredQoS(t *testing.T) {
 // the runtime sets on connect, and the marker it sets on a clean shutdown
 // must name the same topic and the same two payloads.
 //
-// Two reference bridges configure a will whose topic no published entity
-// references, so a hard crash writes "offline" where nothing reads it and
-// every entity stays available forever, showing the last value it saw.
+// With a will on a topic no published entity references, a hard crash writes
+// "offline" where nothing reads it and every entity stays available forever,
+// showing the last value it saw.
 func TestWillMatchesTheAnnouncements(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -94,8 +93,8 @@ func TestWillMatchesTheAnnouncements(t *testing.T) {
 }
 
 // TestAvailabilityRefusesWithoutAStatusTopic pins that the runtime will not
-// publish an availability marker to a topic nobody named — the inert-LWT
-// defect this package exists to stop reproducing.
+// publish an availability marker to a topic nobody named, where no entity
+// would read it.
 func TestAvailabilityRefusesWithoutAStatusTopic(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -114,10 +113,9 @@ func TestAvailabilityRefusesWithoutAStatusTopic(t *testing.T) {
 	}
 }
 
-// TestBirthTriggersAResync pins the reason the birth listener exists: Home
-// Assistant keeps the retained configs across its own restart but does not
-// reliably re-read them across every addon reload, and the replay on the
-// rising edge closes that race.
+// TestBirthTriggersAResync pins the reason the birth listener exists: the
+// birth is the one signal that Home Assistant is ready again, and the replay
+// brings back a config the broker lost in between.
 //
 // It also pins that the replay does not run on the delivering goroutine. The
 // fake fans a publish out to its subscribers inline, exactly as a broker
@@ -190,9 +188,10 @@ func TestBirthIgnoresTheDeathMessage(t *testing.T) {
 }
 
 // TestBirthRetainedReplayCounts pins that the retained delivery at subscribe
-// time is treated as a real event. Home Assistant publishes its status
-// retained, so a consumer that connects after Home Assistant gets no other
-// signal that it is up.
+// time is treated as a real event. Home Assistant's birth message is not
+// retained by default (components/mqtt/const.py:317, :367-372 at 2026.12.2)
+// but can be configured so, and then the replay is the only signal a consumer
+// that connects after Home Assistant gets.
 func TestBirthRetainedReplayCounts(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -238,8 +237,7 @@ func TestCloseIsSafeTwiceAndWithoutAWatch(t *testing.T) {
 }
 
 // TestCloseTakesTheBirthSubscriptionDown: Close is final and leaves no
-// handler registered on the client that a reconnect would resubscribe
-// (HQ-P1-api-09).
+// handler registered on the client that a reconnect would resubscribe.
 func TestCloseTakesTheBirthSubscriptionDown(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -255,8 +253,9 @@ func TestCloseTakesTheBirthSubscriptionDown(t *testing.T) {
 }
 
 // TestBirthTopicIsHomeAssistantsNotThePrefix: core's default birth topic is
-// homeassistant/status whatever the discovery prefix, and both topic and
-// payload are configurable (HQ-P1-api-08).
+// homeassistant/status whatever the discovery prefix
+// (components/mqtt/const.py:287, :367-372 at 2026.12.2), and both topic and
+// payload are configurable.
 func TestBirthTopicIsHomeAssistantsNotThePrefix(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

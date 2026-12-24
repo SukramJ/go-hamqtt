@@ -12,8 +12,8 @@ import (
 	"sukramj.dev/go-hamqtt/discovery"
 )
 
-// TestNonFiniteIsNoValueEverywhere is decision 70 (HQ-P1-data-50): null in
-// the envelope, None on a raw topic, an error from a status object.
+// TestNonFiniteIsNoValueEverywhere: NaN and the infinities are no value —
+// null in the envelope, None on a raw topic, an error from a status object.
 func TestNonFiniteIsNoValueEverywhere(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -40,7 +40,8 @@ func TestNonFiniteIsNoValueEverywhere(t *testing.T) {
 	}
 }
 
-// TestATypedNilStatusValueIsRefused (HQ-P1-data-51).
+// TestATypedNilStatusValueIsRefused: a nil pointer in the interface is as
+// much a missing value as nil itself.
 func TestATypedNilStatusValueIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -55,7 +56,8 @@ func TestATypedNilStatusValueIsRefused(t *testing.T) {
 
 type celsius float64
 
-// TestNonFiniteOfANamedOrPointedFloat (pre-merge L1).
+// TestNonFiniteOfANamedOrPointedFloat: the rule goes by the value, not by
+// its static type.
 func TestNonFiniteOfANamedOrPointedFloat(t *testing.T) {
 	t.Parallel()
 	nan := math.NaN()

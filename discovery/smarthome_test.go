@@ -148,9 +148,9 @@ func TestDescriptionTemplatesStillWin(t *testing.T) {
 
 // TestSmartHomeAvailabilityEntries is spec §8 to the byte: the bridge entry
 // reads `<name>/connected` and is available at 2, the device entry reads the
-// device's `online` status item, mode `all`, and no entry carries a key
-// beyond the four a list entry may have — Home Assistant rejects a whole
-// device document over one.
+// device's `online` status item, mode `all`, and no entry carries a key beyond
+// the four a list entry may have: Home Assistant refuses the whole device
+// document over one in the document's own `availability`.
 func TestSmartHomeAvailabilityEntries(t *testing.T) {
 	t.Parallel()
 

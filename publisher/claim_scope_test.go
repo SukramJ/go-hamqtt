@@ -14,16 +14,14 @@ import (
 // than asked.
 //
 // Two instances of the same bridge under one MQTT root publish byte-identical
-// topics, unique ids, availability topics and state topics — one measured
-// consumer's second console does exactly that — so no predicate over the
-// topic or the payload can tell them apart. The claim list can: this process
+// topics, unique ids, availability topics and state topics, so no predicate
+// over the topic or the payload can tell them apart. The claim list can: this process
 // published one of these configs and did not publish the other.
 //
 // The sibling's config here is the shape that breaks the usual predicate as
-// well: a `button`, which carries no `state_topic` at all. 24 of 264 configs
-// for one consumer, 20 of 687 for another, and where the missing field let
-// the rule collapse to a shared prefix, a sibling's entities were deleted
-// from a live Home Assistant.
+// well: a `button`, which carries no `state_topic` at all. A rule that falls
+// back to a shared prefix where the field is missing deletes a sibling's
+// entities.
 func TestSelfClaimedSparesASiblingInstancesConfigs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

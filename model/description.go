@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package model
 
@@ -29,8 +30,8 @@ type DeviceClass string
 // Deliberately untyped for the same reason go-ha-catalog does not generate unit
 // constants: the values are symbols like "°C", "µg/m³" and "W/m²", which make
 // poor identifiers. Take them from the catalog's tables rather than typing them
-// out — Home Assistant silently rewrites some spellings, and a config that
-// disagrees is discarded whole.
+// out — Home Assistant rewrites some spellings and refuses a sensor whose unit
+// its device class does not allow (components/mqtt/sensor.py:144-158).
 type Unit string
 
 // AvailabilityLevel is one source that can mark an entity unavailable.
@@ -43,18 +44,17 @@ const (
 	// LevelDevice is the owning device's own reachability, published to the
 	// topic the consumer's [topic.Layout] renders for the device's slot.
 	//
-	// It is half of the zero [Availability], and therefore the level a
-	// consumer acquires by saying nothing — which is the trap. A bridge
-	// that publishes no per-device availability topic still gets this
-	// entry, and under the default mode `all` Home Assistant requires every
-	// listed source to say `online`: a source nobody publishes is not
-	// neutral, it is the entity unavailable forever. Measured twice in the
-	// ADR 0070 fan-out, in bridges that would have taken the default: 100
-	// entities for one, 264 for another, with nothing on the wire and
-	// nothing in any log to say why. A consumer in that position states
-	// [BridgeOnly]; one that does publish the topic takes the default and
-	// is right to. discovery.CheckAvailability is how a consumer pins which
-	// of the two it is, once, instead of finding out from a broker capture.
+	// It is half of the zero [Availability], and therefore the level a consumer
+	// acquires by saying nothing — which is the trap. A bridge that publishes
+	// no per-device availability topic still gets this entry, and under the
+	// default mode `all` Home Assistant requires every listed source to say
+	// `online`: a source nobody publishes is not neutral, it is the entity
+	// unavailable forever. Measured in two bridges that publish none: 100
+	// entities in one, 264 in the other, with nothing on the wire and nothing
+	// in any log to say why. A consumer in that position states [BridgeOnly];
+	// one that does publish the topic takes the default and is right to.
+	// discovery.CheckAvailability is how a consumer pins which of the two it
+	// is, once, instead of finding out from a broker capture.
 	LevelDevice
 	// LevelParent is the device named by [Device.Via]. A switch behind an
 	// unreachable gateway is unreachable whatever it last said.
@@ -66,11 +66,9 @@ const (
 	// list and no `availability_mode`, which is not the same as saying
 	// nothing (the zero [Availability], which means bridge and device).
 	//
-	// One measured entity needs it: a bridge's own daemon-status sensor,
-	// whose state topic IS the bridge LWT. Gating it on that topic makes it
-	// unavailable in exactly the situation it exists to report, so the
-	// consumer cleared both keys again after rendering — the only escape
-	// hatch of its plane that was not platform vocabulary.
+	// A bridge's own daemon-status sensor needs it: its state topic IS the
+	// bridge LWT, and gating it on that topic makes it unavailable in exactly
+	// the situation it exists to report.
 	//
 	// It is a level rather than an explicitly-empty Levels slice because
 	// nil and empty are the same thing at every call site that builds a
@@ -88,9 +86,9 @@ const (
 type AvailabilityMode string
 
 const (
-	// AvailabilityAll requires every source to report available. The default,
-	// and the safe one: an entity is only trustworthy if everything between
-	// it and the reader is up.
+	// AvailabilityAll requires every source to report available. The default
+	// here (Home Assistant's own is latest), and the safe one: an entity is
+	// only trustworthy if everything between it and the reader is up.
 	AvailabilityAll AvailabilityMode = "all"
 	// AvailabilityAny needs only one source.
 	AvailabilityAny AvailabilityMode = "any"
@@ -131,9 +129,8 @@ type Availability struct {
 // discovery.CheckAvailability, where the consumer can state the answer.
 //
 // [LevelNone] resolves to no levels AND no mode, which is what suppresses
-// `availability_mode` along with the list — a mode beside an absent list is
-// the one combination Home Assistant reads as a contradiction and the reason
-// the measured consumer had to clear both by hand.
+// `availability_mode` along with the list: Home Assistant accepts a mode
+// without a list, but there it says nothing.
 func (a Availability) Resolved() ([]AvailabilityLevel, AvailabilityMode) {
 	if slices.Contains(a.Levels, LevelNone) {
 		return nil, ""
@@ -174,11 +171,8 @@ func BridgeOnly() Availability {
 // Description is everything Home Assistant needs to render an entity that is
 // not a topic.
 //
-// There is exactly one description type. The reference implementation this
-// model is extracted from had three overlapping ones with a converter between
-// two of them and a resolution chain that applied both table systems in
-// sequence; collapsing them was a precondition for extraction, not a cleanup
-// afterwards.
+// There is exactly one description type, so there is no converter between two
+// of them and no order in which two would apply.
 type Description struct {
 	// Name is the entity's display name.
 	Name Localized
@@ -201,11 +195,9 @@ type Description struct {
 	// "Connectivity {iface}" renders with NameArgs{"iface": "HmIP-RF"}.
 	//
 	// Without it a parameterised name has to be resolved eagerly by the
-	// consumer and passed as a literal Name, which bypasses the NameKey
-	// path entirely — the catalogue key never reaches the model, so nothing
-	// downstream can re-render it in another language. Two measured entity
-	// families (install-mode and per-interface connectivity) did exactly
-	// that, each with its own substitution helper beside the translator.
+	// consumer and passed as a literal Name, which bypasses the NameKey path
+	// entirely — the catalogue key never reaches the model, so nothing
+	// downstream can re-render it in another language.
 	//
 	// A named map rather than positional arguments because the placeholder
 	// is written in the catalogue, by a translator, in a sentence whose word
@@ -213,24 +205,16 @@ type Description struct {
 	// by the person who has to move it.
 	NameArgs map[string]string
 
-	// NameNull asks for `name: null` — the statement that this entity has no
-	// name of its own and is to be shown under the device's name alone.
+	// NameNull asks for `name: null`: the entity is shown under the device's
+	// name alone.
 	//
 	// It is not the same as leaving Name and NameKey empty, and that is the
-	// whole point. Home Assistant's entity.py reads
-	// `config.get(CONF_NAME, UNDEFINED)`: an explicit null comes back as None
-	// and becomes the entity's name, while an absent key comes back UNDEFINED
-	// and makes Home Assistant derive one from the platform or the device
-	// class instead. An empty [Localized] is the absence of an opinion, so the
-	// render pipeline drops the key — which is the second of those two,
-	// never the first.
-	//
-	// Three measured discovery planes need the first and had to set
-	// [discovery.Component.NameNull] after rendering to get it: the notify
-	// plane, the channel-aggregate plane and the per-datapoint plane. Two of
-	// them wrote `comp.NameNull = comp.Name == ""`, re-deriving from the
-	// rendered component a decision their description had already made —
-	// downstream of the pipeline that exists to carry it.
+	// whole point. Home Assistant tells the two apart
+	// (components/mqtt/entity.py:2116-2129): a null leaves the entity without a
+	// name, while an absent key makes it take the platform's default name or
+	// one derived from the device class. An empty [Localized] is the absence of
+	// an opinion, so the render pipeline drops the key — which is the second of
+	// those two, never the first.
 	//
 	// It wins over Name and NameKey, for the same reason
 	// [discovery.Component.NameNull] wins over Fields and Extra: an entity
@@ -261,8 +245,8 @@ type Description struct {
 	Category hacatalog.EntityCategory
 
 	// Enabled maps to enabled_by_default. Pointer because the tri-state
-	// matters: nil defers to Home Assistant's own default, which is not the
-	// same as an explicit true.
+	// matters: nil leaves the key out, so Home Assistant's own default applies,
+	// whatever a later version makes it.
 	Enabled *bool
 
 	// Options is the value vocabulary of a select or an enum sensor.
@@ -280,15 +264,13 @@ type Description struct {
 	// Optimistic maps to `optimistic`: Home Assistant assumes a command
 	// took effect instead of waiting for the state topic to confirm it.
 	//
-	// It is not platform-specific vocabulary — switch, select, text and
-	// number all declare it, 17 platforms in total — but it was reachable
-	// only through a [discovery.Builder] or Extra, which is why eight
-	// measured hub entities set it after rendering. Pointer for the same
-	// reason Enabled is: nil defers to Home Assistant's default, which is
-	// not the same as an explicit false.
+	// It is not platform-specific vocabulary — switch, select, text and number
+	// all declare it, 17 platforms in total. Pointer for the same reason
+	// Enabled is: nil leaves the key out, so Home Assistant's own default
+	// applies.
 	//
 	// It is projected only onto the platforms whose schema declares it; the
-	// rest silently drop it, so emitting it there would be invisible noise.
+	// rest drop it without a word, so emitting it there would be noise.
 	Optimistic *bool
 
 	// JSONAttributesTopic and JSONAttributesTemplate attach a whole JSON
@@ -297,23 +279,20 @@ type Description struct {
 	// inventing an entity per field.
 	//
 	// 30 of the 32 platforms accept them, the same bar the other
-	// description-level keys meet, and three measured message aggregates
-	// set them in a post-render builder because the description could not.
-	// The template is only meaningful beside the topic and is projected
-	// only with it.
+	// description-level keys meet. The template is only meaningful beside the
+	// topic and is projected only with it.
 	JSONAttributesTopic    string
 	JSONAttributesTemplate string
 
 	// ValueTemplate overrides the template the render pipeline would derive
 	// from the context's encoding.
 	//
-	// [discovery.Context]'s Encoding is one answer for a whole consumer, and
-	// a consumer is rarely uniform: the same bridge publishes bare datapoint
-	// topics, composite entities whose value is assembled from several
-	// fields by a hand-written template, and event entities that must carry
-	// no template at all. One global answer is wrong for two of those three
-	// whichever way it is set — five of one measured consumer's eleven
-	// discovery planes reported exactly that.
+	// [discovery.Context]'s Encoding is one answer for a whole consumer, and a
+	// consumer is rarely uniform: the same bridge publishes bare datapoint
+	// topics, composite entities whose value is assembled from several fields
+	// by a hand-written template, and event entities that must carry no
+	// template at all. One global answer is wrong for two of those three
+	// whichever way it is set.
 	//
 	// Set [NoValueTemplate] to publish none. Leaving this empty keeps the
 	// derived behaviour, which is what a uniform consumer wants and why the
@@ -327,14 +306,10 @@ type Description struct {
 	// out, turning the value a user picked into the payload the device
 	// expects.
 	//
-	// It is the counterpart of ValueTemplate and existed only on
-	// [discovery.Component], which is why the per-datapoint plane of the
-	// first full consumer sets it from a [discovery.Builder] — a builder
-	// written for one key, on entities that need nothing else platform-
-	// specific. Its notify plane does the same for one constant string. A
-	// builder is the right place for a key only a platform knows how to
-	// spell; this one is declared by 16 different platforms, which is the bar
-	// the other description-level keys already meet.
+	// It is the counterpart of ValueTemplate. A [discovery.Builder] is the
+	// right place for a key only a platform knows how to spell; this one is
+	// declared by 16 different platforms, which is the bar the other
+	// description-level keys already meet.
 	//
 	// It is projected only onto those 16 — notify, select, number, text,
 	// switch, siren, fan, valve and the rest — and never onto the 16 that do

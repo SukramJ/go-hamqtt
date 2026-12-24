@@ -22,12 +22,11 @@ type walkKey struct {
 	n   int
 }
 
-// nfWalk is one walk over a value. path holds the maps, slices and
-// pointers between the root and the element being visited, so a value that
-// contains itself is recognised at its second visit instead of being
-// unrolled to [maxNonFiniteDepth] — which, with two edges back to the
-// root, is 2^64 visits (HQ-P4-data-141, a regression of HQ-P2-data-59's
-// walk).
+// nfWalk is one walk over a value. path holds the maps, slices and pointers
+// between the root and the element being visited, so a value that contains
+// itself is recognised at its second visit instead of being unrolled to
+// [maxNonFiniteDepth] — which, with two edges back to the root, is 2^64
+// visits.
 type nfWalk struct {
 	path map[walkKey]struct{}
 }
@@ -68,15 +67,15 @@ func (w *nfWalk) leave(k walkKey) {
 	}
 }
 
-// marshalNoValue is json.Marshal under decision 70's rule for a composite
-// value (HQ-P2-data-59): a NaN or infinity inside a map, slice or array
-// whose elements are interfaces (an attribute map, a `payload.For`
-// harvest, a []any of readings) becomes `null`, "no value", and the rest of
-// the value is published. One inside a typed slot (a []float64, a struct
-// field of a float type) has no JSON spelling and nothing to replace it
-// with there: the marshal is refused with [ErrNonFiniteValue], a named
-// error rather than encoding/json's. The walk runs only after a plain
-// marshal failed, so a finite value costs nothing extra.
+// marshalNoValue is json.Marshal with one rule for a composite value: a NaN
+// or infinity inside a map, slice or array whose elements are interfaces (an
+// attribute map, a `payload.For` harvest, a []any of readings) becomes
+// `null`, "no value", and the rest of the value is published. One inside a
+// typed slot (a []float64, a struct field of a float type) has no JSON
+// spelling and nothing to replace it with there: the marshal is refused with
+// [ErrNonFiniteValue], a named error rather than encoding/json's. The walk
+// runs only after a plain marshal failed, so a finite value costs nothing
+// extra.
 func marshalNoValue(v any) ([]byte, error) {
 	b, err := json.Marshal(v)
 	var unsupported *json.UnsupportedValueError

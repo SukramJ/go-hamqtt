@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 // core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
@@ -22,10 +22,9 @@ import (
 // # What Home Assistant refuses, and at which granularity
 //
 // Every classification in this file is read off Home Assistant core
-// 2026.12.2, whose schemas are built with `probatio`, not voluptuous. They
-// were exercised against real schemas only at 2026.10.0b2 (`a2ebb12561f`),
-// by importing them into a Python process; at 2026.12.2 they are read, not
-// run, and the phase-3 citation pass re-reads them. The file:line
+// 2026.12.2, whose schemas are built with `probatio`. They were run against
+// core's own schemas, imported into a Python process, at 2026.10.0b2
+// (`a2ebb12561f`); at 2026.12.2 they are read, not run. The file:line
 // references below are into 2026.12.2.
 //
 // A device document is validated as a whole for very little. The MQTT
@@ -152,7 +151,7 @@ const (
 	// KindDocumentValue: document, error. A value of the device block, the
 	// origin or the document itself that DEVICE_DISCOVERY_SCHEMA validates
 	// by value: `configuration_url` and `origin.support_url` must be a URL
-	// with scheme http, https (and homeassistant for `configuration_url`),
+	// with scheme http, https or homeassistant,
 	// no control character and no whitespace in the host (core
 	// `components/mqtt/schemas.py:189`, `:218`,
 	// `helpers/config_validation.py:173-175`, `:862-888` at 2026.12.2), and
@@ -222,7 +221,8 @@ const (
 	// (components/mqtt/sensor.py:112-128).
 	KindOptions FindingKind = "options"
 	// KindLegacyUnit: component, warning. A legacy unit spelling (the micro
-	// sign U+00B5) that Home Assistant rewrites through AMBIGUOUS_UNITS
+	// sign U+00B5, `VAr` for `var`) that Home Assistant rewrites through
+	// AMBIGUOUS_UNITS
 	// (components/mqtt/sensor.py:141-146, components/mqtt/number.py:73-77).
 	// Not strippable: the key is accepted, only respelled.
 	KindLegacyUnit FindingKind = "legacy_unit"
@@ -573,7 +573,7 @@ var discoveryIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 // to the core line it mirrors, and each belongs in go-ha-catalog rather than
 // here — go-ha-catalog v0.6.1 (snapshot 2026.12.2) carries no table for any
 // of them. They are not covered by generate-check: a core bump that moves
-// one needs a reader (the phase-3 citation pass re-reads each).
+// one needs a reader.
 var (
 	// configCategoryRefused are the platforms whose MQTT schema refuses
 	// `entity_category: config` (entity_category_without_config,
@@ -1060,18 +1060,17 @@ func pyWhitespace(r rune) bool {
 // intInLists names the list keys whose In-list core writes with int members.
 // go-ha-catalog records them as Type "list" with the members as strings and
 // does not carry the element type, so the set is read from core, not from
-// the strings: cover's `closed_tilt_positions` is
-// `All(EnsureList(), [In([0, 100])], Length(min=1), Unique(), sorted)`
-// (components/mqtt/cover.py:274-280).
+// the strings: cover's `closed_tilt_positions`, one or both of 0 and 100
+// without a repeat (components/mqtt/cover.py:274-280).
 var intInLists = map[string]bool{"closed_tilt_positions": true}
 
-// intInListProblem judges v the way that chain does, and returns why core
+// intInListProblem judges v as core's validators do, and returns why core
 // refuses it, or "". EnsureList wraps a scalar and turns null into [];
 // In compares with Python's ==, so a JSON number equal to a member passes as
 // int or float, false passes as 0 and true as 1, and a string never does;
 // Length(min=1) refuses the empty list; Unique compares with == as well, so
 // [0, 0.0] and [0, false] are duplicates. Measured against probatio 0.13.0,
-// core's pin (package_constraints.txt:58).
+// core's pin (package_constraints.txt:60).
 func intInListProblem(entry hacatalog.SchemaKey, v any) string {
 	var values []any
 	switch t := v.(type) {
@@ -1437,7 +1436,8 @@ func nonEmpty(values []string) []string {
 // (`helpers/config_validation.py:862-888` at 2026.12.2): the value is
 // trimmed, holds no control character, parses with a scheme from the
 // allowed set, has no whitespace in its host and a port that parses.
-// configuration adds the homeassistant scheme.
+// configuration adds the homeassistant scheme. Core also refuses a URL
+// without a host (helpers/config_validation.py:883), which is not judged here.
 func coreURL(raw string, configuration bool) bool {
 	s := strings.TrimSpace(raw)
 	for i := range len(s) {

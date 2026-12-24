@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-// HQ-P1-bound-03: maintenance warnings are limited per kind; topics in the
-// diagnostics are cut.
+// Maintenance warnings are limited per kind; topics in the diagnostics are
+// cut.
 
 const floodN = 2000
 

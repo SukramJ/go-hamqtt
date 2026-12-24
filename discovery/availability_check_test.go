@@ -169,8 +169,8 @@ func TestAvailabilityTopicsIsTheAssertionAFleetCanBePinnedOn(t *testing.T) {
 
 // TestValidateRefusesAnAvailabilityEntryWithNoTopic is the half of the trap
 // this module can see on its own: a level the consumer's Layout could not
-// render at all. Home Assistant declares `topic` required inside the object,
-// so the entity waits forever on a string that is not one.
+// render at all. Home Assistant requires a valid `topic` inside the object and
+// refuses the entity over an empty one.
 func TestValidateRefusesAnAvailabilityEntryWithNoTopic(t *testing.T) {
 	t.Parallel()
 	b := &Bundle{

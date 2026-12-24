@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestLegacyFormsAreNamedAtBoot is the diagnostic the v0.27.0–v0.29.0 review
-// asked for: nothing anywhere said which legacy topic forms were active.
+// TestLegacyFormsAreNamedAtBoot pins the diagnostic that says which legacy
+// topic forms are active.
 // LegacyEntityTopics replaces the default rather than extending it, so a
 // fleet spanning releases can state one form and silently stop retracting the
 // other — and that failure looks entirely clean from this side.

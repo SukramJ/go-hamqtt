@@ -82,8 +82,8 @@ func (c *climate) Derive(states map[string]model.State) (model.State, bool) {
 	return mode, true
 }
 
-// Command implements model.Commander: Home Assistant's "off" mode is a power
-// write, which only the entity knows.
+// Command implements model.Commander: this device takes Home Assistant's "off"
+// mode as a power write, which only the entity knows.
 func (c *climate) Command(_ context.Context, cmd model.Command) error {
 	c.commands = append(c.commands, cmd)
 	switch cmd.Role {

@@ -13,15 +13,9 @@ import (
 	"sukramj.dev/go-hamqtt/model"
 )
 
-// The three defects below were found by mapping openccu-loom onto this module
-// before migrating it — the reason ADR 0070 sequences the hardest consumer
-// first. Each would have shipped and then failed on loom's first day.
-
-// TestSelectIsValid is defect (a). `select` requires `options` and declares no
-// `device_class` at all, so the sensor rule "options require device_class enum"
-// rejected every select ever built. Because an invalid bundle publishes nothing
-// for the whole device, one enum parameter would have silenced all ~40 entities
-// of a thermostat.
+// TestSelectIsValid: `select` requires `options` and declares no `device_class`
+// at all, so the sensor rule "options require device_class enum" must not reach
+// it. An invalid bundle publishes nothing for the whole device.
 func TestSelectIsValid(t *testing.T) {
 	t.Parallel()
 
@@ -55,8 +49,7 @@ func TestSensorOptionsStillNeedEnum(t *testing.T) {
 }
 
 // builderExtra writes a platform key that has no typed field — the case Extra
-// exists for, and the only route available to the 16 platforms that have no
-// Fields struct yet.
+// exists for, and the only route on a platform without a Fields struct.
 type builderExtra struct{ model.Basic }
 
 func (b *builderExtra) BuildDiscovery(ctx discovery.Context, comp *discovery.Component) error {
@@ -67,10 +60,8 @@ func (b *builderExtra) BuildDiscovery(ctx discovery.Context, comp *discovery.Com
 	return nil
 }
 
-// TestBuilderExtraSurvives is defect (b). renderComponent assigned
-// `comp.Extra = desc.Extra` *after* running the Builder, so anything a Builder
-// put there was discarded — closing the escape hatch exactly where the
-// platforms without a typed Fields struct need it.
+// TestBuilderExtraSurvives: the description's Extra is applied after the
+// Builder has run and must add to what the Builder put there, not replace it.
 func TestBuilderExtraSurvives(t *testing.T) {
 	t.Parallel()
 
@@ -132,11 +123,9 @@ func TestDescriptionExtraOutranksTheBuilder(t *testing.T) {
 	}
 }
 
-// TestBoundsLandOnLegalKeys is defect (c). Min/Max/Step were projected onto
-// `min`/`max`/`step` for every platform, but those keys exist only on `number`
-// (and min/max on `text`). A climate entity with bounds produced three keys
-// Home Assistant would drop, and there was no way to carry bounds on a climate
-// Description at all.
+// TestBoundsLandOnLegalKeys: `min`, `max` and `step` exist only on `number`
+// (and min/max on `text`). A climate entity may carry bounds in its
+// Description, but not as these keys, which Home Assistant would drop.
 func TestBoundsLandOnLegalKeys(t *testing.T) {
 	t.Parallel()
 
@@ -196,12 +185,10 @@ func TestBoundsLandOnLegalKeys(t *testing.T) {
 	})
 }
 
-// TestPlatformsWithoutPlainTopicsStayClean is the fourth finding, and it came
-// out of fixing the third: ten platforms declare no `state_topic` and eleven no
-// `command_topic` — climate, water_heater and lawn_mower name a topic per role;
-// button, scene and notify are write-only. The default projection emitted them
-// regardless, so every such entity carried keys Home Assistant drops in
-// silence.
+// TestPlatformsWithoutPlainTopicsStayClean: ten platforms declare no
+// `state_topic` and eleven no `command_topic` — climate, water_heater and
+// lawn_mower name a topic per role; button, scene and notify are write-only.
+// The default projection must not emit a key the platform does not declare.
 func TestPlatformsWithoutPlainTopicsStayClean(t *testing.T) {
 	t.Parallel()
 

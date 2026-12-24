@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
 
 package main
 
@@ -29,11 +29,9 @@ func blockingFor(t *testing.T, topic, payload string) []finding {
 }
 
 // hacheck exits 1 for a device document Home Assistant drops whole
-// (HQ-P2-tool-50: before the fix it exited 0 for each of these, all
-// refused by core 2026.12.2's DEVICE_DISCOVERY_SCHEMA), for an entity
-// Inspect's later rules refuse (HQ-P2-tool-51), and not for a document
-// whose components inherit the shared options (HQ-P2-tool-52) or for a
-// migration request.
+// (each of these is refused by core 2026.12.2's DEVICE_DISCOVERY_SCHEMA),
+// for an entity Inspect's later rules refuse, and not for a document whose
+// components inherit the shared options or for a migration request.
 func TestHacheckJudgesTheDocumentAsCoreDoes(t *testing.T) {
 	t.Parallel()
 	const doc = "homeassistant/device/n/config"

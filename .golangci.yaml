@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 The go-hamqtt Authors.
 version: "2"
 run:
   go: "1.27"

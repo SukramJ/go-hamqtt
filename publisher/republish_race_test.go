@@ -35,7 +35,7 @@ func (f *fakeTransport) retainedText(topic string) (string, bool) {
 	return string(b), ok
 }
 
-// The class (HQ-P1-conc-50): a replay must never leave a closed gate over
+// A replay must never leave a closed gate over
 // bytes the broker does not hold. A live write that completes while the
 // replay sends the older value used to leave the broker on the old value
 // and the gate claiming the new one, so Home Assistant showed the old state
@@ -121,7 +121,7 @@ func TestStateRepublishNeverGatesBytesTheBrokerLacks(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got, ok := f.retainedText(name); ok && got != "" {
-			t.Fatalf("the replay restored an evicted value: broker holds %q (HQ-P1-conc-200)", got)
+			t.Fatalf("the replay restored an evicted value: broker holds %q", got)
 		}
 	})
 
@@ -240,7 +240,7 @@ func TestRuntimeRepublishNeverGatesBytesTheBrokerLacks(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got, ok := f.retainedText(name); ok && got != "" {
-			t.Fatalf("the replay restored a retracted config: broker holds %q (HQ-P1-conc-200)", got)
+			t.Fatalf("the replay restored a retracted config: broker holds %q", got)
 		}
 	})
 }

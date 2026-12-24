@@ -68,8 +68,7 @@ func ParseSet(payload []byte) (SetValue, error) {
 	}
 	// One pass over the top level for `val` (the last one wins, as a decode
 	// into a map would have it), with no map and no copy of the other keys:
-	// the payload is a peer's and may be as large as the packet limit
-	// (HQ-P2-bound-04).
+	// the payload is a peer's and may be as large as the packet limit.
 	val, ok := topLevelMember(trimmed, "val")
 	if !ok {
 		return SetValue{Params: json.RawMessage(bytes.Clone(trimmed))}, nil
@@ -181,9 +180,9 @@ type SetHandler func(ctx context.Context, cmd Command, v SetValue)
 // is the router-wide one. cmd.Payload stays as received.
 //
 // An empty payload never reaches the handler (logged at debug), nor does
-// malformed JSON, which is a rejected request and logged at warn with its
-// topic and payload as spec §3.3 requires. Everything else about the route —
-// registration rules, the retained drop, the worker — is [CommandRouter.Handle].
+// malformed JSON, which is a rejected request: a warn line naming topic and
+// payload, per spec §3.3. Everything else about the route — registration
+// rules, the retained drop, the worker — is [CommandRouter.Handle].
 func (r *CommandRouter) HandleSet(filter string, handler SetHandler) error {
 	if handler == nil {
 		return fmt.Errorf("%w: nil handler for %q", ErrInvalidFilter, filter)
@@ -219,8 +218,8 @@ func (r *CommandRouter) parseSet(cmd Command) (SetValue, bool) {
 	case err == nil:
 		return v, true
 	case errors.Is(err, ErrEmptySet):
-		// Under the rejection limiter: the topic is the publisher's, as is
-		// the rate (HQ-P2-bound-01).
+		// Under the rejection limiter: the topic is the publisher's, as is the
+		// rate.
 		if n, ok := r.rejected.tick(); ok {
 			r.log.Debug("publisher.command.empty_set", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
 		}

@@ -12,7 +12,7 @@ import (
 
 // topLevelMember must find what a decode into a map finds — the last `val`
 // of the top level, keys compared after unescaping — for every valid
-// object: it replaced that decode (HQ-P2-bound-04).
+// object.
 func FuzzTopLevelMemberMatchesAMapDecode(f *testing.F) {
 	for _, s := range []string{
 		`{"val":1}`, `{"a":{"val":2},"val":"x"}`, `{"val":1,"val":2}`, `{"val":true}`,
@@ -38,8 +38,8 @@ func FuzzTopLevelMemberMatchesAMapDecode(f *testing.F) {
 }
 
 // ParseSet's work on an object of many keys is bounded by the input, not
-// by a map of every key: before the fix a 1 MiB object of distinct keys
-// allocated about 14 MiB per call.
+// by a map of every key: such a map costs about 14 MiB per call for a 1 MiB
+// object of distinct keys.
 func TestParseSetDoesNotDecodeEveryKey(t *testing.T) {
 	var buf bytes.Buffer
 	buf.WriteByte('{')

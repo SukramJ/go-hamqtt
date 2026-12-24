@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -85,10 +86,9 @@ type Context interface {
 	//
 	// The arguments are what make [model.Description.NameKey] usable for a
 	// parameterised name. Without them a name like "Connectivity {iface}"
-	// had to be resolved by the consumer and handed over as a literal
-	// [model.Description.Name], so the key never reached the model and
-	// nothing downstream could render it in another language — measured on
-	// two entity families of the first full consumer. A nil map is the
+	// would have to be resolved by the consumer and handed over as a literal
+	// [model.Description.Name], and nothing downstream could render it in
+	// another language. A nil map is the
 	// unparameterised case and must behave exactly as the one-argument form
 	// did.
 	Translate(key string, args map[string]string) string
@@ -162,9 +162,9 @@ var boolPlatforms = map[hacatalog.Platform]bool{
 
 // ValueTemplate is the Jinja template that reads a value out of the envelope.
 //
-// The `is defined` guard is not decoration: Home Assistant renders the template
-// against a retained payload at subscribe time, and an entity whose topic has
-// never been published would otherwise log a template error on every restart.
+// The `is defined` guard is not decoration: Home Assistant sets `value_json`
+// only for a payload that parses as JSON (helpers/template/__init__.py:691-707),
+// so without it an empty or plain-text payload is a template error in its log.
 const ValueTemplate = `{% if value_json is defined and value_json.value is not none %}{{ value_json.value }}{% endif %}`
 
 // AvailabilityTemplate reads the availability flag out of the same envelope.
@@ -198,8 +198,7 @@ type Builder interface {
 //
 // Enrichers run before this, on the Description, so the whole chain from
 // catalog default to operator override to platform builder to escape hatch is
-// one ordered sequence with no special cases. The reference implementation had
-// two builder interfaces with opposite precedence; that is what this replaces.
+// one ordered sequence with no special cases.
 //
 // Suppression is applied here: entities named by a [model.Suppressor] are left
 // out of the bundle. Their datapoints keep publishing, because the suppressing
@@ -387,8 +386,7 @@ func renderComponent(ctx Context, dev *model.Device, e model.Entity) (Component,
 	// `optimistic` is declared by 17 of the 32 platforms — switch, select,
 	// text and number among them, but not sensor or binary_sensor — so it is
 	// description vocabulary with a platform gate rather than a Builder's
-	// job. Eight measured hub entities set it after rendering for want of
-	// this projection.
+	// job.
 	if accepts["optimistic"] {
 		comp.Optimistic = desc.Optimistic
 	}
@@ -397,8 +395,7 @@ func renderComponent(ctx Context, dev *model.Device, e model.Entity) (Component,
 	// select, number, text, switch and siren among them, but not climate,
 	// cover, light or water_heater, which spell a template per role. So it is
 	// description vocabulary with a platform gate, like `optimistic`, rather
-	// than a Builder's job: two measured planes opened a builder for this one
-	// key alone.
+	// than a Builder's job.
 	if accepts["command_template"] {
 		comp.CommandTemplate = desc.CommandTemplate
 	}
@@ -510,7 +507,7 @@ func deviceInfo(dev *model.Device, lang string) DeviceInfo {
 		ConfigurationURL: dev.ConfigURL,
 	}
 	// A zero identifier (no value) names nothing: listed, it would read
-	// `serial:` and key every such device on one string (HQ-P1-api-162).
+	// `serial:` and key every such device on one string.
 	for _, id := range dev.Identity.IDs {
 		if id.Value != "" {
 			info.Identifiers = append(info.Identifiers, id.String())
@@ -582,17 +579,12 @@ func platformAccepts(p hacatalog.Platform) (map[string]bool, error) {
 // config: the same component a bundle carries, plus the device and origin
 // blocks the per-entity form repeats in every config.
 //
-// It exists because CLAUDE.md's "device-based discovery only" was decided
-// before this module had a consumer, and the first full consumer publishes
-// the other form. That is not a preference it can revise: its retained
-// configs are already on brokers, Home Assistant refuses a bundle while a
-// per-entity config for the same entity is still retained, and moving an
-// established fleet across is a migration with a measured ordering hazard
-// (openccu-loom ADR 0070, amendment of 2026-09-10). A module whose only
-// output is the form its consumer cannot publish forces that consumer to
-// call [Render], throw the bundle away, pull the components back out of the
-// map and re-stamp the frame — post-processing the pipeline, which is the
-// pattern the extraction exists to remove.
+// It exists for a consumer whose fleet is already published in that form.
+// Its retained configs are on brokers, Home Assistant keeps an entity bound to
+// the topic it was discovered on and ignores a config for it from another
+// (components/mqtt/entity.py:1363-1398), and moving an established fleet
+// across is a migration in which the order of the steps matters (openccu-loom
+// ADR 0070, amendment of 2026-09-10).
 //
 // The bundle path is unchanged and remains the recommendation for a new
 // consumer: one retained document per device, updated atomically, instead of
@@ -604,9 +596,7 @@ func platformAccepts(p hacatalog.Platform) (map[string]bool, error) {
 // Both are needed and they are not the same need: a per-entity consumer
 // reads the platform to name the topic segment it publishes under, and Home
 // Assistant declares the key on no platform and would drop it from the
-// payload. An earlier version cleared the field here, which made three
-// measured consumers set it again immediately afterwards — a hatch whose
-// only job was to undo the pipeline.
+// payload.
 func RenderComponent(ctx Context, dev *model.Device, e model.Entity, origin Origin) (Component, error) {
 	if dev == nil || !dev.Identity.Valid() {
 		return Component{}, fmt.Errorf("discovery: device has no identity")
@@ -631,9 +621,7 @@ func RenderComponent(ctx Context, dev *model.Device, e model.Entity, origin Orig
 //
 // It exists for the middle of a migration. A consumer moving one plane at a
 // time still harvests its device blocks the old way, and needs a
-// [model.Device] to render the new way; without this, each plane writes the
-// same converter under a different name — two measured planes did exactly
-// that before this existed.
+// [model.Device] to render the new way.
 //
 // The identifier is taken verbatim, with no namespace, because that is how
 // an existing fleet's identifiers survive — see [model.Identifier.String].

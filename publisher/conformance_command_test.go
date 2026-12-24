@@ -67,9 +67,9 @@ func (cf *commandFleet) forget() {
 	cf.mu.Unlock()
 }
 
-// TestConformanceEveryAdvertisedCommandTopicIsRouted pins the invariant the
-// task of this harness names first: the `command_topic` a config advertises is
-// the topic the command plane actually subscribes.
+// TestConformanceEveryAdvertisedCommandTopicIsRouted pins the first invariant
+// of the command plane: the `command_topic` a config advertises is the topic
+// the plane actually subscribes.
 //
 // A mismatch is invisible in unit tests on either side. The discovery plane
 // asserts it rendered what its Context returned; the router asserts it
@@ -117,9 +117,8 @@ func TestConformanceEveryAdvertisedCommandTopicIsRouted(t *testing.T) {
 //
 // [CommandRouter.Route] answers from the route table; this publishes on the
 // advertised topic and waits for the handler, so the subscription really is on
-// the wire and the wildcards really carry the coordinate a handler needs. The
-// measured consumer recovered that coordinate by splitting the topic itself at
-// thirteen call sites, and two of its confirmed defects were index arithmetic.
+// the wire and the wildcards really carry the coordinate a handler needs, so
+// that no consumer has to split the topic itself.
 func TestConformanceCommandReachesItsHandlerThroughTheBroker(t *testing.T) {
 	cf := newCommandFleet(t)
 	ctx := context.Background()
@@ -160,19 +159,15 @@ func TestConformanceCommandReachesItsHandlerThroughTheBroker(t *testing.T) {
 // The broker has no notion of "my own message": it fans every publish out to
 // every matching subscription, the publisher's included, with the retain flag
 // clear because live routing is not a retained replay. So a topic this process
-// writes that any command filter matches is the process commanding itself.
-// In the measured case a program entity's state was mirrored onto the topic
-// its trigger arrived on, and every state publish executed the program — on
-// every boot, on every rediscovery, for every program in the house. The only
-// signal was the programs running.
+// writes that any command filter matches is the process commanding itself. A
+// program entity whose state is mirrored onto the topic its trigger arrives
+// on would execute the program on every state publish, with the program
+// running as the only signal.
 //
 // The topic list is assembled from what actually went on the wire rather than
 // from the document alone, because the document is only half the surface: the
 // bridge status topic, the device document's own config topic and anything a
-// consumer publishes outside its entities are all echo candidates too. It is
-// also wider than the documented input on purpose — [BundleStateTopics] omits
-// the availability list, so a consumer following the doc comment verbatim
-// would check every state topic and no availability topic.
+// consumer publishes outside its entities are all echo candidates too.
 func TestConformanceNothingThisProcessPublishesIsRoutedBack(t *testing.T) {
 	cf := newCommandFleet(t)
 	ctx := context.Background()
@@ -212,8 +207,8 @@ func TestConformanceNothingThisProcessPublishesIsRoutedBack(t *testing.T) {
 // names a subset passes the second.
 //
 // The surface is assembled by [commandFleet.readingSurface] rather than by
-// [BundleStateTopics], which omits the availability list — see
-// TestConformanceBundleStateTopicsOmitsTheAvailabilityList.
+// [BundleStateTopics], so the two extractions check each other — see
+// TestConformanceBundleStateTopicsReportsTheAvailabilityList.
 func TestConformanceTheDocumentsReadingSurfaceIsTheProcessesWritingSurface(t *testing.T) {
 	cf := newCommandFleet(t)
 	ctx := context.Background()
@@ -311,10 +306,9 @@ func TestConformanceReconnectRestoresSubscriptionsWithDiscoveryAndState(t *testi
 //
 // A command topic is not supposed to carry a retained payload — Home Assistant
 // never publishes one — but somebody's `mosquitto_pub -r` does, and then the
-// broker replays it to the router on every single (re)subscribe. The consumer
-// that allowed it re-issued the previous run's last write on every daemon
-// restart and on every reconnect, which from the outside reads as a device
-// turning itself on. It is a cross-plane invariant because the retained replay
+// broker replays it to the router on every single (re)subscribe. Acting on it
+// would re-issue an old write on every daemon restart and on every reconnect,
+// which from the outside reads as a device turning itself on. It is a cross-plane invariant because the retained replay
 // arrives in exactly the same window as the discovery and state replays the
 // other three planes are performing, which is when nobody is looking at the
 // command plane.
@@ -347,11 +341,10 @@ func TestConformanceARetainedCommandDoesNotFireOnResubscribe(t *testing.T) {
 // read: the top-level `*_topic` keys plus the entries of each component's
 // availability list.
 //
-// Assembled here rather than taken from [BundleStateTopics] because that
-// function walks only the top level of a component body, and the availability
-// topics of a device-based document are not there — they are objects inside an
-// `availability` array. See
-// TestConformanceBundleStateTopicsOmitsTheAvailabilityList.
+// The availability topics are objects inside an `availability` array of a
+// component body; they are read here from the rendered component and not only
+// from [BundleStateTopics], which
+// TestConformanceBundleStateTopicsReportsTheAvailabilityList checks.
 func (cf *commandFleet) readingSurface() []string {
 	cf.t.Helper()
 	seen := map[string]bool{}
@@ -376,26 +369,18 @@ func (cf *commandFleet) readingSurface() []string {
 	return out
 }
 
-// TestConformanceBundleStateTopicsOmitsTheAvailabilityList records a gap the
-// two planes only have together.
+// TestConformanceBundleStateTopicsReportsTheAvailabilityList pins a promise
+// the two planes only keep together.
 //
-// [StateTopics] documents its result as "every `*_topic` key that is not a
-// command topic, availability and JSON attributes included", and
-// [CommandRouter.CheckDisjoint] documents [BundleStateTopics] as the input to
-// pass it at boot. That promise used to break on exactly the availability
-// half: `StdContext` renders availability as a LIST of objects under the
-// `availability` key, and the extraction walked only the top level of a
-// component body, where `availability` is neither a `*_topic` key nor a
-// string. The legacy single-topic `availability_topic` form was picked up;
-// the list form -- the only form this module's discovery pipeline produces
-// -- was not.
+// [StateTopics] returns every topic key that is not a command topic,
+// availability included, and [BundleStateTopics] is the input
+// [CommandRouter.CheckDisjoint] is given at boot. `StdContext` renders
+// availability as a LIST of objects under the `availability` key, which is
+// neither a `*_topic` key nor a string, so an extraction of the top level of
+// a component body alone would miss it.
 //
-// What it cost, and why this test is worth its length: a consumer following
-// the doc comment verbatim ran CheckDisjoint over every state topic and no
-// availability topic, so a command filter overlapping an availability topic
-// passed the boot check. The echo was then a command issued on every
-// availability flip -- the same defect the guard exists to catch, at the one
-// moment, a device dropping off the bus, when nobody is reading the logs.
+// Then a command filter overlapping an availability topic would pass the boot
+// check, and the echo would be a command issued on every availability flip.
 func TestConformanceBundleStateTopicsReportsTheAvailabilityList(t *testing.T) {
 	cf := newCommandFleet(t)
 	ctx := context.Background()

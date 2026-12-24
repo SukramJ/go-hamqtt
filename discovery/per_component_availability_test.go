@@ -18,16 +18,13 @@ import (
 // One measured consumer publishes a two-level, list-form, `availability_mode:
 // all` availability where the split is *per entity* — 128 of its configs gated
 // on the bridge alone, 187 on the bridge and the object — and where the second
-// level is the object's own state topic read through a `value_template`,
-// rather than a dedicated availability topic. Both halves of that were open
-// questions. These tests answer them against the model as it stands, so a
-// design step has measured ground rather than an assumption.
-//
-// The answers: availability is per-entity vocabulary, not per-device, so the
-// split needs no new type; `value_template` is on [AvailabilityEntry] and
-// [StdContext] already emits one for [model.LevelSelf]; and a consumer whose
-// entries must be spelled some other way overrides [Context.Availability],
-// which is an interface method for exactly that reason.
+// level is the object's own state topic read through a `value_template`, rather
+// than a dedicated availability topic. The model expresses both halves:
+// availability is per-entity vocabulary, not per-device, so the split needs no
+// new type; `value_template` is on [AvailabilityEntry] and [StdContext] already
+// emits one for [model.LevelSelf]; and a consumer whose entries must be spelled
+// some other way overrides [Context.Availability], which is an interface method
+// for exactly that reason.
 
 func availEntity(key, addr string, av model.Availability) *model.Basic {
 	return &model.Basic{

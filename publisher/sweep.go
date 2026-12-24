@@ -17,7 +17,7 @@ import (
 // was given.
 //
 // Refusing is the whole safety property. A discovery prefix is shared: a
-// parallel zigbee2mqtt or ESPHome deployment publishes its retained configs
+// parallel zigbee2mqtt deployment, for one, publishes its retained configs
 // into the same tree, and a sweep that judged everything it saw against one
 // consumer's declared set would clear every entity of every other
 // integration on the broker. There is no sane default for "mine", so the
@@ -36,60 +36,53 @@ type SweepRequest struct {
 	// in practice a node-id namespace check. Required; see
 	// [ErrSweepUnscoped].
 	//
-	// An Owns written before v0.29.0 is worth re-reading, and especially
-	// one that does not look at [ConfigTopic.NodeID]. Since v0.29.0
-	// [ParseConfigTopic] also accepts the node-id-less three-segment form,
-	// so a predicate that decides on the platform or the object id alone
-	// now judges a class of topics it was never shown — and it is a
-	// populated class: Tasmota publishes exactly that shape into a shared
-	// discovery tree. A predicate that scopes on the node id is unaffected,
-	// because that form parses with an empty one and such a predicate
-	// declines it.
+	// An Owns written before v0.29.0 is worth re-reading, and especially one
+	// that does not look at [ConfigTopic.NodeID]. Since v0.29.0
+	// [ParseConfigTopic] also accepts the node-id-less three-segment form, so
+	// a predicate that decides on the platform or the object id alone now
+	// judges a class of topics it was never shown — and other writers in a
+	// shared discovery tree do publish that shape. A predicate that scopes on
+	// the node id is unaffected, because that form parses with an empty one
+	// and such a predicate declines it.
 	//
 	// It is called from the transport's read loop, so it must be cheap and
 	// must not publish.
 	//
-	// A predicate is the wider of the two ownership rules this type offers
-	// and the only one that can clear an orphan left by an EARLIER process.
-	// It is also the one that has to be got right: see [SweepRequest.SelfClaimed]
-	// for the rule that cannot be got wrong, and for the measured cost of
-	// getting this one wrong.
+	// A predicate is the wider of the two ownership rules this type offers and
+	// the only one that can clear an orphan left by an EARLIER process. It is
+	// also the one that has to be got right: see [SweepRequest.SelfClaimed]
+	// for the rule that cannot be got wrong, and for the cost of getting this
+	// one wrong.
 	Owns func(t ConfigTopic) bool
 
 	// SelfClaimed scopes the pass to the retained config topics THIS
 	// process has published — [Runtime.Claimed] — and it satisfies
 	// [ErrSweepUnscoped] on its own.
 	//
-	// It is the ownership rule that is safe by construction rather than by
-	// a predicate being written correctly, and the difference is measured
-	// in deleted entities. Every consumer that keyed ownership on a payload
-	// field keyed it on `state_topic` under its own root, and `button` and
-	// `climate` payloads carry no `state_topic` at all: 24 of 264 configs
-	// for one consumer (14 climate, 10 button), 20 of 687 for another, 39
-	// of 9996 for a third. Where the missing field let the rule collapse to
-	// a shared namespace prefix, a sibling instance's entities were deleted
-	// from a live Home Assistant — proven by driving the sweep, and
-	// invisible to every test that asked the predicate instead. The rule
-	// the audit derived is that when the keyed field is absent, what
-	// remains must still be instance-specific; a claim list is the only
-	// shape where that holds by construction, because having published a
-	// topic is the one fact about it no sibling can forge and no payload
-	// can be made to carry.
+	// It is the ownership rule that is safe by construction rather than by a
+	// predicate being written correctly. A rule keyed on a payload field fails
+	// where the field is absent: `button` and `climate` payloads carry no
+	// `state_topic`, and a rule that then falls back to a shared namespace
+	// prefix deletes a sibling instance's entities from a live Home Assistant.
+	// When the keyed field is absent, what remains must still be
+	// instance-specific; a claim list is the only shape where that holds by
+	// construction, because having published a topic is the one fact about it
+	// no sibling can forge and no payload can be made to carry.
 	//
 	// What it buys, precisely: a topic is owned when this process published
-	// it, and a retracting pass clears the owned topics it no longer
-	// declares — an entity dropped at runtime, or a retraction the broker
-	// never applied. What it does NOT buy, and this is not a gap to work
-	// around: a config left behind by an EARLIER run of this daemon is not
-	// cleared, because from the wire it is indistinguishable from a sibling
-	// instance's live entity. A consumer that needs those cleared and can
-	// prove ownership from the topic — a node-id namespace no other writer
-	// shares — states [SweepRequest.Owns] instead and accepts that it is
-	// then responsible for the proof. A consumer that cannot prove it, like
-	// one whose second console publishes byte-identical topics, unique ids,
-	// availability topics AND state topics, reports the leftovers rather
-	// than clearing them: run [SweepRequest.ReportOnly] with a wide Owns,
-	// log [SweepResult.Unclaimed], and leave the retraction to an operator.
+	// it, and a retracting pass clears the owned topics it no longer declares
+	// — an entity dropped at runtime, or a retraction the broker never
+	// applied. What it does NOT buy, and this is not a gap to work around: a
+	// config left behind by an EARLIER run of this daemon is not cleared,
+	// because from the wire it is indistinguishable from a sibling instance's
+	// live entity. A consumer that needs those cleared and can prove ownership
+	// from the topic — a node-id namespace no other writer shares — states
+	// [SweepRequest.Owns] instead and accepts that it is then responsible for
+	// the proof. A consumer that cannot prove it, because two of its instances
+	// may publish identical topics and unique ids, reports the leftovers
+	// rather than clearing them: run [SweepRequest.ReportOnly] with a wide
+	// Owns, log [SweepResult.Unclaimed], and leave the retraction to an
+	// operator.
 	//
 	// Setting both is legal and means both must agree, which only ever
 	// narrows the pass.
@@ -104,19 +97,15 @@ type SweepRequest struct {
 	// retracting pass would have cleared in [SweepResult.Unclaimed], and
 	// not one message goes out.
 	//
-	// It exists because looking and clearing were one act, and that
-	// coupling blocked a migration outright. openccu-loom PR #797 tried
-	// it: its one-off scrub has to run BEFORE the first snapshot, because
-	// the retraction is what makes Home Assistant forget a stale
-	// `unique_id` and the snapshot that follows re-announces under the
-	// corrected one. At that moment this runtime's claim set is empty, so
-	// an [Owns] wide enough for [Inspect] to see anything makes the
-	// ordinary pass judge the entire retained discovery fleet an orphan and
-	// delete it — the exact hazard [Runtime.Sweep] warns about. Running it
-	// after the snapshot finds nothing, because the retained payload is by
-	// then already the corrected one. That consumer therefore kept a second
-	// hand-rolled broker snapshot beside this one, purely because the
-	// library could not be asked to report without acting.
+	// It exists for the pass that has to run BEFORE the first snapshot: a
+	// one-off scrub of stale `unique_id`s must retract first, because the
+	// retraction is what makes Home Assistant forget the old id, and the
+	// snapshot that follows re-announces under the new one. At that moment
+	// this runtime's claim set is empty, so an [Owns] wide enough for
+	// [Inspect] to see anything would make a retracting pass judge the entire
+	// retained discovery fleet an orphan and delete it — the hazard
+	// [Runtime.Sweep] warns about. After the snapshot the pass finds nothing,
+	// because the retained payload is by then the new one.
 	//
 	// This is the pass that is safe before the first publish, and the
 	// ordinary one explicitly is not. It is also the one mode in which a
@@ -173,12 +162,11 @@ type SweepResult struct {
 	// Owned lists those same topics, in arrival order.
 	//
 	// A caller doing its own judging needs the list it judged, not just its
-	// size. It is EVERY owned topic, the ones this process claims included,
-	// so it is not the list to retract — [Unclaimed] is. Retracting this
-	// one clears the live fleet: `Retract(res.Owned...)` is the composition
-	// that cleared 29 live configs in a sibling repo, and it is harmless
-	// only in the documented pre-publish case where the claim set is still
-	// empty and the two lists are therefore the same.
+	// size. It is EVERY owned topic, the ones this process claims included, so
+	// it is not the list to retract — [Unclaimed] is. Retracting this one
+	// clears the live fleet: `Retract(res.Owned...)` does exactly that, and it
+	// is harmless only in the documented pre-publish case where the claim set
+	// is still empty and the two lists are therefore the same.
 	//
 	// It is filled on both kinds of pass. On a retracting pass, Owned minus
 	// Retracted is NOT what this process still claims: a retraction that
@@ -188,13 +176,10 @@ type SweepResult struct {
 	// Unclaimed lists the owned topics this process does not claim — what a
 	// retracting pass would clear — in arrival order.
 	//
-	// It exists because [SweepRequest.ReportOnly] could not report. The
-	// pass computed exactly this list, logged its length at Debug and threw
-	// it away, so the one mode whose entire output IS the result had
-	// nothing to hand back and the only list on offer was [Owned], which
-	// includes the entities the consumer is publishing right now. A caller
-	// that means to act on a report-only pass retracts these, after the
-	// pass returns, with [Runtime.Retract].
+	// It is what a [SweepRequest.ReportOnly] pass is run for: [Owned] includes
+	// the entities the consumer is publishing right now. A caller that means
+	// to act on a report-only pass retracts these, after the pass returns,
+	// with [Runtime.Retract].
 	//
 	// On a retracting pass it is the verdict the window reached and
 	// [Retracted] is what the retraction loop then managed: a topic claimed
@@ -212,8 +197,7 @@ type SweepResult struct {
 // A retained config outlives the build that wrote it. Drop an entity from a
 // consumer's emit set and the broker keeps handing Home Assistant the old
 // payload forever, which re-creates the entity as a permanently unavailable
-// phantom on every integration restart. Before this existed, operators ran a
-// shell script by hand.
+// phantom on every integration restart.
 //
 // The mechanism is a short snapshot subscription over the config topics
 // under the prefix (`<prefix>/+/+/config` and `<prefix>/+/+/+/config`): every
@@ -222,14 +206,13 @@ type SweepResult struct {
 // what this process has claimed. Anything owned and unclaimed is a leftover
 // and gets retracted.
 //
-// Ordering matters twice, and both are measured rather than chosen:
+// Ordering matters twice:
 //
 //   - Run it AFTER the boot snapshot has published, not before. The
 //     comparison is against what this process declared, so a sweep that runs
-//     while a plane has not published yet judges that plane's entire fleet to
-//     be orphans and deletes it — once per boot, with nothing left to
-//     re-declare it. That is how a consumer lost its whole security plane on
-//     every restart, automations and dashboard cards included.
+//     while a plane has not published yet judges that plane's entire fleet
+//     to be orphans and deletes it — once per boot, with nothing left to
+//     re-declare it.
 //   - Run it BEFORE publishing the other discovery form, if a consumer is
 //     migrating between them. Home Assistant refuses the new form while the
 //     old one is retained (see [Runtime.PublishBundle]), and the sweep would
@@ -330,14 +313,14 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 	}
 	mu.Unlock()
 
-	// What the window saw is returned even when it ended badly, which is
-	// the whole value of a failed pass. The snapshot reports the caller's
-	// context ending as an error even after a full window has run, and a
-	// boot context that expires on the window boundary used to take the
-	// entire result with it — for a [SweepRequest.ReportOnly] pass, whose
-	// only output IS the result, that is everything the pass was for. The
-	// error is still returned and still governs: a caller that acts on a
-	// partial list is choosing to, with the error in hand to say so.
+	// What the window saw is returned even when it ended badly, which is the
+	// whole value of a failed pass. The snapshot reports the caller's context
+	// ending as an error even after a full window has run, and a boot context
+	// that expires on the window boundary would take the entire result with it
+	// — for a [SweepRequest.ReportOnly] pass, whose only output IS the result,
+	// that is everything the pass was for. The error is still returned and
+	// still governs: a caller that acts on a partial list is choosing to, with
+	// the error in hand to say so.
 	if err != nil {
 		return result, err
 	}
@@ -364,14 +347,13 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		// has made it live again. Retracting it would delete an entity that
 		// exists.
 		//
-		// The re-check, the stamp and the in-flight mark are one step under
-		// mu, and a publish of t waits for the mark: a document published
-		// beside the retraction reaches the broker after it, and the settle
-		// below cannot drop what that publish records (HQ-P2-conc-100).
+		// The re-check, the stamp and the in-flight mark are one step under mu,
+		// and a publish of t waits for the mark: a document published beside the
+		// retraction reaches the broker after it, and the settle below cannot drop
+		// what that publish records.
 		r.mu.Lock()
 		// A birth replay's re-retraction of t marks it too
-		// ([Runtime.settleReplay]); one mark per topic, so this one waits
-		// for it (pre-merge PM-03).
+		// ([Runtime.settleReplay]); one mark per topic, so this one waits for it.
 		if err := r.awaitRetractionLocked(ctx, t); err != nil {
 			r.mu.Unlock()
 			break
@@ -453,14 +435,13 @@ func (r *Runtime) claimsLocked(topic string) bool {
 // cancelled context, a failed subscribe and a broker that refuses the
 // UNSUBSCRIBE included.
 //
-// Both halves matter and both used to be missing in the reference
-// implementation. A one-shot boot pass over a broad wildcard whose handler
-// closes over a growing worklist keeps that worklist alive for the rest of
-// the process if the subscription is left installed — and a client that
-// replays its subscriptions on reconnect carries it across the very broker
-// restart that stranded it. The gate bounds the damage when the teardown
-// itself fails: the handler stays registered but stops accumulating once its
-// window has closed.
+// Both halves matter. A one-shot boot pass over a broad wildcard whose
+// handler closes over a growing worklist keeps that worklist alive for the
+// rest of the process if the subscription is left installed — and a client
+// that replays its subscriptions on reconnect carries it across the very
+// broker restart that stranded it. The gate bounds the damage when the
+// teardown itself fails: the handler stays registered but stops accumulating
+// once its window has closed.
 //
 // The caller holds the snapshot slot; see [Runtime.Sweep].
 func (r *Runtime) snapshot(
@@ -544,8 +525,7 @@ const snapshotReserve = 2 * time.Second
 //
 // The slot is a one-place channel rather than a mutex so that giving up
 // costs nothing: a waiter whose context ends simply stops waiting, and no
-// goroutine is left behind to take and hand back a lock it no longer wants
-// (HQ-P2-bound-105).
+// goroutine is left behind to take and hand back a lock it no longer wants.
 func (r *Runtime) acquireSweepSlot(ctx context.Context) bool {
 	select {
 	case r.sweepSlot <- struct{}{}:
@@ -568,13 +548,14 @@ func (r *Runtime) releaseSweepSlot() { <-r.sweepSlot }
 // levels below the prefix, ending in `config`), each exactly once, and
 // neither matches [BirthTopic].
 //
-// Not `<prefix>/#`. Every subscription of the runtime is unstamped and on one
-// client, and go-mqtt hands an identifier-less PUBLISH to every unstamped
-// subscription whose filter matches it (go-mqtt v1.9.0 pump.go:906-923): the
-// broker's retained replay for a `<prefix>/#` window included
-// `<prefix>/status`, so a retained birth reached [Runtime.WatchBirth]'s
-// handler on every pass and started a full replay each time. The two shapes
-// also carry less of the unrelated traffic under the prefix.
+// Not `<prefix>/#`. Every subscription of the runtime is unstamped and on
+// one client, and go-mqtt hands an identifier-less PUBLISH to every
+// unstamped subscription whose filter matches it (go-mqtt v1.9.1
+// pump.go:907-924): the broker's retained replay for a `<prefix>/#` window
+// would include `<prefix>/status`, so a retained birth would reach
+// [Runtime.WatchBirth]'s handler on every pass and start a full replay each
+// time. The two shapes also carry less of the unrelated traffic under the
+// prefix.
 func configFilters(prefix string) []string {
 	p := topicPrefix(prefix)
 	return []string{p + "+/+/config", p + "+/+/+/config"}

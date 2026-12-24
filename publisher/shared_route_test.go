@@ -25,7 +25,7 @@ func (n *noLocalRecorder) SubscribeNoLocal(ctx context.Context, filter string, q
 }
 
 // TestRouterSubscribesASharedRouteWithoutNoLocal: the router asks for No
-// Local on every other route, never on a shared one (HQ-P1-api-07).
+// Local on every other route, never on a shared one.
 func TestRouterSubscribesASharedRouteWithoutNoLocal(t *testing.T) {
 	t.Parallel()
 	tr := &noLocalRecorder{fakeTransport: newFake()}

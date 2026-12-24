@@ -1,0 +1,14 @@
+# path	work	reason
+.claude/	-	configuration of a tool
+*.md	-	a page has no head
+.gitattributes	-	a list of patterns
+.github/CODEOWNERS	-	configuration of a service
+.gitignore	-	a list of patterns
+AUTHORS	-	the list the heads name
+LICENSE	-	the licence text
+licenses/	-	licence texts of others, verbatim
+go.mod	-	written by the go command
+script/headercheck/*.tsv	-	a list a check reads
+go.sum	-	written by the go command
+discovery/testdata/validate_verdicts.golden	-	written by a test
+script/citecheck/citations.tsv	-	written by script/citecheck: names, lines and digests of the cited places

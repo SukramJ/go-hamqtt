@@ -18,7 +18,7 @@
 // "gr_e". The expansion is this module's convention, the family's
 // (openccu-loom's), not Home Assistant's: core's own slugify
 // (homeassistant/util/__init__.py:39-44 at 2026.12.2) calls python-slugify
-// 9.2.0 (package_constraints.txt:67), which folds the umlauts and writes
+// 9.2.0 (package_constraints.txt:69), which folds the umlauts and writes
 // "grosse".
 //
 // [SmartHome] is the one layout this package ships with a topic schema of its
@@ -249,9 +249,7 @@ func unsafeRune(r rune) bool {
 // transliterations are the multi-character expansions of this module's
 // convention (the family's; Home Assistant's own slugify folds "Größe" to
 // "grosse" instead, see the package doc). They must run before the general
-// fold, or "ü" would become "_" and "Größe" would slug to "gr_e" — which is
-// exactly the defect one of the consuming bridges shipped by omitting this
-// step.
+// fold, or "ü" would become "_" and "Größe" would slug to "gr_e".
 var transliterations = strings.NewReplacer(
 	"ä", "ae", "ö", "oe", "ü", "ue",
 	"Ä", "ae", "Ö", "oe", "Ü", "ue",
@@ -270,8 +268,8 @@ var transliterations = strings.NewReplacer(
 // trimmed. The hyphen is preserved — see the case below.
 //
 // An input that reduces to nothing yields "x" rather than an empty string,
-// because an empty segment would produce a malformed discovery topic that
-// Home Assistant silently ignores.
+// because an empty segment would produce a discovery topic that Home Assistant
+// refuses with a warning (components/mqtt/discovery.py:604-613).
 //
 // Slug is lossy and not injective. Every run of characters outside
 // [a-z0-9-] after transliteration folds into one `_`, so `a/b`, `a_b`,
@@ -285,10 +283,9 @@ var transliterations = strings.NewReplacer(
 // must make them distinct before calling it — [SlugID] does that for the
 // placeholder case.
 //
-// Slug's output is frozen byte for byte (owner decision 69): it is a node
-// id and part of a unique id in every consumer on the discovery defaults,
-// and Home Assistant has no migration for either. TestSlugIsUnchanged pins
-// it.
+// Slug's output is frozen byte for byte: it is a node id and part of a unique
+// id in every consumer on the discovery defaults, and Home Assistant has no
+// migration for either. TestSlugIsUnchanged pins it.
 func Slug(s string) string {
 	out, _ := slug(s)
 	return out

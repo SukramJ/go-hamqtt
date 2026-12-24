@@ -33,8 +33,7 @@ type ValidationError struct {
 	// says which is which.
 	Issues []string
 	// Warnings are the things Home Assistant accepts and then rewrites. They
-	// belong in a report but must not stop a publish — treating them as
-	// failures is how a validator earns the reputation that gets it muted.
+	// belong in a report but must not stop a publish.
 	Warnings []string
 }
 
@@ -106,9 +105,7 @@ func (e *ValidationError) Is(target error) bool {
 //
 // Validation before publishing is still the point. Home Assistant reports a
 // refused document or entity only in its own log, never on the wire, so an
-// invalid payload looks from the bridge exactly like one that worked. The
-// reference implementation published unvalidated, which is how a wrong micro
-// sign could cost entities without anyone learning why.
+// invalid payload looks from the bridge exactly like one that worked.
 func Validate(b *Bundle) error { return ValidateIgnoring(b, nil) }
 
 // ValidateIgnoring is [Validate] with a set of keys the consumer publishes on
@@ -227,47 +224,32 @@ func componentBody(comp Component) (map[string]any, error) {
 // identityKey is what Home Assistant actually keys entity uniqueness on, as
 // far as a bundle can observe it: the pair (platform, unique_id).
 //
-// The registry's index is a three-part key, not the `unique_id` alone.
-// `homeassistant/helpers/entity_registry.py` declares it as
-//
-//	self._index: dict[tuple[str, str, str], str] = {}
-//	...
-//	self._index[(entry.domain, entry.platform, entry.unique_id)] = entry.entity_id
-//
-// where — in the registry's vocabulary, which inverts the developer docs' —
-// `domain` is the entity component (`sensor`, `number`) and `platform` is the
-// integration (`mqtt`). `async_get_entity_id(domain, platform, unique_id)`,
-// `async_get_or_create`, the `deleted_entities` index and the unique-id-change
-// guard that raises "Unique id '%s' is already in use by '%s'" all consult that
-// same triple, as does `entity_platform.py`'s runtime check behind the familiar
-// "Platform %s does not generate unique IDs" error. The developer documentation
-// says the same thing in prose: "An entity is looked up in the registry based
-// on a combination of the platform type (for example, `light`), and the
-// integration name (domain) (for example, hue) and the unique ID of the
-// entity."
-//
-//   - https://github.com/home-assistant/core/blob/dev/homeassistant/helpers/entity_registry.py
-//   - https://github.com/home-assistant/core/blob/dev/homeassistant/helpers/entity_platform.py
-//   - https://developers.home-assistant.io/docs/entity_registry_index/
+// The registry's index is a three-part key, not the `unique_id` alone
+// (helpers/entity_registry.py:1141 at 2026.12.2): the entity component
+// (`sensor`, `number`), which the registry calls the domain; the integration
+// (`mqtt`), which it calls the platform; and the `unique_id`. A lookup takes the
+// three together (helpers/entity_registry.py:1420-1428), and so does the check
+// that ignores a second entity with an id already in use
+// (helpers/entity_platform.py:1048-1074).
 //
 // Every component in a bundle is published by the one `mqtt` integration, so
 // the integration half of the triple is constant and a bundle can only vary the
 // other two. A `sensor` and a `number` carrying the same `unique_id` therefore
 // index to two distinct keys and both register: that is not a collision, and
-// refusing it — as this validator did through v0.31.0 — is stricter than the
-// platform being modelled. One measured consumer publishes nine such pairs and
-// has done so in production for years.
+// refusing it, as this validator did through v0.31.0, is stricter than Home
+// Assistant.
 //
 // Two components sharing a platform *and* a `unique_id` really do collide, on
 // the registry's own terms, so that stays a blocking issue.
 //
 // Nothing in the MQTT integration narrows this further for the device-bundle
-// form. `components/mqtt/discovery.py` never mentions `unique_id` at all;
-// `DEVICE_DISCOVERY_SCHEMA`'s validation over `cmps` is `check_unique_id`, a
-// presence requirement; and the conflict behind "Received a conflicting MQTT
-// discovery message" is keyed on `(component, discovery_id)` and the discovery
-// topic, never on `unique_id`. The bundled path fans `cmps` out into per-
-// component configs that then travel the identical per-entity machinery.
+// form. The document schema only requires the id to be present
+// (components/mqtt/schemas.py:266-271); a config that arrives for a known
+// component on another topic is recognised by component and discovery id
+// (components/mqtt/entity.py:1363-1398); and the one check of its own on the
+// `unique_id`, against disabled entities, uses the same three parts
+// (components/mqtt/entity.py:192-217). A bundle's components are taken apart
+// into one config each and then handled as per-entity configs are.
 type identityKey struct {
 	platform string
 	uniqueID string
@@ -382,8 +364,7 @@ func validateKeys(issues *issueList, key, platform string, body map[string]any, 
 			// know. The union of the variants still says which keys could
 			// ever be legal, but it cannot say which are required: a light on
 			// the json schema would be told it is missing the template
-			// schema's command_on_template, which is exactly the false alarm
-			// that teaches a consumer to ignore the validator.
+			// schema's command_on_template.
 			allowed = map[string]hacatalog.SchemaKey{}
 			for _, v := range schema.Variants {
 				maps.Copy(allowed, v.Keys)
@@ -433,9 +414,8 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	options, hasOptions := body["options"]
 
 	// An issue here, but Home Assistant creates the entity and logs one
-	// warning (sensor/entity.py:547-572 at core 2026.12.2). This is the
-	// finding that made a consumer withhold every appliance's document;
-	// [Inspect] reports it as a warning.
+	// warning (sensor/entity.py:547-572 at core 2026.12.2); [Inspect] reports
+	// it as a warning.
 	if stateClass != "" && deviceClass != "" {
 		if allowed, known := relations.SensorDeviceClassStateClasses[deviceClass]; known {
 			if !slices.Contains(allowed, stateClass) {
@@ -449,9 +429,7 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 	// and cannot coexist with a state class or a unit.
 	//
 	// Sensor only. `select` *requires* options and declares no device_class at
-	// all, so applying this rule everywhere rejected every select ever built —
-	// and for a consumer that withholds an invalid bundle, one enum parameter
-	// would have silenced every entity of that device.
+	// all, so applying this rule everywhere would refuse every select.
 	if hasOptions && !isEmptyList(options) && platform == string(hacatalog.PlatformSensor) {
 		if deviceClass != "enum" {
 			issues.add("%s: options require device_class \"enum\", got %q", key, deviceClass)
@@ -466,9 +444,8 @@ func validateSensorRelations(issues *issueList, key, platform string, body map[s
 
 	// The silent rewrite. Home Assistant maps a handful of unit spellings
 	// through AMBIGUOUS_UNITS — most importantly the legacy micro sign U+00B5
-	// to U+03BC — in sensor/entity.py's
-	// __native_unit_of_measurement_compat (sensor/entity.py:436-448 at
-	// 2026.12.2), which is a `.get(unit, unit)`:
+	// to U+03BC — in __native_unit_of_measurement_compat
+	// (sensor/entity.py:436-448 at 2026.12.2), and passes any other through:
 	// it *accepts* the legacy spelling and rewrites it. So this is a warning,
 	// not an issue. Publishing the canonical spelling is still the right thing
 	// — it is what Home Assistant stores, so the two agree without a

@@ -77,10 +77,8 @@ func Bind(e Entity, role string) (Binding, bool) {
 
 // Command is one inbound instruction from Home Assistant.
 //
-// There is one inbound path, not two. The reference implementation had
-// commands and a separate service registry, and that duplication is what grew
-// the two contradictory discovery interfaces this model replaced with one — so
-// a service here is simply a button or a select entity with a [Commander].
+// There is one inbound path, not two: a service is a button or a select entity
+// with a [Commander], not an entry in a registry of its own.
 type Command struct {
 	// Entity is the entity the command addressed.
 	Entity Entity
@@ -105,9 +103,9 @@ type Command struct {
 // Commander handles inbound commands itself instead of letting the runtime
 // write the bound datapoint directly.
 //
-// Implement it when the mapping is not one-to-one: Home Assistant's climate
-// "off" mode is a power write, not a mode write, and only the entity knows
-// that.
+// Implement it when the mapping is not one-to-one: Home Assistant's climate has
+// "off" among its modes, many devices take it as a power write, and only the
+// entity knows that.
 type Commander interface {
 	Command(ctx context.Context, cmd Command) error
 }

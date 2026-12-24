@@ -25,9 +25,8 @@ func ownsNode(prefix string) func(ConfigTopic) bool {
 // document both go, an entity this process just published stays, and another
 // integration's tree is never touched.
 //
-// Matching only the per-entity form is the measured defect this pins against:
-// it made every device document invisible — never inspected, never cleared,
-// retained forever by a broker no consumer would ever claim it from again.
+// Matching only the per-entity form would make every device document
+// invisible — never inspected, never cleared, retained forever.
 func TestSweepRecognisesBothFormsAndSparesWhatWasPublished(t *testing.T) {
 	t.Parallel()
 	f := newFake()
@@ -93,7 +92,7 @@ func TestSweepRefusesWithoutAnOwnershipPredicate(t *testing.T) {
 }
 
 // TestSweepTakesItsSubscriptionDown pins the teardown. A one-shot boot pass
-// over `<prefix>/#` whose handler closes over a worklist keeps running on
+// over the config topics whose handler closes over a worklist keeps running on
 // the consumer's own publishes for the rest of the process if the
 // subscription is left installed — and a client that replays subscriptions
 // on reconnect carries it across the very broker restart that stranded it.
@@ -142,12 +141,11 @@ func TestSweepHonoursACancelledContext(t *testing.T) {
 	}
 }
 
-// TestSweepKeepsWhatTheWindowSawWhenTheContextEnds is the loss the
-// v0.27.0–v0.29.0 review measured: the snapshot reports the caller's context
-// ending as an error even after the window has run in full, and the pass used
-// to map any error to a zero result. For a report-only pass, whose only
-// output IS the result, a boot context expiring on the window boundary threw
-// away everything the pass was for.
+// TestSweepKeepsWhatTheWindowSawWhenTheContextEnds: the snapshot reports the
+// caller's context ending as an error even after the window has run in full,
+// and that error must not turn into a zero result. For a report-only pass,
+// whose only output IS the result, a boot context expiring on the window
+// boundary would throw away everything the pass was for.
 //
 // The body runs in a synctest bubble: the cancel fires at virtual 10 ms, when
 // every goroutine of the pass is blocked on the window, so it always lands
@@ -294,8 +292,7 @@ func TestSweepRecheckesClaimsBeforeRetracting(t *testing.T) {
 	}
 }
 
-// TestSweepReportsOnlyWhatItCleared covers the branch a review found wholly
-// untested: a retraction the broker refuses.
+// TestSweepReportsOnlyWhatItCleared covers a retraction the broker refuses.
 //
 // The distinction matters because the result is what a consumer acts on. A
 // sweep that reports a topic as retracted when the broker still holds it
@@ -341,11 +338,10 @@ func TestSweepReportsOnlyWhatItCleared(t *testing.T) {
 	}
 }
 
-// TestSweepReportOnlyLooksWithoutTouching is the measured need of
-// [SweepRequest.ReportOnly]: openccu-loom PR #797 had to give up on this pass
-// because looking and clearing were one act. Its one-off scrub must run
-// before the first snapshot, when the claim set is still empty — so the
-// retracting pass would have deleted the entire retained discovery fleet.
+// TestSweepReportOnlyLooksWithoutTouching pins what [SweepRequest.ReportOnly]
+// is for: a one-off scrub such as openccu-loom's must run before the first
+// snapshot, when the claim set is still empty and a retracting pass would
+// delete the entire retained discovery fleet.
 //
 // The assertion that matters is the negative one: not a single message leaves
 // the process, and the broker still holds every topic afterwards.
@@ -405,12 +401,10 @@ func TestSweepReportOnlyLooksWithoutTouching(t *testing.T) {
 	}
 }
 
-// TestSweepReportOnlyNamesWhatItWouldRetract is the gap the v0.27.0–v0.29.0
-// review measured: the pass computed the owned-and-unclaimed list, logged its
-// length at Debug and threw it away, so the only list a caller could act on
-// was Owned — which includes the configs this process is publishing right
-// now. `Retract(res.Owned...)` is the composition that cleared 29 live
-// configs in a sibling repo, and the missing list is what invited it.
+// TestSweepReportOnlyNamesWhatItWouldRetract pins that a report-only pass
+// hands out the owned-and-unclaimed list. Without it the only list a caller
+// could act on is Owned, which includes the configs this process is
+// publishing right now, and `Retract(res.Owned...)` clears those too.
 func TestSweepReportOnlyNamesWhatItWouldRetract(t *testing.T) {
 	t.Parallel()
 	f := newFake()

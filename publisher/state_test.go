@@ -238,8 +238,8 @@ func TestRenderRawValue(t *testing.T) {
 		{"uint64", uint64(9), "9"},
 		{"float32", float32(1.5), "1.5"},
 		{"float64", 21.5, "21.5"},
-		// The reference renderer formats with %f and trims, so six decimal
-		// places is all it has: this value reaches its broker as "0".
+		// Formatted with %f and trimmed, six decimal places would be all
+		// there is and this value would reach the broker as "0".
 		{"small float keeps its digits", 0.0000001, "0.0000001"},
 		{"integral float has no trailing dot", float64(3), "3"},
 		{"anything else is json", map[string]int{"a": 1}, `{"a":1}`},
@@ -283,7 +283,7 @@ func TestPulseIsNeitherRetainedNorDeduped(t *testing.T) {
 	}
 	for _, o := range ops {
 		if o.retain {
-			t.Fatal("a retained pulse re-fires on every reconnect")
+			t.Fatal("a pulse was published retained: a broker replays it on every subscribe")
 		}
 		if o.qos != 0 {
 			t.Fatalf("qos = %d, want the zero-value default 0", o.qos)
@@ -682,9 +682,8 @@ func TestStateTopicsAreRefusedInsideACommandSubscription(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	// The measured regression: a program's state mirrored onto its own
-	// trigger topic, echoed back by the broker, ran the program on every
-	// boot.
+	// A program's state mirrored onto its own trigger topic, echoed back
+	// by the broker, would run the program on every publish.
 	_, err := p.Publish(ctx, "b/hub/programs/12459/trigger", []byte("true"))
 	if !errors.Is(err, ErrStateCommandCollision) {
 		t.Fatalf("err = %v, want ErrStateCommandCollision", err)
@@ -722,7 +721,7 @@ func TestStatePlaneUsesTheSharedFilterMatcher(t *testing.T) {
 		{"+/b", "a/b", true},
 		{"a/b", "a/b/c", false},
 		{"a/b/c", "a/b", false},
-		// MQTT 5 §4.7.2: a leading wildcard must not reach the broker's own
+		// MQTT 5.0 §4.7.2: a leading wildcard must not reach the broker's own
 		// tree.
 		{"#", "$SYS/broker/uptime", false},
 		{"+/broker/uptime", "$SYS/broker/uptime", false},
@@ -833,11 +832,10 @@ func TestEveryWriteHonoursTheCollisionGuard(t *testing.T) {
 	}
 }
 
-// TestEvictPrefixFoldsCase is the porting trap the segment-boundary fix left
-// open: the reference implementation lower-cases the address it searches for,
-// and dropping that along with its substring search turned a mis-cased device
-// address into a silent no-op. (0, nil) is indistinguishable from "nothing to
-// clear", so a removed device's whole retained state stayed standing.
+// TestEvictPrefixFoldsCase pins that a device address in another case still
+// matches. A silent no-op would return (0, nil), which is indistinguishable
+// from "nothing to clear", and leave a removed device's whole retained state
+// standing.
 func TestEvictPrefixFoldsCase(t *testing.T) {
 	t.Parallel()
 
@@ -901,7 +899,7 @@ func TestStateResetIsTheSameIdiomAsTheAvailabilityPlanes(t *testing.T) {
 		t.Errorf("Reset then Republish sent %d, %v; want the value re-sent", n, err)
 	}
 	// The replay wrote exactly the cached bytes, so the broker holds them and
-	// the gate closes again (HQ-P1-err-53): a third identical write is waste.
+	// the gate closes again: a third identical write is waste.
 	if sent, err := p.Publish(ctx, name, []byte("21.5")); err != nil || sent {
 		t.Errorf("the gate stayed open after Republish re-sent the value: %v, %v", sent, err)
 	}

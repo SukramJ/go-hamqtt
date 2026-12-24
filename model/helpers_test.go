@@ -144,8 +144,7 @@ func TestBasicSatisfiesEntity(t *testing.T) {
 	}
 }
 
-// TestIdentityValidity mirrors Home Assistant's own refusal to register a
-// device it cannot key.
+// TestIdentityValidity: an identity is valid when it yields a uid.
 func TestIdentityValidity(t *testing.T) {
 	t.Parallel()
 

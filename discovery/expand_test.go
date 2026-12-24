@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 The go-hamqtt Authors.
+// Copyright (C) 2026 The go-hamqtt Authors. Portions derived from Home Assistant Core, Copyright The Home Assistant Authors, Apache-2.0.
+// core citations: 2026.12.2 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -10,8 +11,8 @@ import (
 	hacatalog "sukramj.dev/go-ha-catalog"
 )
 
-// Every abbreviation the catalog carries is expanded at the place core
-// expands it (HQ-P1-tool-151). The test walks the catalog, so an
+// Every abbreviation the catalog carries is expanded at the place core expands
+// it (components/mqtt/discovery.py:195-263). The test walks the catalog, so an
 // abbreviation a future snapshot adds is covered on the bump.
 func TestExpandBodyCoversEveryCatalogAbbreviation(t *testing.T) {
 	m, err := hacatalog.LoadMQTT()
@@ -43,10 +44,10 @@ func TestExpandBodyCoversEveryCatalogAbbreviation(t *testing.T) {
 	}
 }
 
-// The topic base follows core's _replace_topic_base: both ends of a
-// `…topic` value, availability topics, the key removed; a document's own
-// `~` is not applied (core applies it per component, and `~` is not a
-// shared option).
+// The topic base follows core (components/mqtt/discovery.py:267-286): both ends
+// of a `…topic` value, availability topics, the key removed; a document's own
+// `~` is not applied (core applies it per component, and `~` is not a shared
+// option).
 func TestExpandBodyTopicBase(t *testing.T) {
 	in := map[string]any{
 		"~":      "home/dev",
