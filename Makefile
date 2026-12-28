@@ -38,11 +38,11 @@ help: ## show this help
 # release rewraps untouched code; and `make generate` runs it over
 # discovery/gen_fields.go, which CI then diffs — so a developer on a
 # different gofumpt regenerates a file CI rejects.
-GOFUMPT_VERSION       ?= v0.11.0
-GOLANGCI_LINT_VERSION ?= v2.14.0
+GOFUMPT_VERSION       ?= v0.12.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 # govulncheck is pinned for the same reason. Pinning the binary does not
 # freeze the answer: the vulnerability database is read at run time.
-GOVULNCHECK_VERSION   ?= v1.8.0
+GOVULNCHECK_VERSION   ?= v1.11.0
 
 .PHONY: setup
 setup: ## install developer tooling (gofumpt, golangci-lint, govulncheck)
