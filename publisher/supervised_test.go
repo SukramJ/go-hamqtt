@@ -5,10 +5,9 @@ package publisher
 
 import "testing"
 
-func fakeProbes(env map[string]string, ppid int, files ...string) supervisorProbes {
+func fakeProbes(env map[string]string, files ...string) supervisorProbes {
 	return supervisorProbes{
-		getenv:  func(k string) string { return env[k] },
-		getppid: func() int { return ppid },
+		getenv: func(k string) string { return env[k] },
 		exists: func(path string) bool {
 			for _, f := range files {
 				if f == path {
@@ -21,7 +20,9 @@ func fakeProbes(env map[string]string, ppid int, files ...string) supervisorProb
 }
 
 // TestDetectSupervised: the rules of openccu-loom's detectSupervisedRestart,
-// plus the explicit false that lets an operator overrule a false positive.
+// plus the explicit false that lets an operator overrule a false positive,
+// and without its systemd rule: a unit restarts a process after a clean exit
+// only with Restart=always, which nothing the process reads tells.
 func TestDetectSupervised(t *testing.T) {
 	t.Parallel()
 
@@ -32,20 +33,19 @@ func TestDetectSupervised(t *testing.T) {
 		probes supervisorProbes
 		want   bool
 	}{
-		{"bare shell", v, fakeProbes(nil, 4711), false},
-		{"explicit 1", v, fakeProbes(map[string]string{v: "1"}, 4711), true},
-		{"explicit TRUE", v, fakeProbes(map[string]string{v: " TRUE "}, 4711), true},
-		{"explicit 0 beats docker", v, fakeProbes(map[string]string{v: "0"}, 1, "/.dockerenv"), false},
-		{"explicit false beats kubernetes", v, fakeProbes(map[string]string{v: "false", "KUBERNETES_SERVICE_HOST": "10.0.0.1"}, 1), false},
-		{"unparseable falls through", v, fakeProbes(map[string]string{v: "maybe"}, 1, "/.dockerenv"), true},
-		{"no variable named", "", fakeProbes(map[string]string{"": "0"}, 1, "/.dockerenv"), true},
-		{"systemd journal", v, fakeProbes(map[string]string{"JOURNAL_STREAM": "8:1"}, 1), true},
-		{"systemd runtime dir", v, fakeProbes(nil, 1, "/run/systemd/system"), true},
-		{"journal without pid 1 parent", v, fakeProbes(map[string]string{"JOURNAL_STREAM": "8:1"}, 4711), false},
-		{"systemd dir without pid 1 parent", v, fakeProbes(nil, 4711, "/run/systemd/system"), false},
-		{"invocation id alone", v, fakeProbes(map[string]string{"INVOCATION_ID": "abc"}, 1), false},
-		{"kubernetes", v, fakeProbes(map[string]string{"KUBERNETES_SERVICE_HOST": "10.0.0.1"}, 4711), true},
-		{"docker", v, fakeProbes(nil, 4711, "/.dockerenv"), true},
+		{"bare shell", v, fakeProbes(nil), false},
+		{"explicit 1", v, fakeProbes(map[string]string{v: "1"}), true},
+		{"explicit TRUE", v, fakeProbes(map[string]string{v: " TRUE "}), true},
+		{"explicit 0 beats docker", v, fakeProbes(map[string]string{v: "0"}, "/.dockerenv"), false},
+		{"explicit false beats kubernetes", v, fakeProbes(map[string]string{v: "false", "KUBERNETES_SERVICE_HOST": "10.0.0.1"}), false},
+		{"unparseable falls through", v, fakeProbes(map[string]string{v: "maybe"}, "/.dockerenv"), true},
+		{"no variable named", "", fakeProbes(map[string]string{"": "0"}, "/.dockerenv"), true},
+		{"systemd journal", v, fakeProbes(map[string]string{"JOURNAL_STREAM": "8:1"}), false},
+		{"systemd runtime dir", v, fakeProbes(nil, "/run/systemd/system"), false},
+		{"systemd with explicit 1", v, fakeProbes(map[string]string{v: "1", "JOURNAL_STREAM": "8:1"}, "/run/systemd/system"), true},
+		{"invocation id alone", v, fakeProbes(map[string]string{"INVOCATION_ID": "abc"}), false},
+		{"kubernetes", v, fakeProbes(map[string]string{"KUBERNETES_SERVICE_HOST": "10.0.0.1"}), true},
+		{"docker", v, fakeProbes(nil, "/.dockerenv"), true},
 	}
 	for _, c := range cases {
 		if got := detectSupervised(c.envVar, c.probes); got != c.want {
