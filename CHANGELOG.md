@@ -32,6 +32,16 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Changed
+
+- `publisher.DetectSupervised` no longer counts systemd as a supervisor by
+  itself. A unit with `Restart=on-failure` does not start a process again
+  after a clean exit, so `maintenance/set/restart` stopped it. If your
+  program runs as a systemd unit and shall accept the restart, give the unit
+  `Restart=always` and set the variable you pass to `DetectSupervised` to
+  `1`; otherwise the restart is refused with a warning. Kubernetes and
+  containers are detected as before.
+
 ## [0.45.1] - 2026-12-24
 
 ### Changed
