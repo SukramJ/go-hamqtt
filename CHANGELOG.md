@@ -49,6 +49,8 @@ fine, because a change here moves them.
   when it equals the last value the broker acknowledged: an error can mean that
   only the acknowledgement was lost. A config topic whose write ended with
   an error is also cleared again before the other discovery form is published.
+- `maintenance/set/loglevel` with `error` leaves its line in the log: it is
+  written before the level applies.
 
 ## [0.45.1] - 2026-12-24
 

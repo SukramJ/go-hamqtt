@@ -172,3 +172,40 @@ func TestInboundDiagnosticsCutPeerStrings(t *testing.T) {
 		})
 	}
 }
+
+// A level set over MQTT that hides warnings is still on record in the log it
+// silences: the line that says so is written while warnings pass.
+func TestALogLevelAboveWarnIsLoggedBeforeItApplies(t *testing.T) {
+	t.Parallel()
+	for _, start := range []slog.Level{slog.LevelInfo, slog.LevelError} {
+		var level slog.LevelVar
+		level.Set(start)
+		var out syncLog
+		log := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: &level}))
+		rig := maintenanceRig{broker: newCmdBroker()}
+		rig.router = NewCommandRouter(rig.broker, CommandConfig{Logger: log})
+		i := testInstance(t, newFake(), InstanceConfig{SetLogLevel: LevelVarSetter(&level), Logger: log})
+		if err := i.Register(rig.router); err != nil {
+			t.Fatal(err)
+		}
+		if err := rig.router.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = rig.router.Stop(context.Background()) })
+
+		if start == slog.LevelError {
+			// The way back down is logged once the lower level applies.
+			rig.send("zendure/maintenance/set/loglevel", "info", false)
+			if !strings.Contains(out.String(), "msg=publisher.maintenance.loglevel level=info") {
+				t.Errorf("lowering from error left no line: %q", out.String())
+			}
+		}
+		rig.send("zendure/maintenance/set/loglevel", "error", false)
+		if level.Level() != slog.LevelError {
+			t.Fatalf("level = %v, want error", level.Level())
+		}
+		if !strings.Contains(out.String(), "msg=publisher.maintenance.loglevel level=error") {
+			t.Errorf("start %v: raising to error left no line: %q", start, out.String())
+		}
+	}
+}
