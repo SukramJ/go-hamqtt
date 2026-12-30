@@ -86,6 +86,6 @@ concurrency, K supply chain, L MQTT.
 
 | # | Slice | Files | Topics | Last audit |
 | --- | --- | --- | --- | --- |
-| 1 | Messages from the broker | `publisher/` | E, J, L | |
+| 1 | Messages from the broker | `publisher/` | E, J, L | 2026-12-30, `07d34f7` |
 | 2 | Names in topics, identifiers and documents; the tools | `topic/`, `discovery/`, `payload/`, `model/`, `internal/dump/`, `cmd/` | E, F | 2026-12-30, `07d34f7` |
 | 3 | Delivery | `.github/`, `Makefile`, `script/` | K | 2026-12-30, `07d34f7` |
