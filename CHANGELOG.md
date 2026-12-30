@@ -42,6 +42,12 @@ fine, because a change here moves them.
   `1`; otherwise the restart is refused with a warning. Kubernetes and
   containers are detected as before.
 
+### Added
+
+- `publisher.SweepResult.Truncated`: one pass keeps at most 65536 owned
+  configs of its window; beyond that it says so here and in the warning
+  `publisher.sweep.too_large`, and leaves the rest to a later pass.
+
 ### Fixed
 
 - A state, a status object or a discovery config whose write, eviction or

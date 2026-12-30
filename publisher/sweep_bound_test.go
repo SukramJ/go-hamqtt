@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -78,5 +79,39 @@ func TestSweepLeavesAnEmptyRetainedReplayAlone(t *testing.T) {
 	}
 	if res.Inspected != 1 || len(res.Retracted) != 1 || res.Retracted[0] != "homeassistant/sensor/ccu_old/x/config" {
 		t.Fatalf("inspected %d, retracted %v; want 1 and only the leftover", res.Inspected, res.Retracted)
+	}
+}
+
+// One pass keeps at most maxSweptConfigs topics of its window and says when
+// there were more, so the retained tree cannot decide how much memory the
+// pass holds. What it left out is there for the next pass.
+func TestSweepBoundsTheTopicsOfAWindow(t *testing.T) {
+	t.Parallel()
+	for _, over := range []int{0, 1} {
+		f := newFake()
+		for k := range maxSweptConfigs + over {
+			f.seed("homeassistant/sensor/ccu_"+strconv.Itoa(k)+"/config", []byte("{}"))
+		}
+		log := &syncLog{}
+		r := New(f, Config{Logger: log.logger()})
+		inspected := 0
+		res, err := r.Sweep(context.Background(), SweepRequest{
+			Owns: func(ConfigTopic) bool { return true }, Window: testWindow, ReportOnly: true,
+			Inspect: func(ConfigTopic, []byte) { inspected++ },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Inspected != maxSweptConfigs || inspected != maxSweptConfigs ||
+			len(res.Owned) != maxSweptConfigs || len(res.Unclaimed) != maxSweptConfigs {
+			t.Errorf("%d over: inspected %d (%d calls), owned %d, unclaimed %d; want %d each",
+				over, res.Inspected, inspected, len(res.Owned), len(res.Unclaimed), maxSweptConfigs)
+		}
+		if res.Truncated != (over > 0) {
+			t.Errorf("%d over: Truncated = %v", over, res.Truncated)
+		}
+		if got := countMsg(log.String(), "publisher.sweep.too_large"); got != over {
+			t.Errorf("%d over: %d warnings, want %d", over, got, over)
+		}
 	}
 }
