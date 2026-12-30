@@ -57,6 +57,19 @@ fine, because a change here moves them.
   configs of its window; beyond that it says so here and in the warning
   `publisher.sweep.too_large`, and leaves the rest to a later pass.
 
+### Changed
+
+- `discovery.Contain`, and `PublishBundle` with `Config.Contain`, drop a
+  `device.configuration_url` or an `origin.support_url` Home Assistant refuses
+  and publish the device without it. Until now such a URL withheld the whole
+  device. The key is listed in `Containment.Stripped` with an empty
+  `Component`, the finding stays in `Containment.Findings`, and the runtime
+  warns with `publisher.bundle.document_key_dropped`.
+- `discovery.Inspect`, `InspectBody` and `InspectDocument`, and with them
+  `Contain`, `hacheck` and `hadoctor`, report a URL without a host
+  (`http://`), as Home Assistant refuses it: the two above, and a component's
+  `entity_picture`. `Validate` is unchanged.
+
 ### Fixed
 
 - A state, a status object or a discovery config whose write, eviction or

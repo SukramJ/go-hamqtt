@@ -279,7 +279,7 @@ type Config struct {
 	// OnContained receives every containment that found anything, before
 	// the publish, with the device's node id. It is where a consumer logs
 	// or counts what was withheld; the runtime itself logs one warning per
-	// withheld component. Nil is fine. Called only when Contain is set.
+	// withheld component and per dropped URL of the document. Nil is fine. Called only when Contain is set.
 	OnContained func(nodeID string, c *discovery.Containment)
 
 	// Logger receives the runtime's own diagnostics. Nil means
@@ -1397,6 +1397,14 @@ func (r *Runtime) contain(b *discovery.Bundle) (*discovery.Bundle, error) {
 	c := discovery.Contain(b, *r.cfg.Contain)
 	if len(c.Findings) > 0 && r.cfg.OnContained != nil {
 		r.cfg.OnContained(b.NodeID, c)
+	}
+	for _, s := range c.Stripped {
+		if s.Component == "" {
+			r.log.Warn("publisher.bundle.document_key_dropped",
+				slog.String("node_id", b.NodeID),
+				slog.String("key", s.Key),
+				slog.String("reason", "not a URL Home Assistant accepts; it would refuse the whole document"))
+		}
 	}
 	for _, key := range sortedComponentKeys(c.Withheld) {
 		errs := c.Findings.ForComponent(key).Errors()

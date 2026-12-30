@@ -399,7 +399,8 @@ Three entry points follow from that:
   `FindingKind` constant documents its classification and core reference.
 - **`discovery.Contain(b, opts) *Containment`** — the document Home Assistant
   would accept: components with an error are withheld and reported, the rest
-  published; `StripWarnings` removes strippable keys; the document is
+  published; an unusable `configuration_url` or `support_url` is dropped and
+  reported; `StripWarnings` removes strippable keys; the document is
   unpublishable (`Err()` matches `ErrUnpublishable`) only for an error on its
   own keys, or when nothing is left. `publisher.Config.Contain` applies it
   inside `Runtime.PublishBundle`, opt-in.

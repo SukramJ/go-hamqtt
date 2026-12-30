@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -179,4 +180,27 @@ func setComp(b *discovery.Bundle, key string, edit func(c *discovery.Component))
 	c := b.Components[key]
 	edit(&c)
 	b.Components[key] = c
+}
+
+// A device whose configuration_url Home Assistant refuses is published
+// without it, and the log says what was left out.
+func TestPublishBundleLeavesOutAnUnusableURL(t *testing.T) {
+	t.Parallel()
+	f, log := newFake(), &syncLog{}
+	r := New(f, Config{Contain: &discovery.ContainOptions{}, Logger: log.logger()})
+	b := testBundle()
+	b.Device.ConfigurationURL = "http://not a host/"
+	if sent, err := r.PublishBundle(context.Background(), b); err != nil || !sent {
+		t.Fatalf("sent = %v, err = %v", sent, err)
+	}
+	f.mu.Lock()
+	doc := string(f.retained[BundleConfigTopic("homeassistant", b.NodeID)])
+	f.mu.Unlock()
+	if doc == "" || strings.Contains(doc, "configuration_url") {
+		t.Errorf("document = %q", doc)
+	}
+	if n := countMsg(log.String(), "publisher.bundle.document_key_dropped"); n != 1 ||
+		!strings.Contains(log.String(), "key=device.configuration_url") {
+		t.Errorf("%d warnings, want one that names the key:\n%s", n, log.String())
+	}
 }
