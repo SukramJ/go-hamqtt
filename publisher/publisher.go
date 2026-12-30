@@ -1403,7 +1403,7 @@ func (r *Runtime) contain(b *discovery.Bundle) (*discovery.Bundle, error) {
 			r.log.Warn("publisher.bundle.document_key_dropped",
 				slog.String("node_id", b.NodeID),
 				slog.String("key", s.Key),
-				slog.String("reason", "not a URL Home Assistant accepts; it would refuse the whole document"))
+				slog.String("reason", "not usable as a URL; Home Assistant would refuse the whole document"))
 		}
 	}
 	for _, key := range sortedComponentKeys(c.Withheld) {
