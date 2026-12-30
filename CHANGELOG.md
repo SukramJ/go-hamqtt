@@ -32,16 +32,6 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
-### Changed
-
-- `publisher.DetectSupervised` no longer counts systemd as a supervisor by
-  itself. A unit with `Restart=on-failure` does not start a process again
-  after a clean exit, so `maintenance/set/restart` stopped it. If your
-  program runs as a systemd unit and shall accept the restart, give the unit
-  `Restart=always` and set the variable you pass to `DetectSupervised` to
-  `1`; otherwise the restart is refused with a warning. Kubernetes and
-  containers are detected as before.
-
 ### Added
 
 - `publisher.Command.Received`: when the router accepted the command. A
@@ -69,6 +59,17 @@ fine, because a change here moves them.
   `Contain`, `hacheck` and `hadoctor`, report a URL without a host
   (`http://`), as Home Assistant refuses it: the two above, and a component's
   `entity_picture`. `Validate` is unchanged.
+- `hacheck` and `hadoctor` do not check a config whose components would
+  repeat more than 16 MiB of it (the document's device, origin and shared
+  options, a long topic base, a long component id), and report it as not
+  checked, a blocking finding, like a config over the other two limits.
+- `publisher.DetectSupervised` no longer counts systemd as a supervisor by
+  itself. A unit with `Restart=on-failure` does not start a process again
+  after a clean exit, so `maintenance/set/restart` stopped it. If your
+  program runs as a systemd unit and shall accept the restart, give the unit
+  `Restart=always` and set the variable you pass to `DetectSupervised` to
+  `1`; otherwise the restart is refused with a warning. Kubernetes and
+  containers are detected as before.
 
 ### Fixed
 

@@ -317,14 +317,16 @@ func load(in io.Reader, prefix string) (*capture, error) {
 			// Each component as core builds it: the document's shared
 			// options (state and command topics among them) merged where
 			// the component sets none, then its topic base applied.
+			// The node id is the topic's and stands in every label.
+			node := dump.Clip(topic.Node, maxLabel)
 			for _, dc := range discovery.DocumentComponents(raw) {
 				if len(dc.Body) <= 1 {
 					// A platform-only tombstone.
 					continue
 				}
-				label := topic.Node + "/" + dc.ID
+				label := node + "/" + dc.ID
 				if dc.Child != "" {
-					label = topic.Node + "/" + dc.Child + "/" + dc.ID
+					label = node + "/" + dc.Child + "/" + dc.ID
 				}
 				platform, _ := dc.Body["platform"].(string)
 				d := declare(label, platform, dc.Body)
