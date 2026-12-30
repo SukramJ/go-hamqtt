@@ -181,7 +181,11 @@ type SetHandler func(ctx context.Context, cmd Command, v SetValue)
 //
 // An empty payload never reaches the handler (logged at debug), nor does
 // malformed JSON, which is a rejected request: a warn line naming topic and
-// payload, per spec §3.3. Everything else about the route — registration
+// payload, per spec §3.3. The payload in that line is what was received, cut
+// to a few hundred bytes: a route whose payload carries a secret (an alarm
+// code) registers with [CommandRouter.Handle], without
+// [CommandConfig.NormalizeSet], and calls [ParseSet] itself, whose errors
+// never quote the payload. Everything else about the route — registration
 // rules, the retained drop, the worker — is [CommandRouter.Handle].
 func (r *CommandRouter) HandleSet(filter string, handler SetHandler) error {
 	if handler == nil {

@@ -181,6 +181,8 @@ func check(topic string, t dump.Topic, raw map[string]any, prefix string) []find
 // ([discovery.DocumentComponents]).
 func checkBundle(topic, node string, raw map[string]any, prefix string) []finding {
 	fs := discovery.InspectDocument(raw, discovery.InspectOptions{})
+	// The node id is the topic's and stands in every label below.
+	node = dump.Clip(node, maxLabel)
 	var out []finding
 	for _, f := range fs {
 		if f.Scope != discovery.ScopeDocument || f.Severity != discovery.SeverityError {

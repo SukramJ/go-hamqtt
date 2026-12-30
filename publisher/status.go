@@ -165,6 +165,7 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 		return false, err
 	}
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
+		p.openGate(topic)
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
 

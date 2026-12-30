@@ -36,7 +36,7 @@ type ContainOptions struct {
 
 // StrippedKey is one key [Contain] removed.
 type StrippedKey struct {
-	// Component is the bundle key.
+	// Component is the bundle key, or "" for a key of the document itself.
 	Component string
 	// Key is the removed key, spelled as in [Finding.Keys].
 	Key string
@@ -47,7 +47,8 @@ type StrippedKey struct {
 // Containment is what [Contain] did to a bundle.
 type Containment struct {
 	// Bundle is the document Home Assistant would effectively accept: a
-	// copy of the input without the withheld components and, with
+	// copy of the input without the withheld components, without an unusable
+	// `device.configuration_url` or `origin.support_url` and, with
 	// [ContainOptions.StripWarnings], without the stripped keys. The input
 	// is never modified. Its [Bundle.Withheld] lists what was taken out.
 	Bundle *Bundle
@@ -57,12 +58,14 @@ type Containment struct {
 	// Withheld is every component taken out, as rendered, keyed by bundle
 	// key. The same map as Bundle.Withheld.
 	Withheld map[string]Component
-	// Stripped lists the keys removed from the components that stayed.
+	// Stripped lists the keys removed from the document itself and from the
+	// components that stayed.
 	Stripped []StrippedKey
 }
 
 // Publishable reports whether the contained document is worth publishing:
-// it has no document error that withholding a component cannot cure, and,
+// it has no document error left — one that withholding a component or
+// dropping an optional URL cannot cure — and,
 // when the input had components, at least one survived.
 //
 // The second condition is a judgement rather than a Home Assistant rule —
@@ -71,10 +74,20 @@ type Containment struct {
 // retained document that still describes the device: on Home Assistant's
 // next restart none of its entities would be rediscovered.
 func (c *Containment) Publishable() bool {
-	if c == nil || c.Bundle == nil || len(c.Findings.DocumentErrors()) > 0 {
+	if c == nil || c.Bundle == nil || len(c.documentErrors()) > 0 {
 		return false
 	}
 	return len(c.Bundle.Components) > 0 || len(c.Withheld) == 0
+}
+
+// documentErrors is [Findings.DocumentErrors] on the input without the errors
+// a key in Stripped was the reason for.
+func (c *Containment) documentErrors() Findings {
+	return c.Findings.DocumentErrors().filter(func(f Finding) bool {
+		return !slices.ContainsFunc(c.Stripped, func(s StrippedKey) bool {
+			return s.Component == "" && s.Kind == f.Kind && slices.Equal(f.Keys, []string{s.Key})
+		})
+	})
 }
 
 // Err is nil for a publishable containment and otherwise an error matching
@@ -87,7 +100,7 @@ func (c *Containment) Err() error {
 		return ErrUnpublishable
 	}
 	reasons := make([]string, 0, 1)
-	for _, f := range c.Findings.DocumentErrors() {
+	for _, f := range c.documentErrors() {
 		reasons = append(reasons, f.Message)
 	}
 	if len(reasons) == 0 {
@@ -116,7 +129,11 @@ func (e *unpublishableError) Is(target error) bool { return target == ErrUnpubli
 // missing `unique_id`, the whole document because of it — is withheld and
 // reported; every other component is published. The document itself is
 // unpublishable only for an error on its own keys (see
-// [Containment.Publishable]). [Inspect] explains each classification.
+// [Containment.Publishable]), with one exception: a `device.configuration_url`
+// or an `origin.support_url` Home Assistant refuses is dropped and listed in
+// [Containment.Stripped], whatever the options say. Both are optional links,
+// often built from an address a device reported, and one of them would
+// otherwise cost every entity of the device. [Inspect] explains each classification.
 //
 // # What withholding costs, and what it must never become
 //
@@ -166,6 +183,18 @@ func Contain(b *Bundle, opts ContainOptions) *Containment {
 	// it goes back onto the same child device the moment it is accepted.
 	out.ChildDevices = slices.Clone(b.ChildDevices)
 	out.ChildOf = maps.Clone(b.ChildOf)
+	for _, u := range []struct {
+		key   string
+		value *string
+	}{
+		{"device.configuration_url", &out.Device.ConfigurationURL},
+		{"origin.support_url", &out.Origin.URL},
+	} {
+		if *u.value != "" && !coreURL(*u.value, true) {
+			*u.value = ""
+			c.Stripped = append(c.Stripped, StrippedKey{Key: u.key, Kind: KindDocumentValue})
+		}
+	}
 	// A bundle contained twice keeps what the first pass withheld.
 	maps.Copy(c.Withheld, b.Withheld)
 

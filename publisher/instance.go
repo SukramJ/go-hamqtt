@@ -337,7 +337,8 @@ func (i *Instance) AnnounceInfo(ctx context.Context) error {
 //
 // Each of these warnings is limited per kind — the first ten, then one in
 // every thousand, each with its running count — and an accepted level is
-// logged only when it differs from the last one applied. Topics and payloads
+// logged only when it differs from the last one applied; a level above warn
+// is logged before it applies, so its line is not hidden by it. Topics and payloads
 // in them are cut to a few hundred bytes.
 //
 // Restart is the one `set`-shaped topic that accepts an empty payload, and on
@@ -416,9 +417,21 @@ func (i *Instance) setLogLevel(cmd Command, v SetValue) {
 		}
 		return
 	}
+	// A level above warn hides the line that reports it, so that line goes out
+	// first; for any other level it goes out once the level applies, since the
+	// one before may have hidden it.
+	if level > slog.LevelWarn {
+		i.logLevelChange(level, v)
+		i.cfg.SetLogLevel(level)
+		return
+	}
 	i.cfg.SetLogLevel(level)
-	// Said on a change only, and limited: the same level again changes
-	// nothing worth a line.
+	i.logLevelChange(level, v)
+}
+
+// logLevelChange reports an accepted level: on a change only, and limited,
+// because the same level again changes nothing worth a line.
+func (i *Instance) logLevelChange(level slog.Level, v SetValue) {
 	if i.lastLevel.Swap(int64(level)+1) == int64(level)+1 {
 		return
 	}

@@ -421,7 +421,7 @@ func (in *inspector) deviceBlock(dev map[string]any, where string, refuse func([
 	if v, ok := dev["configuration_url"]; ok {
 		if s, ok := coreString(v); !ok || !coreURL(s, true) {
 			refuse([]string{where + ".configuration_url"},
-				"%s.configuration_url %s is not a URL Home Assistant accepts (scheme http, https or homeassistant)", where, quoteValue(v))
+				"%s.configuration_url %s is not a URL Home Assistant accepts (scheme http, https or homeassistant, and a host)", where, quoteValue(v))
 		}
 	}
 }
@@ -442,7 +442,7 @@ func (in *inspector) originBlock(org map[string]any, where string, refuse func([
 	if v, ok := org["support_url"]; ok {
 		if s, ok := coreString(v); !ok || !coreURL(s, true) {
 			refuse([]string{where + ".support_url"},
-				"%s.support_url %s is not a URL Home Assistant accepts (scheme http, https or homeassistant)", where, quoteValue(v))
+				"%s.support_url %s is not a URL Home Assistant accepts (scheme http, https or homeassistant, and a host)", where, quoteValue(v))
 		}
 	}
 }
