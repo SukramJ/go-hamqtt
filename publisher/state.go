@@ -515,6 +515,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	p.mu.Unlock()
 
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
+		p.openGate(topic)
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
 
@@ -524,14 +525,12 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	// one hit the gate and publish nothing, leaving the entity blank until
 	// the value changes again.
 	//
-	// The failure path above removes nothing either, and that is a rule all
+	// The failure path above removes nothing either, and that is a rule
 	// both dedup gates in this package follow: this one and [Runtime.Publish]
-	// each keep the last payload the broker accepted and only decline to
-	// record the one it refused. Declining is already what lets the retry
-	// through, because the refused payload still differs from the cached one;
-	// deleting the entry on top of that costs index membership, and each of
-	// these maps is also its plane's topic list, republish worklist and
-	// ownership set.
+	// each keep the last payload the broker accepted, decline to record the
+	// failed one and open the gate ([StatePublisher.openGate]). Deleting the
+	// entry instead would cost index membership, and each of these maps is
+	// also its plane's topic list, republish worklist and ownership set.
 	p.mu.Lock()
 	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp && p.epoch == epoch}
 	// Bytes written past the status-object path describe nothing the value
@@ -728,6 +727,7 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 		p.stampLocked(t)
 		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
+			p.openGate(t)
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
 		}
@@ -802,6 +802,7 @@ func (p *StatePublisher) EvictPrefix(ctx context.Context, prefix string) (int, e
 		p.stampLocked(t)
 		p.mu.Unlock()
 		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
+			p.openGate(t)
 			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
 			continue
 		}
@@ -984,6 +985,20 @@ func (p *StatePublisher) awaitReEvictLocked(ctx context.Context, topic string) e
 			return ctx.Err()
 		}
 		p.mu.Lock()
+	}
+}
+
+// openGate lets the next publish of topic through whatever it carries, and
+// keeps the entry. It is what a failed write or eviction leaves behind: an
+// error can also mean that only the acknowledgement was lost, so the broker
+// may hold the new bytes, and the remembered ones must go out again when they
+// are true again.
+func (p *StatePublisher) openGate(topic string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e, ok := p.published[topic]; ok {
+		e.gated = false
+		p.published[topic] = e
 	}
 }
 

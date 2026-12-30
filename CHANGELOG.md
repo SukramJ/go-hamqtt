@@ -42,6 +42,14 @@ fine, because a change here moves them.
   `1`; otherwise the restart is refused with a warning. Kubernetes and
   containers are detected as before.
 
+### Fixed
+
+- A state, a status object or a discovery config whose write, eviction or
+  retraction ended with an error is sent again the next time it is true, even
+  when it equals the last value the broker acknowledged: an error can mean that
+  only the acknowledgement was lost. A config topic whose write ended with
+  an error is also cleared again before the other discovery form is published.
+
 ## [0.45.1] - 2026-12-24
 
 ### Changed

@@ -696,14 +696,18 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		r.mu.Lock()
 		if !retraction {
 			r.unannounceLocked(topic)
+			// The topic may be retained now, so the other form's publish must
+			// clear it again: neither an earlier retraction nor a snapshot that
+			// did not see it says anything about it any more.
+			delete(r.superseded, topic)
+			if r.observed != nil {
+				r.observed[maphash.String(r.observedSeed, topic)] = struct{}{}
+			}
 		}
 		// What the broker holds is unknown after a failed write, and a retraction
 		// beside it may have cleared the topic: the next publish of the remembered
 		// bytes must not be deduped.
-		if d, ok := r.declared[topic]; ok {
-			d.gated = false
-			r.declared[topic] = d
-		}
+		r.openGateLocked(topic)
 		r.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 	}
@@ -1264,16 +1268,23 @@ func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
 		// but the order the two reached the broker in is unknown: the empty
 		// retained may have landed last. The gate opens, so the next publish of
 		// the same bytes goes out.
-		if d, ok := r.declared[topic]; ok {
-			d.gated = false
-			r.declared[topic] = d
-		}
+		r.openGateLocked(topic)
 		return false
 	}
 	delete(r.declared, topic)
 	r.keepLocked(topic, nil)
 	r.releaseOwnerLocked(topic)
 	return true
+}
+
+// openGateLocked lets the next publish of topic through whatever it carries
+// and keeps what the runtime remembers of it: for a write that failed, or
+// one whose order at the broker is unknown. mu is held.
+func (r *Runtime) openGateLocked(topic string) {
+	if d, ok := r.declared[topic]; ok {
+		d.gated = false
+		r.declared[topic] = d
+	}
 }
 
 // awaitRetractionLocked waits, with mu held on entry and on return, until no
@@ -1511,6 +1522,9 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 			continue
 		}
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+			r.mu.Lock()
+			r.openGateLocked(t)
+			r.mu.Unlock()
 			return fmt.Errorf("publisher: retract superseded %s: %w", t, err)
 		}
 		r.mu.Lock()
@@ -1616,8 +1630,11 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uin
 	}
 
 	mu.Lock()
-	held, over := seen, overflow
+	// A copy, since the set becomes the runtime's: its writers hold r.mu, and
+	// a delivery that passed the window's gate may still write to seen.
+	held, over := maps.Clone(seen), overflow
 	mu.Unlock()
+	retained := len(held)
 	if over {
 		// More retained configs than the memo keeps: the blind round, as
 		// for a failed snapshot, and said once for the connection.
@@ -1634,7 +1651,7 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uin
 	r.mu.Unlock()
 	if !over {
 		r.log.Info("publisher.supersede.snapshot",
-			slog.Int("retained_configs", len(held)))
+			slog.Int("retained_configs", retained))
 	}
 	return held, nil
 }
@@ -1680,6 +1697,9 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		stamp := r.stampLocked(t)
 		r.mu.Unlock()
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+			r.mu.Lock()
+			r.openGateLocked(t)
+			r.mu.Unlock()
 			errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
 			continue
 		}
