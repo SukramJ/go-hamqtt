@@ -47,6 +47,12 @@ fine, because a change here moves them.
 - `publisher.Command.Received`: when the router accepted the command. A
   command can wait behind a slow handler; a handler that must not act on an
   old one compares it.
+- `publisher.Runtime.PublishBundle` warns with
+  `publisher.bundle.command_topic_shared` when a device document declares a
+  command topic that another device's document already declares. Two names can
+  have distinct ids and still render one topic (`topic.Safe` folds characters
+  `topic.SlugID` tells apart), and a command then reaches both devices. The
+  document is published as before.
 - `publisher.SweepResult.Truncated`: one pass keeps at most 65536 owned
   configs of its window; beyond that it says so here and in the warning
   `publisher.sweep.too_large`, and leaves the rest to a later pass.

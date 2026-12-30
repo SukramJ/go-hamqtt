@@ -479,6 +479,14 @@ type Runtime struct {
 	// reservations, as uniqueRefs counts them). A key is in uniques or in
 	// shared, never in both for two different topics. Guarded by mu.
 	shared map[string]map[sharedHold]int
+	// commands maps a command topic to the device document that declared it
+	// first, and documentCommands a document to the command topics it
+	// declares, for [Runtime.reportSharedCommands]. Guarded by mu.
+	commands         map[string]string
+	documentCommands map[string]map[string]bool
+	// sharedCommand limits that report: a consumer whose devices share a
+	// topic on purpose publishes it once per document.
+	sharedCommand noise
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -591,8 +599,11 @@ func New(tr Transport, cfg Config) *Runtime {
 		owners:       map[string]bundleOwner{},
 		uniques:      map[string]string{},
 		shared:       map[string]map[sharedHold]int{},
-		smartHome:    smartHome,
-		connected:    discovery.ConnectedBroker,
+		commands:     map[string]string{},
+
+		documentCommands: map[string]map[string]bool{},
+		smartHome:        smartHome,
+		connected:        discovery.ConnectedBroker,
 	}
 }
 
@@ -883,8 +894,65 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 		r.mu.Lock()
 		r.settleOwnerLocked(topic, owner, true)
 		r.mu.Unlock()
+		r.reportSharedCommands(topic, owner, b)
 	}
 	return sent, err
+}
+
+// reportSharedCommands records the command topics of a published document and
+// warns when one of them is new to it and already declared by the document of
+// another device: a command for either then reaches both. A warning and not
+// [ErrDeviceCollision], because two devices may share a topic on purpose and
+// nothing in a document tells the two cases apart.
+func (r *Runtime) reportSharedCommands(topic string, o bundleOwner, b *discovery.Bundle) {
+	declared, err := BundleCommandTopics(b)
+	if err != nil {
+		// Cannot happen: the document has been encoded and published.
+		return
+	}
+	commandTopic, other, shared := "", "", 0
+	r.mu.Lock()
+	before := r.documentCommands[topic]
+	r.dropCommandsLocked(topic)
+	now := make(map[string]bool, len(declared))
+	for _, t := range declared {
+		now[t] = true
+		holder, held := r.commands[t]
+		if !held {
+			r.commands[t] = topic
+			continue
+		}
+		if before[t] || sameDevice(r.owners[holder], o) {
+			continue
+		}
+		shared++
+		if shared == 1 {
+			commandTopic, other = t, holder
+		}
+	}
+	if len(now) > 0 {
+		r.documentCommands[topic] = now
+	}
+	r.mu.Unlock()
+	if shared == 0 {
+		return
+	}
+	if n, ok := r.sharedCommand.tick(); ok {
+		r.log.Warn("publisher.bundle.command_topic_shared",
+			peerAttr("topic", topic), peerAttr("other", other),
+			peerAttr("command_topic", commandTopic),
+			slog.Int("shared", shared), slog.Uint64("count", n))
+	}
+}
+
+// dropCommandsLocked forgets the command topics of one document. mu is held.
+func (r *Runtime) dropCommandsLocked(topic string) {
+	for t := range r.documentCommands[topic] {
+		if r.commands[t] == topic {
+			delete(r.commands, t)
+		}
+	}
+	delete(r.documentCommands, topic)
 }
 
 // ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
@@ -909,7 +977,12 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // the last with an error in its own log only — and nothing in a single
 // bundle can show it. The usual cause is two device ids that slug to the
 // same string ([topic.Slug] is not injective, and UniqueID joins its parts
-// with `_`); [topic.SlugID] or an override of the naming is the cure. An
+// with `_`); [topic.SlugID] or an override of the naming is the cure for the
+// ids. It is no cure for the topics: a layout folds other names together than
+// a slug does ([topic.Safe]), so two devices with distinct ids can still render
+// one command topic. That is not refused, since devices may share one on
+// purpose, but warned about (`publisher.bundle.command_topic_shared`); a
+// consumer whose names can meet this way makes them distinct first. An
 // entity that legitimately moves from one device to another is refused too
 // while the first device's document still carries it: republish or retract
 // that document first.
@@ -1221,6 +1294,7 @@ func (r *Runtime) settleOwnerLocked(topic string, o bundleOwner, ok bool) {
 // does every other document sharing the device: a shared identity claim
 // leaves the index only with its last holder.
 func (r *Runtime) releaseOwnerLocked(topic string) {
+	r.dropCommandsLocked(topic)
 	if prev, had := r.owners[topic]; had {
 		r.dropClaimsLocked(topic, prev)
 		delete(r.owners, topic)
