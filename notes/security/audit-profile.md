@@ -78,6 +78,9 @@ consumer's.
 | Who may publish to a command topic may command; the broker's ACL decides | README, "Security and trust" |
 | `maintenance/set/restart` restarts a supervised bridge for anyone who may publish there | README, "Security and trust" |
 | The device data a bridge hands over is trusted; encoding it for topic and JSON is still this library's task | README, "Security and trust" |
+| Commands on one topic share one worker's queue with the other topics of that worker and can fill it; what no longer fits is refused and logged. A share per topic would need a limit nobody can name for every bridge | `CommandConfig.MaxQueued` in `publisher/command.go` |
+| A queued command has no maximum age; the handler reads `Command.Received` where age matters | `Command.Received` in `publisher/command.go` |
+| The library redacts nothing in its log; a bridge that logs peer data hands in a logger that does | here |
 
 ## Slices
 
