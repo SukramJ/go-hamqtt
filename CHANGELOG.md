@@ -32,6 +32,8 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-30
+
 ### Added
 
 - `publisher.Command.Received`: when the router accepted the command. A
@@ -49,6 +51,9 @@ fine, because a change here moves them.
 
 ### Changed
 
+- go-mqtt v1.10.0: on MQTT 5.0 `TCPConfig.MaxInflight` bounds the QoS 1 and 2
+  messages in flight too, and a retained or live message with Subscription
+  Identifier 0 is dropped instead of ending the connection.
 - `discovery.Contain`, and `PublishBundle` with `Config.Contain`, drop a
   `device.configuration_url` or an `origin.support_url` Home Assistant refuses
   and publish the device without it. Until now such a URL withheld the whole
