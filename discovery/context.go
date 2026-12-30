@@ -86,12 +86,20 @@ func (c StdContext) EntityStateTopic(dev *model.Device, e model.Entity) string {
 // wildcard subscription covers every method an entity declares — a consumer
 // that subscribed per method would have to know the list up front and would
 // silently ignore a method it had not enumerated.
+//
+// "" where the layout has no command topic for the entity, or where the
+// method would make it longer than [topic.MaxTopicLen]: no topic, as from the
+// layout itself.
 func (c StdContext) MethodTopic(dev *model.Device, e model.Entity, method string) string {
 	base := c.Layout.Command(entitySlot(dev, e))
-	if method == "" {
+	if method == "" || base == "" {
 		return base
 	}
-	return base + "/" + topic.Safe(method)
+	out := base + "/" + topic.Safe(method)
+	if len(out) > topic.MaxTopicLen {
+		return ""
+	}
+	return out
 }
 
 // Translate implements [Context]. Without a translator a key is its own

@@ -32,8 +32,37 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Added
+
+- `publisher.Command.Received`: when the router accepted the command. A
+  command can wait behind a slow handler; a handler that must not act on an
+  old one compares it.
+- `publisher.Runtime.PublishBundle` warns with
+  `publisher.bundle.command_topic_shared` when a device document declares a
+  command topic that another device's document already declares. Two names can
+  have distinct ids and still render one topic (`topic.Safe` folds characters
+  `topic.SlugID` tells apart), and a command then reaches both devices. The
+  document is published as before.
+- `publisher.SweepResult.Truncated`: one pass keeps at most 65536 owned
+  configs of its window; beyond that it says so here and in the warning
+  `publisher.sweep.too_large`, and leaves the rest to a later pass.
+
 ### Changed
 
+- `discovery.Contain`, and `PublishBundle` with `Config.Contain`, drop a
+  `device.configuration_url` or an `origin.support_url` Home Assistant refuses
+  and publish the device without it. Until now such a URL withheld the whole
+  device. The key is listed in `Containment.Stripped` with an empty
+  `Component`, the finding stays in `Containment.Findings`, and the runtime
+  warns with `publisher.bundle.document_key_dropped`.
+- `discovery.Inspect`, `InspectBody` and `InspectDocument`, and with them
+  `Contain`, `hacheck` and `hadoctor`, report a URL without a host
+  (`http://`), as Home Assistant refuses it: the two above, and a component's
+  `entity_picture`. `Validate` is unchanged.
+- `hacheck` and `hadoctor` do not check a config whose components would
+  repeat more than 16 MiB of it (the document's device, origin and shared
+  options, a long topic base, a long component id), and report it as not
+  checked, a blocking finding, like a config over the other two limits.
 - `publisher.DetectSupervised` no longer counts systemd as a supervisor by
   itself. A unit with `Restart=on-failure` does not start a process again
   after a clean exit, so `maintenance/set/restart` stopped it. If your
@@ -41,6 +70,22 @@ fine, because a change here moves them.
   `Restart=always` and set the variable you pass to `DetectSupervised` to
   `1`; otherwise the restart is refused with a warning. Kubernetes and
   containers are detected as before.
+
+### Fixed
+
+- A state, a status object or a discovery config whose write, eviction or
+  retraction ended with an error is sent again the next time it is true, even
+  when it equals the last value the broker acknowledged: an error can mean that
+  only the acknowledgement was lost. A config topic whose write ended with
+  an error is also cleared again before the other discovery form is published.
+- `discovery.EnumTemplates` maps a label that two codes share back to the first
+  of them, as `model.Enum.Code` does. The command template used to answer the
+  last. Labels within one language are meant to be distinct.
+- `discovery.StdContext.MethodTopic` returns no topic when the layout has none,
+  or when the method makes it longer than MQTT can carry, instead of a topic at
+  the root of the broker.
+- `maintenance/set/loglevel` with `error` leaves its line in the log: it is
+  written before the level applies.
 
 ## [0.45.1] - 2026-12-24
 

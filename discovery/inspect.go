@@ -154,12 +154,13 @@ const (
 	// KindDocumentValue: document, error. A value of the device block, the
 	// origin or the document itself that DEVICE_DISCOVERY_SCHEMA validates
 	// by value: `configuration_url` and `origin.support_url` must be a URL
-	// with scheme http, https or homeassistant,
+	// with scheme http, https or homeassistant, a host,
 	// no control character and no whitespace in the host (core
 	// `components/mqtt/schemas.py:189`, `:218`,
 	// `helpers/config_validation.py:173-175`, `:862-888` at 2026.12.3), and
 	// the document's `qos` must be 0, 1 or 2 (`schemas.py:308`). One
 	// failing value drops the whole document (`discovery.py:363-373`).
+	// [Contain] drops an unusable URL, which is optional, and keeps the device.
 	KindDocumentValue FindingKind = "document_value"
 	// KindUnencodable: document, error, attributed to a component. The
 	// component cannot be encoded as JSON, so neither can the document it
@@ -474,13 +475,13 @@ func Inspect(b *Bundle, opts InspectOptions) Findings {
 	}
 	if u := b.Device.ConfigurationURL; u != "" && !coreURL(u, true) {
 		in.doc(KindDocumentValue, "", SeverityError, []string{"device.configuration_url"}, fmt.Sprintf(
-			"device.configuration_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
+			"device.configuration_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant, and a host); it refuses the whole document",
 			sanitizeCheck(u)))
 	}
 	if u := b.Origin.URL; u != "" && !coreURL(u, true) {
 		// cv.configuration_url, as for the device (schemas.py:218).
 		in.doc(KindDocumentValue, "", SeverityError, []string{"origin.support_url"}, fmt.Sprintf(
-			"origin.support_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant); it refuses the whole document",
+			"origin.support_url %q is not a URL Home Assistant accepts (scheme http, https or homeassistant, and a host); it refuses the whole document",
 			sanitizeCheck(u)))
 	}
 	if b.QoS != nil && (*b.QoS < 0 || *b.QoS > 2) {
@@ -1037,7 +1038,7 @@ func (in *inspector) constraints(key string, body map[string]any, allowed map[st
 		if raw, have := body["entity_picture"]; have && raw != nil {
 			if s, ok := coreString(raw); !ok || !coreURL(s, false) {
 				in.comp(KindKeyValue, key, SeverityError, []string{"entity_picture"}, fmt.Sprintf(
-					"%s: entity_picture %s is not a URL Home Assistant accepts (scheme http or https); it refuses the entity",
+					"%s: entity_picture %s is not a URL Home Assistant accepts (scheme http or https, and a host); it refuses the entity",
 					key, quoteValue(raw)))
 			}
 		}
@@ -1440,8 +1441,10 @@ func nonEmpty(values []string) []string {
 // (`helpers/config_validation.py:862-888` at 2026.12.3): the value is
 // trimmed, holds no control character, parses with a scheme from the
 // allowed set, has no whitespace in its host and a port that parses.
-// configuration adds the homeassistant scheme. Core also refuses a URL
-// without a host (helpers/config_validation.py:883), which is not judged here.
+// configuration adds the homeassistant scheme. The host is required by the
+// last step, probatio.Url (helpers/config_validation.py:883): probatio 0.13.0,
+// the version core 2026.12.3 pins, refuses `http://`, `http:////` and
+// `homeassistant:///x`, and accepts an authority without a name (`http://:80`).
 func coreURL(raw string, configuration bool) bool {
 	s := strings.TrimSpace(raw)
 	for i := range len(s) {
@@ -1460,6 +1463,9 @@ func coreURL(raw string, configuration bool) bool {
 			return false
 		}
 	default:
+		return false
+	}
+	if u.Host == "" && u.User == nil {
 		return false
 	}
 	if strings.IndexFunc(u.Hostname(), unicode.IsSpace) >= 0 {

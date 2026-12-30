@@ -141,7 +141,8 @@ func printableRune(s string, i int, r rune) bool {
 var ErrUnparseable = errors.New("not JSON Home Assistant can parse")
 
 // ErrTooLarge marks a config payload over what the tools decode: more than
-// [MaxConfigPayload] bytes or [MaxConfigValues] values.
+// [MaxConfigPayload] bytes, [MaxConfigValues] values or [MaxConfigExpanded]
+// bytes once its components are built.
 var ErrTooLarge = errors.New("over what the tools decode")
 
 const (
@@ -162,7 +163,119 @@ const (
 	// is what bounds the memory one config line can take. A forty-entity
 	// device document holds a few thousand.
 	MaxConfigValues = 100_000
+
+	// MaxConfigExpanded bounds what the components of one config repeat of
+	// it, in bytes as [expandedSize] estimates them. Home Assistant builds
+	// every component with the document's device, origin and shared options
+	// in it and writes the `~` topic base out in each topic, so this grows
+	// with the product of two parts of the payload, which the other two
+	// bounds do not see. Forty entities under a 2 KiB frame of device, origin
+	// and shared options repeat about 80 KiB.
+	MaxConfigExpanded = 16 << 20
 )
+
+// valueCost is the estimate, in bytes, for one value a component repeats,
+// beside the text in it.
+const valueCost = 32
+
+// expandedSize estimates the bytes the components of a decoded config repeat:
+// for each component what the document hands down to it, its id once per key
+// (a finding on a key names it), and the topic base once per topic that uses
+// it.
+func expandedSize(body map[string]any) int {
+	total := baseCost(body, 0)
+	add := func(parent map[string]any, shared, sharedRefs int) {
+		for _, key := range []string{"components", "cmps"} {
+			comps, _ := parent[key].(map[string]any)
+			for id, c := range comps {
+				if comp, ok := c.(map[string]any); ok {
+					total += shared + len(id)*len(comp) + baseCost(comp, sharedRefs)
+				}
+			}
+		}
+	}
+	// frame is what a level hands down: all of it but the components.
+	frame := func(level map[string]any) int {
+		n := 0
+		for k, v := range level {
+			switch k {
+			case "components", "cmps", "child_devices", "cdevs":
+			default:
+				n += len(k) + weight(v)
+			}
+		}
+		return n
+	}
+	shared, refs := frame(body), baseRefs(body)
+	add(body, shared, refs)
+	for _, key := range []string{"child_devices", "cdevs"} {
+		children, isList := body[key].([]any)
+		if !isList {
+			children = []any{body[key]}
+		}
+		for _, c := range children {
+			if child, ok := c.(map[string]any); ok {
+				add(child, shared+frame(child), refs)
+			}
+		}
+	}
+	return total
+}
+
+// weight estimates the bytes of one decoded value.
+func weight(v any) int {
+	n := valueCost
+	switch x := v.(type) {
+	case string:
+		n += len(x)
+	case []any:
+		for _, e := range x {
+			n += weight(e)
+		}
+	case map[string]any:
+		for k, e := range x {
+			n += len(k) + weight(e)
+		}
+	}
+	return n
+}
+
+// baseCost is the text a component's `~` writes into its own topics and into
+// the inherited ones.
+func baseCost(comp map[string]any, inherited int) int {
+	base, _ := comp["~"].(string)
+	if base == "" {
+		return 0
+	}
+	return len(base) * (baseRefs(comp) + inherited)
+}
+
+// baseRefs counts the values of one level, its availability entries included,
+// that the topic base is written into: those that start or end with `~`.
+func baseRefs(level map[string]any) int {
+	n := 0
+	count := func(m map[string]any) {
+		for _, v := range m {
+			if s, ok := v.(string); ok && (strings.HasPrefix(s, "~") || strings.HasSuffix(s, "~")) {
+				n++
+			}
+		}
+	}
+	count(level)
+	for _, key := range []string{"availability", "avty"} {
+		switch v := level[key].(type) {
+		case map[string]any:
+			count(v)
+		case []any:
+			for _, e := range v {
+				if m, ok := e.(map[string]any); ok {
+					count(m)
+				}
+			}
+		}
+	}
+	return n
+}
 
 // prescan checks a JSON text before it is decoded: valid UTF-8, no lone
 // surrogate escape, nesting no deeper than [MaxDepth], and no more than
@@ -340,6 +453,10 @@ func Object(raw json.RawMessage) (map[string]any, error) {
 		// The text `null` inside a string: decodes without error to no
 		// map, and is not a retraction.
 		return nil, errors.New("config payload is null, not an object")
+	}
+	if n := expandedSize(body); n > MaxConfigExpanded {
+		return nil, fmt.Errorf("%w: its components repeat about %d bytes of it, more than %d",
+			ErrTooLarge, n, MaxConfigExpanded)
 	}
 	return body, nil
 }

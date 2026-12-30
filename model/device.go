@@ -312,7 +312,9 @@ type Enum struct {
 	// Codes are the values, in declaration order.
 	Codes []string
 	// Labels maps a code to its display text; a code without one is
-	// shown as itself ([Enum.Label]).
+	// shown as itself ([Enum.Label]). Labels are distinct within one
+	// language: of two codes with the same label only the first can be
+	// chosen by it ([Enum.Code]).
 	Labels map[string]Localized
 }
 

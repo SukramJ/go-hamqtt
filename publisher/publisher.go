@@ -279,7 +279,7 @@ type Config struct {
 	// OnContained receives every containment that found anything, before
 	// the publish, with the device's node id. It is where a consumer logs
 	// or counts what was withheld; the runtime itself logs one warning per
-	// withheld component. Nil is fine. Called only when Contain is set.
+	// withheld component and per dropped URL of the document. Nil is fine. Called only when Contain is set.
 	OnContained func(nodeID string, c *discovery.Containment)
 
 	// Logger receives the runtime's own diagnostics. Nil means
@@ -479,6 +479,14 @@ type Runtime struct {
 	// reservations, as uniqueRefs counts them). A key is in uniques or in
 	// shared, never in both for two different topics. Guarded by mu.
 	shared map[string]map[sharedHold]int
+	// commands maps a command topic to the device document that declared it
+	// first, and documentCommands a document to the command topics it
+	// declares, for [Runtime.reportSharedCommands]. Guarded by mu.
+	commands         map[string]string
+	documentCommands map[string]map[string]bool
+	// sharedCommand limits that report: a consumer whose devices share a
+	// topic on purpose publishes it once per document.
+	sharedCommand noise
 	// gen is the connection generation the memos above describe, and
 	// genSeen whether one has ever been read. Both are meaningless unless
 	// the transport implements [Generational].
@@ -591,8 +599,11 @@ func New(tr Transport, cfg Config) *Runtime {
 		owners:       map[string]bundleOwner{},
 		uniques:      map[string]string{},
 		shared:       map[string]map[sharedHold]int{},
-		smartHome:    smartHome,
-		connected:    discovery.ConnectedBroker,
+		commands:     map[string]string{},
+
+		documentCommands: map[string]map[string]bool{},
+		smartHome:        smartHome,
+		connected:        discovery.ConnectedBroker,
 	}
 }
 
@@ -696,14 +707,18 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 		r.mu.Lock()
 		if !retraction {
 			r.unannounceLocked(topic)
+			// The topic may be retained now, so the other form's publish must
+			// clear it again: neither an earlier retraction nor a snapshot that
+			// did not see it says anything about it any more.
+			delete(r.superseded, topic)
+			if r.observed != nil {
+				r.observed[maphash.String(r.observedSeed, topic)] = struct{}{}
+			}
 		}
 		// What the broker holds is unknown after a failed write, and a retraction
 		// beside it may have cleared the topic: the next publish of the remembered
 		// bytes must not be deduped.
-		if d, ok := r.declared[topic]; ok {
-			d.gated = false
-			r.declared[topic] = d
-		}
+		r.openGateLocked(topic)
 		r.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 	}
@@ -879,8 +894,65 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 		r.mu.Lock()
 		r.settleOwnerLocked(topic, owner, true)
 		r.mu.Unlock()
+		r.reportSharedCommands(topic, owner, b)
 	}
 	return sent, err
+}
+
+// reportSharedCommands records the command topics of a published document and
+// warns when one of them is new to it and already declared by the document of
+// another device: a command for either then reaches both. A warning and not
+// [ErrDeviceCollision], because two devices may share a topic on purpose and
+// nothing in a document tells the two cases apart.
+func (r *Runtime) reportSharedCommands(topic string, o bundleOwner, b *discovery.Bundle) {
+	declared, err := BundleCommandTopics(b)
+	if err != nil {
+		// Cannot happen: the document has been encoded and published.
+		return
+	}
+	commandTopic, other, shared := "", "", 0
+	r.mu.Lock()
+	before := r.documentCommands[topic]
+	r.dropCommandsLocked(topic)
+	now := make(map[string]bool, len(declared))
+	for _, t := range declared {
+		now[t] = true
+		holder, held := r.commands[t]
+		if !held {
+			r.commands[t] = topic
+			continue
+		}
+		if before[t] || sameDevice(r.owners[holder], o) {
+			continue
+		}
+		shared++
+		if shared == 1 {
+			commandTopic, other = t, holder
+		}
+	}
+	if len(now) > 0 {
+		r.documentCommands[topic] = now
+	}
+	r.mu.Unlock()
+	if shared == 0 {
+		return
+	}
+	if n, ok := r.sharedCommand.tick(); ok {
+		r.log.Warn("publisher.bundle.command_topic_shared",
+			peerAttr("topic", topic), peerAttr("other", other),
+			peerAttr("command_topic", commandTopic),
+			slog.Int("shared", shared), slog.Uint64("count", n))
+	}
+}
+
+// dropCommandsLocked forgets the command topics of one document. mu is held.
+func (r *Runtime) dropCommandsLocked(topic string) {
+	for t := range r.documentCommands[topic] {
+		if r.commands[t] == topic {
+			delete(r.commands, t)
+		}
+	}
+	delete(r.documentCommands, topic)
 }
 
 // ErrDeviceCollision is returned by [Runtime.PublishBundle] when the
@@ -905,7 +977,12 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (bool,
 // the last with an error in its own log only — and nothing in a single
 // bundle can show it. The usual cause is two device ids that slug to the
 // same string ([topic.Slug] is not injective, and UniqueID joins its parts
-// with `_`); [topic.SlugID] or an override of the naming is the cure. An
+// with `_`); [topic.SlugID] or an override of the naming is the cure for the
+// ids. It is no cure for the topics: a layout folds other names together than
+// a slug does ([topic.Safe]), so two devices with distinct ids can still render
+// one command topic. That is not refused, since devices may share one on
+// purpose, but warned about (`publisher.bundle.command_topic_shared`); a
+// consumer whose names can meet this way makes them distinct first. An
 // entity that legitimately moves from one device to another is refused too
 // while the first device's document still carries it: republish or retract
 // that document first.
@@ -1217,6 +1294,7 @@ func (r *Runtime) settleOwnerLocked(topic string, o bundleOwner, ok bool) {
 // does every other document sharing the device: a shared identity claim
 // leaves the index only with its last holder.
 func (r *Runtime) releaseOwnerLocked(topic string) {
+	r.dropCommandsLocked(topic)
 	if prev, had := r.owners[topic]; had {
 		r.dropClaimsLocked(topic, prev)
 		delete(r.owners, topic)
@@ -1264,16 +1342,23 @@ func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
 		// but the order the two reached the broker in is unknown: the empty
 		// retained may have landed last. The gate opens, so the next publish of
 		// the same bytes goes out.
-		if d, ok := r.declared[topic]; ok {
-			d.gated = false
-			r.declared[topic] = d
-		}
+		r.openGateLocked(topic)
 		return false
 	}
 	delete(r.declared, topic)
 	r.keepLocked(topic, nil)
 	r.releaseOwnerLocked(topic)
 	return true
+}
+
+// openGateLocked lets the next publish of topic through whatever it carries
+// and keeps what the runtime remembers of it: for a write that failed, or
+// one whose order at the broker is unknown. mu is held.
+func (r *Runtime) openGateLocked(topic string) {
+	if d, ok := r.declared[topic]; ok {
+		d.gated = false
+		r.declared[topic] = d
+	}
 }
 
 // awaitRetractionLocked waits, with mu held on entry and on return, until no
@@ -1312,6 +1397,14 @@ func (r *Runtime) contain(b *discovery.Bundle) (*discovery.Bundle, error) {
 	c := discovery.Contain(b, *r.cfg.Contain)
 	if len(c.Findings) > 0 && r.cfg.OnContained != nil {
 		r.cfg.OnContained(b.NodeID, c)
+	}
+	for _, s := range c.Stripped {
+		if s.Component == "" {
+			r.log.Warn("publisher.bundle.document_key_dropped",
+				slog.String("node_id", b.NodeID),
+				slog.String("key", s.Key),
+				slog.String("reason", "not usable as a URL; Home Assistant would refuse the whole document"))
+		}
 	}
 	for _, key := range sortedComponentKeys(c.Withheld) {
 		errs := c.Findings.ForComponent(key).Errors()
@@ -1511,6 +1604,9 @@ func (r *Runtime) supersede(ctx context.Context, topics []string) error {
 			continue
 		}
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+			r.mu.Lock()
+			r.openGateLocked(t)
+			r.mu.Unlock()
 			return fmt.Errorf("publisher: retract superseded %s: %w", t, err)
 		}
 		r.mu.Lock()
@@ -1616,8 +1712,11 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uin
 	}
 
 	mu.Lock()
-	held, over := seen, overflow
+	// A copy, since the set becomes the runtime's: its writers hold r.mu, and
+	// a delivery that passed the window's gate may still write to seen.
+	held, over := maps.Clone(seen), overflow
 	mu.Unlock()
+	retained := len(held)
 	if over {
 		// More retained configs than the memo keeps: the blind round, as
 		// for a failed snapshot, and said once for the connection.
@@ -1634,7 +1733,7 @@ func (r *Runtime) retainedConfigs(ctx context.Context, topics []string) (map[uin
 	r.mu.Unlock()
 	if !over {
 		r.log.Info("publisher.supersede.snapshot",
-			slog.Int("retained_configs", len(held)))
+			slog.Int("retained_configs", retained))
 	}
 	return held, nil
 }
@@ -1680,6 +1779,9 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		stamp := r.stampLocked(t)
 		r.mu.Unlock()
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
+			r.mu.Lock()
+			r.openGateLocked(t)
+			r.mu.Unlock()
 			errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
 			continue
 		}

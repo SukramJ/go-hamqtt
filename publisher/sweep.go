@@ -189,7 +189,17 @@ type SweepResult struct {
 	// Retracted lists the topics actually cleared, sorted by arrival.
 	// Always empty under [SweepRequest.ReportOnly].
 	Retracted []string
+	// Truncated says the window delivered more owned configs than one pass
+	// keeps (65536). The lists and Inspected then cover the first ones only;
+	// [SweepRequest.Inspect] was not called for the rest and nothing of the
+	// rest was cleared. Another pass sees them once these are fewer.
+	Truncated bool
 }
+
+// maxSweptConfigs bounds the topics one pass keeps, as maxObservedConfigs
+// bounds the supersede snapshot: the retained tree is the broker's, and any
+// writer under the prefix adds to it.
+const maxSweptConfigs = maxObservedConfigs
 
 // Sweep clears the retained discovery configs this process no longer
 // publishes.
@@ -255,6 +265,7 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		candidate []string
 		owned     []string
 		inspected int
+		truncated bool
 		// seen keeps a config the window delivers twice — a reconnect
 		// inside it replays the retained set again — from being counted,
 		// listed, inspected and retracted twice. The first delivery wins.
@@ -279,6 +290,11 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		}
 		mu.Lock()
 		if seen[topic] {
+			mu.Unlock()
+			return
+		}
+		if len(seen) >= maxSweptConfigs {
+			truncated = true
 			mu.Unlock()
 			return
 		}
@@ -310,8 +326,12 @@ func (r *Runtime) Sweep(ctx context.Context, req SweepRequest) (SweepResult, err
 		Inspected: inspected,
 		Owned:     append([]string(nil), owned...),
 		Unclaimed: append([]string(nil), candidate...),
+		Truncated: truncated,
 	}
 	mu.Unlock()
+	if result.Truncated {
+		r.log.Warn("publisher.sweep.too_large", slog.Int("max_configs", maxSweptConfigs))
+	}
 
 	// What the window saw is returned even when it ended badly, which is the
 	// whole value of a failed pass. The snapshot reports the caller's context
