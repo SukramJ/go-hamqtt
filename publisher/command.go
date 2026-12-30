@@ -182,6 +182,11 @@ type Command struct {
 	// Remainder holds what a trailing `#` matched, as an unsplit topic
 	// suffix, or "" for a route without one.
 	Remainder string
+	// Received is when the router accepted the message. A command waits its
+	// turn without an age limit — behind the commands of every topic on its
+	// worker, and through a disconnect — so a handler for which an old command
+	// is worse than none (an unlock, say) compares it with [time.Since] first.
+	Received time.Time
 }
 
 // CommandHandler is a consumer callback for one routed command.
@@ -1382,6 +1387,7 @@ func (r *CommandRouter) deliverLocked(filter, topic string, payload []byte, reta
 
 	cmd.Payload = append([]byte(nil), payload...)
 	cmd.Retained = retained
+	cmd.Received = time.Now()
 	// Keyed by topic, so two commands on one topic never reorder while
 	// topics on other workers proceed in parallel.
 	res := r.pool.enqueue(topic, len(topic)+len(payload), func() {

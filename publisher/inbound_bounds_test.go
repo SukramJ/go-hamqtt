@@ -493,3 +493,39 @@ func TestCommandOverflowDoesNotFlap(t *testing.T) {
 		t.Errorf("overflowEnded = %d at half the bound, want 4", res.overflowEnded)
 	}
 }
+
+// A command waits behind a slow handler for as long as that takes. Received
+// says when it arrived, not when its handler started, so a handler can tell
+// a command that waited from one that is new.
+func TestACommandCarriesItsArrivalTime(t *testing.T) {
+	t.Parallel()
+	b := newCmdBroker()
+	r := NewCommandRouter(b, CommandConfig{Workers: 1, Logger: discardLogger()})
+	started, release := make(chan struct{}), make(chan struct{})
+	got := make(chan time.Time, 2)
+	if err := r.Handle("dev/+/set", func(_ context.Context, cmd Command) {
+		got <- cmd.Received
+		if cmd.Topic == "dev/a/set" {
+			close(started)
+			<-release
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+
+	b.deliver("dev/a/set", []byte("1"), false)
+	<-started
+	<-got
+	before := time.Now()
+	b.deliver("dev/b/set", []byte("1"), false)
+	queued := time.Now()
+	time.Sleep(5 * time.Millisecond)
+	close(release)
+	if at := <-got; at.Before(before) || at.After(queued) {
+		t.Errorf("Received = %v, want between %v and %v", at, before, queued)
+	}
+}

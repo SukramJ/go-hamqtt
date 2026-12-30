@@ -44,6 +44,9 @@ fine, because a change here moves them.
 
 ### Added
 
+- `publisher.Command.Received`: when the router accepted the command. A
+  command can wait behind a slow handler; a handler that must not act on an
+  old one compares it.
 - `publisher.SweepResult.Truncated`: one pass keeps at most 65536 owned
   configs of its window; beyond that it says so here and in the warning
   `publisher.sweep.too_large`, and leaves the rest to a later pass.
