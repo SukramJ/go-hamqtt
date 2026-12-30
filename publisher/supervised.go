@@ -12,14 +12,12 @@ import (
 // supervisorProbes are what [DetectSupervised] reads from the process, kept
 // apart so a test can answer them without an environment or a filesystem.
 type supervisorProbes struct {
-	getenv  func(string) string
-	getppid func() int
-	exists  func(string) bool
+	getenv func(string) string
+	exists func(string) bool
 }
 
 var osProbes = supervisorProbes{
-	getenv:  os.Getenv,
-	getppid: os.Getppid,
+	getenv: os.Getenv,
 	exists: func(path string) bool {
 		_, err := os.Stat(path)
 		return err == nil
@@ -40,13 +38,14 @@ var osProbes = supervisorProbes{
 //     `1` or `true` answers true, `0` or `false` answers false, in any case.
 //     An explicit answer wins over everything below; any other value, or an
 //     empty envVar, leaves the answer to detection.
-//   - systemd: the parent is PID 1 and either `JOURNAL_STREAM` is set
-//     (journald holds stdout/stderr) or `/run/systemd/system` exists.
-//     `INVOCATION_ID` alone is not used, because a terminal emulator started
-//     from a systemd user session inherits it.
 //   - Kubernetes: `KUBERNETES_SERVICE_HOST` is set; the kubelet restarts a
 //     dead container.
 //   - A container: `/.dockerenv` exists.
+//
+// systemd does not count by itself: a unit starts a process again after a
+// clean exit only with `Restart=always`, not with the common
+// `Restart=on-failure`, and the process cannot read which one it has. A unit
+// with `Restart=always` says so by setting envVar to `1`.
 //
 // The container signal is a known false positive: a container started
 // without a restart policy is detected as supervised, and a restart then
@@ -64,9 +63,6 @@ func detectSupervised(envVar string, p supervisorProbes) bool {
 		case "0", "false":
 			return false
 		}
-	}
-	if p.getppid() == 1 && (p.getenv("JOURNAL_STREAM") != "" || p.exists("/run/systemd/system")) {
-		return true
 	}
 	if p.getenv("KUBERNETES_SERVICE_HOST") != "" {
 		return true

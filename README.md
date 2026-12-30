@@ -487,9 +487,11 @@ the config reads. `publisher/example_smarthome_test.go` is this snippet compiled
 
 `publisher.DetectSupervised("MTEC_SUPERVISED")` is a ready-made `Supervised`
 answer: the named variable decides when set (`1`/`true` or `0`/`false`),
-otherwise systemd, Kubernetes or a container counts as supervised. A container
+otherwise Kubernetes or a container counts as supervised. A container
 without a restart policy is a false positive; setting the variable to `0` is
-the operator's way out.
+the operator's way out. A systemd unit does not count by itself, because
+`Restart=on-failure` does not start a process again that ended cleanly: use
+`Restart=always` together with `Environment=MTEC_SUPERVISED=1`.
 
 ```go
 layout, err := topic.NewSmartHome("daikin") // refuses / + # and empty names
