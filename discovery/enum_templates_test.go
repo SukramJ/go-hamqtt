@@ -177,3 +177,28 @@ func TestTheTemplatesFollowTheLanguage(t *testing.T) {
 		t.Errorf("Options disagrees: %v", vocab.Options("de"))
 	}
 }
+
+// Two codes with one label cannot be told apart by the label alone, so both
+// ways back must at least give the same code: a Jinja dictionary keeps the last
+// of two equal keys, [model.Enum.Code] answers the first code.
+func TestARepeatedLabelMapsBackAsEnumCodeDoes(t *testing.T) {
+	t.Parallel()
+
+	vocab := &model.Enum{
+		Codes: []string{"open", "close", "stop"},
+		Labels: map[string]model.Localized{
+			"open": model.L("Move"), "close": model.L("Move"), "stop": model.L("Stop"),
+		},
+	}
+	value, command := discovery.EnumTemplates(vocab, "", "")
+	code, ok := vocab.Code("Move")
+	if !ok || code != "open" {
+		t.Fatalf("Code = %q, %v", code, ok)
+	}
+	if want := `{% set m = {'Move': 'open', 'Stop': 'stop'} %}{{ m.get(value, value) }}`; command != want {
+		t.Errorf("command template = %q, want %q", command, want)
+	}
+	if want := `{% set m = {'open': 'Move', 'close': 'Move', 'stop': 'Stop'} %}{{ m.get(value, value) }}`; value != want {
+		t.Errorf("value template = %q, want %q", value, want)
+	}
+}

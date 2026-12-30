@@ -77,6 +77,12 @@ fine, because a change here moves them.
   when it equals the last value the broker acknowledged: an error can mean that
   only the acknowledgement was lost. A config topic whose write ended with
   an error is also cleared again before the other discovery form is published.
+- `discovery.EnumTemplates` maps a label that two codes share back to the first
+  of them, as `model.Enum.Code` does. The command template used to answer the
+  last. Labels within one language are meant to be distinct.
+- `discovery.StdContext.MethodTopic` returns no topic when the layout has none,
+  or when the method makes it longer than MQTT can carry, instead of a topic at
+  the root of the broker.
 - `maintenance/set/loglevel` with `error` leaves its line in the log: it is
   written before the level applies.
 

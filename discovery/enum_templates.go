@@ -67,6 +67,10 @@ func PresetModeTemplates(e *model.Enum, lang string) (valueTemplate, commandTemp
 // [ValueTemplate] carries is then pointless, since there is no `value_json` to
 // be undefined.
 //
+// The labels of one enum are meant to be distinct in lang. A label two codes
+// share cannot be mapped back to both: it maps to the first of them, as
+// [model.Enum.Code] does, and the other code cannot be chosen.
+//
 // The labels come from lang, so the templates and the `options`/`preset_modes`
 // list [model.Enum.Options] emits are the same strings by construction. A code
 // with no label maps to itself, which is what leaves Home Assistant's own
@@ -81,15 +85,24 @@ func EnumTemplates(e *model.Enum, lang, field string) (valueTemplate, commandTem
 	var state, command strings.Builder
 	state.WriteString(`{% set m = {`)
 	command.WriteString(`{% set m = {`)
+	labels := make(map[string]bool, len(e.Codes))
 	for i, code := range e.Codes {
 		if i > 0 {
 			state.WriteString(", ")
-			command.WriteString(", ")
 		}
 		// One lookup feeds both directions, so the two dictionaries cannot
 		// disagree about which label belongs to which code.
 		label := e.Label(code, lang)
 		state.WriteString(JinjaQuote(code) + ": " + JinjaQuote(label))
+		// A repeated label maps back to the first code that carries it, as
+		// [model.Enum.Code] answers; a Jinja dictionary would keep the last.
+		if labels[label] {
+			continue
+		}
+		if i > 0 {
+			command.WriteString(", ")
+		}
+		labels[label] = true
 		command.WriteString(JinjaQuote(label) + ": " + JinjaQuote(code))
 	}
 
