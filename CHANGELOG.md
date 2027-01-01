@@ -1,6 +1,6 @@
 # Changelog
 
-<!-- core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned) -->
+<!-- core citations: 2026.12.4 (Home Assistant; TestCoreCitationsArePinned) -->
 
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
@@ -32,8 +32,13 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+## [0.47.0] - 2027-01-01
+
 ### Changed
 
+- go-mqtt v1.10.1: a subscription the broker refuses or does not answer after a
+  reconnect is asked for again on the same connection.
+- go-ha-catalog v0.6.3 (Home Assistant 2026.12.4, the vocabulary is the same).
 - `publisher.Runtime.Sweep` spares a config topic whose publish failed or was
   refused, and the per-entity configs such a document would have replaced,
   until it is published or retracted. It used to clear them, and with them the

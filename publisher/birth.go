@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.4 (Home Assistant; TestCoreCitationsArePinned)
 
 package publisher
 
@@ -30,7 +30,7 @@ const (
 // DefaultBirthTopic is where Home Assistant announces its own lifecycle
 // unless its operator configured otherwise: `homeassistant/status`, whatever
 // the discovery prefix (core components/mqtt/const.py:286-287 at
-// 2026.12.3). [Config.BirthTopic] defaults to it.
+// 2026.12.4). [Config.BirthTopic] defaults to it.
 const DefaultBirthTopic = "homeassistant/status"
 
 // ErrRuntimeClosed is returned by [Runtime.WatchBirth] after
@@ -254,7 +254,7 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // happens to restart.
 //
 // Home Assistant publishes its birth message without the retain flag by
-// default (core `components/mqtt/const.py:317`, `:367-372` at 2026.12.3); an
+// default (core `components/mqtt/const.py:317`, `:367-372` at 2026.12.4); an
 // operator may configure it retained. A retained `online` delivered at
 // subscribe time is therefore treated as a real event rather than filtered
 // out: under a retained birth it is the only signal a consumer that connects

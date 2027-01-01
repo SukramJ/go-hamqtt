@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.4 (Home Assistant; TestCoreCitationsArePinned)
 
 package discovery
 
@@ -410,7 +410,7 @@ func ConnectedTemplate(atLeast int) string {
 // `availability_template` is a key of the single-topic form (spec §8).
 // Inside a component, Home Assistant strips any other key from a list entry
 // (the platform schemas are `extra=REMOVE_EXTRA`, and that reaches the
-// nested entries of components/mqtt/schemas.py:109-124 at 2026.12.3), so
+// nested entries of components/mqtt/schemas.py:109-124 at 2026.12.4), so
 // the key would silently do nothing; only in a document-level `availability` list, which
 // [Bundle] does not produce, would it refuse the whole document.
 func ConnectedAvailability(t string, atLeast int) AvailabilityEntry {
