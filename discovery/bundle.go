@@ -376,8 +376,9 @@ type Bundle struct {
 	//
 	// A withheld component is NOT removed, and the difference is the whole
 	// reason this field exists. Omitting a key from a device document
-	// leaves Home Assistant's entity as it was (discovery.py only removes
-	// what an entry with nothing but a platform names), while a tombstone
+	// leaves the entity as it was up to Home Assistant 2026.12 (discovery.py
+	// only removes what an entry with nothing but a platform names; 2027.1
+	// removes an omitted component too, see [Contain]), while a tombstone
 	// deletes the entity together with its registry entry — its entity id,
 	// its name, the automations and dashboards that reference it. So
 	// [Bundle.Remove] and [Bundle.RemoveComponents] skip a key listed here,
@@ -658,6 +659,12 @@ func (b *Bundle) Remove(platformOf map[string]hacatalog.Platform, keys ...string
 // as a permanently unavailable one on every restart of the MQTT integration.
 // A key whose component carries no platform is skipped, for the reason
 // [Bundle.Remove] gives.
+//
+// A key that stays and changes its platform is not covered: the document has
+// one entry per key, and it names the new platform. Up to Home Assistant
+// 2026.12 the entity of the old platform then remains, as does a per-entity
+// config under it; give the entity a new key, or retract the old topic
+// ([sukramj.dev/go-hamqtt/publisher.Runtime.Retract]).
 func (b *Bundle) RemoveComponents(was map[string]Component, keys ...string) {
 	if b.Components == nil {
 		b.Components = map[string]Component{}

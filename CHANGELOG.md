@@ -32,6 +32,57 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Changed
+
+- `publisher.Runtime.Sweep` spares a config topic whose publish failed or was
+  refused, and the per-entity configs such a document would have replaced,
+  until it is published or retracted. It used to clear them, and with them the
+  last good document of a device that exists.
+- `publisher.CommandRouter.Start` can be called again after a failure in every
+  case. When the connection was lost between two SUBACKs, the router used to be
+  closed for good.
+- `publisher.CommandRouter.Resubscribe` starts a router whose `Start` failed,
+  and `publisher.Runtime.AnnounceOnline` repeats a `WatchBirth` that failed.
+  Before, nothing subscribed them after the broker was back.
+- `publisher.StatePublisher` remembers the value offered last, also when its
+  publish failed: `Republish` sends that one and not the value from before the
+  outage, and `Published` lists the topic.
+- A removal that failed (`Runtime.Retract`, `StatePublisher.Evict` and
+  `EvictPrefix`) is made up by the next `Republish` instead of the removed
+  device being sent again. Publishing the topic cancels it, and the sweep no
+  longer spares such a config.
+- The context of a command handler no longer ends with
+  `CommandConfig.Lifecycle` but `StopDrain` after it, so commands accepted
+  before a shutdown can still do their work. **A handler that waits for
+  something must pass its context on.**
+- `CommandRouter.Stop` no longer waits for ever for a handler that does not
+  return: its context is cancelled when the drain is over, and one second later
+  Stop returns the new `ErrHandlerRunning` with the topic. A live context's
+  earlier deadline shortens the drain, and the unsubscribes run beside it. A
+  negative `StopDrain` waits as before.
+- A handler that runs for a minute is logged once
+  (`publisher.command.handler_slow`).
+- The limits on repeated log lines start anew an hour after the last line.
+  Ten events in the first weeks used to silence the next 989. Empty `set`
+  payloads have a limit of their own.
+
+### Fixed
+
+- A topic `Republish` could not write (of states and of configs) is no longer
+  deduplicated: the next publish of the same value goes out.
+- `publisher.Runtime.SetConnected` sends a level again that the broker did not
+  accept, and the last write carries the current level when `AnnounceOnline`
+  runs beside it.
+- The README's connect hook and the example reset the circuit breaker first
+  and publish every device document again after `Reset`, which finishes a
+  migration that the lost connection had cut off. The example builds one client
+  and connects it before the first publish, and the documented removal of a
+  device also clears the states of one whose slots carry a scope.
+- The README says what a way back to an older release needs.
+- The texts on withheld components name what Home Assistant 2027.1 does with a
+  component a device document omits: it removes the entity until a document
+  carries it again.
+
 ## [0.46.0] - 2026-12-30
 
 ### Added

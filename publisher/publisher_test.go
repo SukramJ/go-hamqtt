@@ -95,11 +95,16 @@ func TestPublishCachesOnlyWhatTheBrokerAccepted(t *testing.T) {
 	if got := r.Declared(); len(got) != 0 {
 		t.Fatalf("a failed publish must not be declared, got %v", got)
 	}
-	// The in-flight claim is dropped too, or the sweep would spare a topic
-	// carrying a previous build's config that this process failed to
-	// overwrite.
+	// What the broker retains there is the last good config of an entity that
+	// exists, so the sweep spares it until the consumer retracts it.
+	if !r.claims("t") {
+		t.Fatal("the sweep would clear a config this process failed to renew")
+	}
+	if err := r.Retract(context.Background(), "t"); !errors.Is(err, boom) {
+		t.Fatalf("Retract = %v", err)
+	}
 	if r.claims("t") {
-		t.Fatal("a failed publish must not leave a claim standing")
+		t.Fatal("a retracted topic is still claimed")
 	}
 }
 

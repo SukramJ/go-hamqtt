@@ -63,9 +63,13 @@ func Example_smartHome() {
 	_ = router.Start(ctx)
 	go func() { _ = inst.RunStats(ctx) }()
 
-	// On every (re)connect: the level, info, and the cached status objects.
+	// On every (re)connect: the level, info, the discovery documents (with
+	// run.PublishBundle for every device after the reset, as Example_runtime
+	// does) and the cached status objects.
 	_ = run.AnnounceOnline(ctx)
 	_ = inst.AnnounceInfo(ctx)
+	run.Reset()
+	_, _ = run.Republish(ctx)
 	_, _ = state.Republish(ctx)
 
 	// Upstream reachable: entities become available (connected >= 2).

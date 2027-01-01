@@ -158,7 +158,7 @@ func TestPublishStateRejectsAnEmptyPayloadAndAnEmptyTopic(t *testing.T) {
 	}
 }
 
-func TestPublishStateCachesOnlyWhatTheBrokerAccepted(t *testing.T) {
+func TestPublishStateGatesOnlyWhatTheBrokerAccepted(t *testing.T) {
 	t.Parallel()
 
 	f := newFake()
@@ -170,11 +170,12 @@ func TestPublishStateCachesOnlyWhatTheBrokerAccepted(t *testing.T) {
 	if _, err := p.Publish(ctx, "b/1/state", []byte("21.5")); !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the transport error", err)
 	}
-	if got := p.Published(); len(got) != 0 {
-		t.Fatalf("published = %v, want nothing cached after a failure", got)
+	// Listed, because the broker may hold it and the replay sends it.
+	if got := p.Published(); len(got) != 1 {
+		t.Fatalf("published = %v, want the offered topic", got)
 	}
 
-	// The identical value must go out once the broker is back; caching a
+	// The identical value must go out once the broker is back; gating a
 	// failed attempt would leave the entity blank until the value changed.
 	f.mu.Lock()
 	f.failPublish = nil

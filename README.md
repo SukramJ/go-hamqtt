@@ -133,6 +133,20 @@ Four rules it encodes:
   and payloads `AnnounceOnline`/`AnnounceOffline` use, so the two halves
   cannot drift apart.
 
+### Way back to an older release
+
+The documents are on the broker, so a backup of the bridge alone does not take
+them back:
+
+- To a release with one config per entity: Home Assistant refuses these while
+  the device document is retained, and the entities keep the newer document.
+  Clear it by hand first (an empty retained message on
+  `<prefix>/device/<node>/config`). Names, areas and history are kept, because
+  Home Assistant keeps the registry entries by `unique_id`.
+- To an older release that also publishes device documents on the same topic:
+  it overwrites the newer one. Components only the newer release had stay as
+  dead entities up to Home Assistant 2026.12 and are removed from 2027.1 on.
+
 ## The runtime layer
 
 `Runtime` publishes discovery. The types below publish and read what is not
@@ -238,9 +252,11 @@ Reconnect restores all four, and they are not interchangeable:
 
 ```go
 lc.OnConnect(func(ctx context.Context) {
-    _ = run.AnnounceOnline(ctx)
+    breaker.Reset()             // the drop may have opened it: "online" would be refused
+    _ = run.AnnounceOnline(ctx) // log the errors of this hook; none of its steps is repeated before the next connect
     run.Reset()                 // its memos describe the connection that just died
-    _, _ = run.Republish(ctx)   // cached bytes: HA does not always re-read retained configs
+    _, _ = run.PublishBundle(ctx, bundle) // every device; finishes a migration the drop cut off, which Republish does not
+    _, _ = run.Republish(ctx)   // makes up removals that failed during the outage
     avail.Reset()               // the gate still believes every device is online
     _, _ = avail.Publish(ctx, layout.Availability(publisher.DeviceSlot(dev, power)), []byte("online"))
     _, _ = state.Republish(ctx) // a broker back without a persistent retained store
@@ -253,8 +269,13 @@ Removing a device clears all three trees, config first:
 ```go
 _ = run.Retract(ctx, bundle.Topic(run.Prefix()))
 _ = avail.Evict(ctx, layout.Availability(publisher.DeviceSlot(dev, power)))
-_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: dev.UID()}))
+slot := publisher.DeviceSlot(dev, power) // carries the scope, where there is one
+_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: slot.Address, Scope: slot.Scope}))
 ```
+
+A removal the broker did not accept is made up by the next `Republish` of the
+same `Runtime` and `StatePublisher`. A consumer that builds a new `Runtime` per
+connection keeps the topics `Retract` failed for and retracts them again.
 
 Seven more facts it encodes, each measured:
 
@@ -405,10 +426,11 @@ Three entry points follow from that:
   own keys, or when nothing is left. `publisher.Config.Contain` applies it
   inside `Runtime.PublishBundle`, opt-in.
 
-**A withheld component is not a removed one.** Omitting a key from a device
-document leaves Home Assistant's entity as it was; a tombstone — the
-platform-only entry `RemoveComponents` writes — deletes it with its registry
-entry. The contained bundle records what it withheld in `Bundle.Withheld`,
+**A withheld component is not a removed one.** Up to Home Assistant 2026.12
+omitting a key from a device document leaves the entity as it was; a tombstone —
+the platform-only entry `RemoveComponents` writes — deletes it with its registry
+entry. Home Assistant 2027.1 (read at 2027.1.0b0, core #189762) removes an
+omitted component as well. The contained bundle records what it withheld in `Bundle.Withheld`,
 `Remove`/`RemoveComponents` skip those keys, and `Bundle.KeepSet()` counts them
 as declared. The order:
 
@@ -422,7 +444,9 @@ prev = b.KeepSet()                                   // 4. NOT b.Components
 
 Steps 1 and 2 may be swapped. What withholding costs: an entity Home Assistant
 already had keeps its last good config until Home Assistant restarts, and is
-then not rediscovered until a document carrying it again is published.
+then not rediscovered until a document carrying it again is published. On Home
+Assistant 2027.1 it is gone at once; its entity id, name and area come back with
+a later document that carries the same unique id.
 
 ## Composite entities
 
@@ -513,9 +537,11 @@ _ = router.HandleSet(layout.Name()+"/set/+/+/power", func(ctx context.Context, c
 _ = inst.Register(router) // <name>/maintenance/set/#
 go inst.RunStats(ctx)
 
-// on every (re)connect
+// on every (re)connect, with the breaker, documents and commands as above
 _ = run.AnnounceOnline(ctx)
 _ = inst.AnnounceInfo(ctx)
+run.Reset()
+_, _ = run.PublishBundle(ctx, bundle) // every device
 _, _ = state.Republish(ctx)
 
 _, _ = run.SetConnected(ctx, discovery.ConnectedOperational) // upstream usable

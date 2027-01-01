@@ -31,8 +31,9 @@ type commandPool struct {
 	queues    []*commandQueue
 	softDepth int
 	wg        sync.WaitGroup
-	// panics counts handler panics the workers contained.
-	panics noise
+	// panics counts handler panics the workers contained, slow the handlers
+	// that ran past slowHandler.
+	panics, slow noise
 }
 
 // commandQueue is one worker's FIFO backlog: a mutex plus a condition
@@ -69,11 +70,15 @@ type commandQueue struct {
 	// the run.
 	overflowing     bool
 	overflowDropped uint64
+	// running is the key of the job the worker is on, "" while it is idle.
+	running string
 	// dropped counts the refused and discarded jobs of the router, across restarts.
 	dropped *atomic.Uint64
 }
 
 type queuedJob struct {
+	// key is the topic of the command, for the diagnostics of a slow one.
+	key  string
 	run  func()
 	size int
 	// barrier marks a [commandPool.flush] sentinel, which a discard keeps:
@@ -120,7 +125,7 @@ func (q *commandQueue) belowHalf() bool {
 		(q.maxBytes <= 0 || q.bytes <= q.maxBytes/2)
 }
 
-func (q *commandQueue) push(job func(), size int) pushResult {
+func (q *commandQueue) push(key string, job func(), size int) pushResult {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
@@ -138,7 +143,7 @@ func (q *commandQueue) push(job func(), size int) pushResult {
 		res.overflowEnded = q.overflowDropped
 		q.overflowing, q.overflowDropped = false, 0
 	}
-	q.jobs = append(q.jobs, queuedJob{run: job, size: size})
+	q.jobs = append(q.jobs, queuedJob{key: key, run: job, size: size})
 	q.bytes += size
 	res.depth = len(q.jobs)
 	if res.depth > q.softDepth && !q.backlogged {
@@ -151,14 +156,15 @@ func (q *commandQueue) push(job func(), size int) pushResult {
 // pop blocks until a job is available. ok is false once the queue is both
 // closed and drained, which ends the worker. cleared is set on the job that
 // brought a logged backlog back to half the soft depth.
-func (q *commandQueue) pop() (job func(), cleared, ok bool) {
+func (q *commandQueue) pop() (job queuedJob, cleared, ok bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.running = ""
 	for (len(q.jobs) == 0 || q.held) && !q.closed {
 		q.ready.Wait()
 	}
 	if len(q.jobs) == 0 {
-		return nil, false, false
+		return queuedJob{}, false, false
 	}
 	j := q.jobs[0]
 	q.jobs[0] = queuedJob{} // let the closure go while the slice header lives on
@@ -167,7 +173,8 @@ func (q *commandQueue) pop() (job func(), cleared, ok bool) {
 	if q.backlogged && len(q.jobs) <= q.softDepth/2 {
 		q.backlogged, cleared = false, true
 	}
-	return j.run, cleared, true
+	q.running = j.key
+	return j, cleared, true
 }
 
 func (q *commandQueue) close() {
@@ -212,6 +219,13 @@ func (p *commandPool) discard() int {
 	if p == nil {
 		return 0
 	}
+	n := p.drop()
+	p.wg.Wait()
+	return n
+}
+
+// drop is [commandPool.discard] without the wait for the workers.
+func (p *commandPool) drop() int {
 	n := 0
 	for _, q := range p.queues {
 		q.mu.Lock()
@@ -231,7 +245,6 @@ func (p *commandPool) discard() int {
 		q.mu.Unlock()
 		q.ready.Broadcast()
 	}
-	p.wg.Wait()
 	return n
 }
 
@@ -265,10 +278,28 @@ func (p *commandPool) work(q *commandQueue) {
 		if cleared {
 			p.log.Info("publisher.command.backlog_cleared", slog.Int("soft_depth", p.softDepth))
 		}
-		// A handler panic must not take the worker, and with it every
-		// later command on its topics, down with it.
-		runContained(p.log, &p.panics, "publisher.command.handler_panic", job)
+		p.runJob(job)
 	}
+}
+
+// slowHandler is how long a handler may run before the pool says so. A
+// handler that never returns holds every later command of its worker, and
+// without this line nothing would name it before the backlog does.
+const slowHandler = time.Minute
+
+func (p *commandPool) runJob(j queuedJob) {
+	if !j.barrier {
+		slow := time.AfterFunc(slowHandler, func() {
+			if n, ok := p.slow.tick(); ok {
+				p.log.Warn("publisher.command.handler_slow",
+					peerAttr("topic", j.key), slog.Duration("running", slowHandler), slog.Uint64("count", n))
+			}
+		})
+		defer slow.Stop()
+	}
+	// A handler panic must not take the worker, and with it every later
+	// command on its topics, down with it.
+	runContained(p.log, &p.panics, "publisher.command.handler_panic", j.run)
 }
 
 // enqueue hands job to the worker key hashes to and returns immediately,
@@ -276,7 +307,7 @@ func (p *commandPool) work(q *commandQueue) {
 // the byte bound. It logs nothing: the caller holds the router's lock and
 // logs the result after releasing it, because a logger is consumer code.
 func (p *commandPool) enqueue(key string, size int, job func()) pushResult {
-	return p.queues[poolIndex(key, len(p.queues))].push(job, size)
+	return p.queues[poolIndex(key, len(p.queues))].push(key, job, size)
 }
 
 // close stops accepting jobs and blocks until every worker has drained its
@@ -292,18 +323,23 @@ func (p *commandPool) close() {
 	p.wg.Wait()
 }
 
+// stopGrace is how long [commandPool.closeWithin] waits for the running jobs
+// to return once their context is cancelled.
+const stopGrace = time.Second
+
 // closeWithin is [commandPool.close] on a budget: it stops accepting jobs
 // and lets the workers drain for at most budget, then discards what has not
-// started ([commandPool.discard]) and returns how many it discarded. It
-// still waits for the jobs running at that moment. A negative budget is
-// close.
-func (p *commandPool) closeWithin(budget time.Duration) int {
+// started and calls cancel, which ends the context of the jobs running at
+// that moment. It waits [stopGrace] for them, and returns how many commands
+// it discarded and the keys of the jobs that run on regardless. A negative
+// budget is close.
+func (p *commandPool) closeWithin(budget time.Duration, cancel func()) (discarded int, running []string) {
 	if p == nil {
-		return 0
+		return 0, nil
 	}
 	if budget < 0 {
 		p.close()
-		return 0
+		return 0, nil
 	}
 	for _, q := range p.queues {
 		q.close()
@@ -317,12 +353,25 @@ func (p *commandPool) closeWithin(budget time.Duration) int {
 	defer timer.Stop()
 	select {
 	case <-drained:
-		return 0
+		return 0, nil
 	case <-timer.C:
 	}
-	n := p.discard()
-	<-drained
-	return n
+	discarded = p.drop()
+	cancel()
+	timer.Reset(stopGrace)
+	select {
+	case <-drained:
+		return discarded, nil
+	case <-timer.C:
+	}
+	for _, q := range p.queues {
+		q.mu.Lock()
+		if q.running != "" {
+			running = append(running, q.running)
+		}
+		q.mu.Unlock()
+	}
+	return discarded, running
 }
 
 // flush blocks until every job enqueued before this call has run, by driving

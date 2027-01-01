@@ -8,7 +8,8 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"strconv"
-	"sync/atomic"
+	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -40,27 +41,56 @@ func peerAttr(key, s string) slog.Attr {
 
 // Peer noise limits: the first noiseBurst events of one kind are logged,
 // then one in every noiseEvery, each with the running count — the shape
-// go-mqtt uses for the events a broker can repeat at line rate.
+// go-mqtt uses for the events a broker can repeat at line rate. An hour
+// after the last logged line the burst starts anew: the limit is against a
+// flood, and a process that runs for months must not stay silent about a
+// rare event because ten others came before it.
 const (
 	noiseBurst = 10
 	noiseEvery = 1000
+	noiseQuiet = time.Hour
 )
 
 // noise counts one kind of peer-driven diagnostic. The zero value is ready.
-type noise struct{ n atomic.Uint64 }
+type noise struct {
+	mu sync.Mutex
+	// n counts every event, run those since the burst last started.
+	n, run uint64
+	// logged is when an event was last logged.
+	logged time.Time
+}
 
 // tick counts one event and reports whether it is to be logged, with the
 // count to log it with.
 func (c *noise) tick() (count uint64, log bool) {
-	n := c.n.Add(1)
-	return n, n <= noiseBurst || n%noiseEvery == 0
+	count, log, _ = c.count()
+	return count, log
+}
+
+// count is [noise.tick] that also reports whether the event is one of a
+// burst's first.
+func (c *noise) count() (count uint64, log, burst bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	if c.run > 0 && now.Sub(c.logged) >= noiseQuiet {
+		c.run = 0
+	}
+	c.n++
+	c.run++
+	burst = c.run <= noiseBurst
+	log = burst || c.run%noiseEvery == 0
+	if log {
+		c.logged = now
+	}
+	return c.n, log, burst
 }
 
 // runContained runs fn and contains a panic in it, as go-mqtt's handler
 // dispatch does. fn is consumer code running on input a peer chose; an
 // unrecovered panic on one of this package's own goroutines would end the
-// process. The panic is logged with its type and, for the first
-// [noiseBurst] panics counted by c, its stack — never its value, which may
+// process. The panic is logged with its type and, for the panics of a burst
+// ([noiseBurst]), its stack — never its value, which may
 // carry the peer's payload. A consumer that wants a panic to be fatal
 // recovers and exits in its own handler.
 func runContained(log *slog.Logger, c *noise, msg string, fn func()) {
@@ -69,13 +99,13 @@ func runContained(log *slog.Logger, c *noise, msg string, fn func()) {
 		if r == nil {
 			return
 		}
-		n := c.n.Add(1)
+		n, logIt, burst := c.count()
 		switch {
-		case n <= noiseBurst:
+		case burst:
 			log.Error(msg,
 				slog.String("panic_type", fmt.Sprintf("%T", r)),
 				slog.String("stack", string(debug.Stack())), slog.Uint64("count", n))
-		case n%noiseEvery == 0:
+		case logIt:
 			log.Error(msg,
 				slog.String("panic_type", fmt.Sprintf("%T", r)), slog.Uint64("count", n))
 		}

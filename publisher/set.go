@@ -222,9 +222,9 @@ func (r *CommandRouter) parseSet(cmd Command) (SetValue, bool) {
 	case err == nil:
 		return v, true
 	case errors.Is(err, ErrEmptySet):
-		// Under the rejection limiter: the topic is the publisher's, as is the
-		// rate.
-		if n, ok := r.rejected.tick(); ok {
+		// Limited, because the topic is the publisher's, as is the rate; apart
+		// from the rejections, whose warnings harmless empties would use up.
+		if n, ok := r.emptySets.tick(); ok {
 			r.log.Debug("publisher.command.empty_set", peerAttr("topic", cmd.Topic), slog.Uint64("count", n))
 		}
 	default:

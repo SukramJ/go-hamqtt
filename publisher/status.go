@@ -146,6 +146,7 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 		p.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
+	delete(p.owed, topic) // wanted again
 	previous := p.published[topic]
 	memo, known := p.status[topic]
 	sameVal := known && bytes.Equal(memo.val, val)
@@ -164,16 +165,13 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 	if err != nil {
 		return false, err
 	}
+	recorded := &statusMemo{val: val, ext: ext, lc: lc}
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
-		p.openGate(topic)
+		p.settleFailed(topic, payload, stamp, recorded)
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
 
-	// Recorded only once the broker accepted it, like every gate here.
-	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: payload, gated: p.writes[topic] == stamp && p.epoch == epoch}
-	p.status[topic] = statusMemo{val: val, ext: ext, lc: lc}
-	p.mu.Unlock()
+	p.settleSent(topic, payload, stamp, epoch, recorded)
 	return true, nil
 }
 
