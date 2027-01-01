@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 The go-hamqtt Authors.
-// core citations: 2026.12.3 (Home Assistant; TestCoreCitationsArePinned)
+// core citations: 2026.12.4 (Home Assistant; TestCoreCitationsArePinned)
 
 // Command hadoctor inspects a whole MQTT capture and reports what a single
 // payload cannot show.
