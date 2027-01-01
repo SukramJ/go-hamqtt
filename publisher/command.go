@@ -116,6 +116,11 @@ var (
 	// two planes are declared in different places and only their intersection
 	// is wrong.
 	ErrStateCommandCollision = errors.New("publisher: state topic matches a command filter")
+
+	// ErrHandlerRunning is returned by [CommandRouter.Stop] when a handler
+	// did not return although its context was cancelled. Its goroutine is
+	// still there; a process that is ending can end regardless.
+	ErrHandlerRunning = errors.New("publisher: command handler still running")
 )
 
 // DefaultCommandWorkers is how many command handlers the router runs
@@ -228,8 +233,10 @@ type Command struct {
 //     to return, and blocks forever. Start a goroutine for it instead, as
 //     [Instance] does for [InstanceConfig.Shutdown].
 //
-// ctx is derived from [CommandConfig.Lifecycle] and is cancelled when the
-// handler returns, so a handler must not retain it.
+// ctx carries the values of [CommandConfig.Lifecycle]. It is cancelled when
+// the handler returns, so a handler must not retain it, and when the drain of
+// a shutdown is over ([CommandConfig.StopDrain]), so a handler must pass it on
+// to whatever it waits for.
 type CommandHandler func(ctx context.Context, cmd Command)
 
 // NoLocalSubscriber is the optional [Transport] capability that stops a
@@ -420,13 +427,14 @@ type CommandConfig struct {
 	// commands it accepted before it was called. Within it, an ordinary
 	// shutdown still finishes what the router accepted; past it, the commands
 	// not yet started are discarded and counted into [CommandRouter.Dropped],
-	// the one running finishes. The budget is the router's, not the caller's
-	// context: a shutdown context has usually ended by the time Stop runs, and
-	// accepted commands would otherwise be dropped on every ordinary stop.
+	// and the context of those running is cancelled. An earlier deadline of
+	// a caller's context that is still live shortens it. A context that has
+	// ended does not: a shutdown context usually has by the time Stop runs,
+	// and accepted commands would otherwise be dropped on every ordinary stop.
 	// Without it, Stop takes as long as a full queue takes —
 	// [CommandConfig.MaxQueued] commands per worker, each as slow as its
 	// handler. Zero means [DefaultCommandStopDrain]; a negative value means no
-	// bound.
+	// bound, neither for the queue nor for a handler.
 	StopDrain time.Duration
 
 	// DeliverRetained lets retained messages through to handlers.
@@ -442,6 +450,11 @@ type CommandConfig struct {
 
 	// Lifecycle is the context every handler's context derives from. Nil
 	// means [context.Background].
+	//
+	// Its end does not reach the handlers at once but StopDrain later: it is
+	// the signal to shut down, and the commands accepted before it would
+	// otherwise start with a context that has ended and fail. With a negative
+	// StopDrain it does not reach them at all.
 	//
 	// Separate from the context passed to [CommandRouter.Start] on purpose.
 	// Start may be reached from a config reload, whose context ends when the
@@ -606,6 +619,10 @@ type CommandRouter struct {
 	// is built and abandoned owns no goroutines. See
 	// [NewCommandRouter].
 	pool *commandPool
+	// jobCtx is what every handler's context derives from while the router
+	// runs, and endJobs cancels it. See [CommandConfig.Lifecycle].
+	jobCtx  context.Context //nolint:containedctx // the lifetime of the handlers, not of a call
+	endJobs context.CancelFunc
 	// dropped counts the commands a full queue refused and those a failed
 	// Start or a Stop discarded, over the router's whole life: see
 	// [CommandRouter.Dropped].
@@ -615,6 +632,8 @@ type CommandRouter struct {
 	unroutable noise
 	// rejected limits the warning for a `set` payload that does not parse.
 	rejected noise
+	// emptySets limits the debug line for a `set` without a payload.
+	emptySets noise
 	// afterStop, superseded and retainedDrop limit the debug lines for a
 	// delivery dropped after Stop, to an overlapping route, and for being
 	// retained: a peer repeats each at line rate, and one `loglevel`
@@ -932,6 +951,7 @@ func (r *CommandRouter) start(ctx context.Context) error {
 	pool := newCommandPool(r.cfg.Workers, r.cfg.QueueDepth, r.cfg.MaxQueued, r.cfg.MaxQueuedBytes, &r.dropped, r.log)
 	pool.hold()
 	r.pool = pool
+	r.jobCtx, r.endJobs = r.jobContext()
 	r.mu.Unlock()
 
 	done := make([]string, 0, len(subs))
@@ -959,7 +979,9 @@ func (r *CommandRouter) start(ctx context.Context) error {
 			// without a pool, which drops it; Stop takes it down.
 			r.leftover = live
 			r.pool = nil
+			endJobs := r.endJobs
 			r.mu.Unlock()
+			endJobs()
 			// Nothing will be enqueued now, so the workers this Start
 			// spun up are reclaimed here rather than waiting for a
 			// Stop the consumer has no reason to call. The commands the
@@ -981,6 +1003,29 @@ func (r *CommandRouter) start(ctx context.Context) error {
 	r.mu.Unlock()
 	pool.release()
 	return nil
+}
+
+// jobContext returns the context the handlers' contexts derive from: the
+// values of [CommandConfig.Lifecycle], ending [CommandConfig.StopDrain] after
+// it does, or with the returned function.
+func (r *CommandRouter) jobContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(r.cfg.Lifecycle))
+	if r.cfg.StopDrain < 0 {
+		return ctx, cancel
+	}
+	unwatch := context.AfterFunc(r.cfg.Lifecycle, func() {
+		drain := time.NewTimer(r.cfg.StopDrain)
+		defer drain.Stop()
+		select {
+		case <-drain.C:
+			cancel()
+		case <-ctx.Done():
+		}
+	})
+	return ctx, func() {
+		unwatch()
+		cancel()
+	}
 }
 
 // teardownTimeout bounds an unsubscribe this package runs on its own behalf:
@@ -1084,16 +1129,20 @@ func (r *CommandRouter) Resubscribe(ctx context.Context) error {
 // ordinary shutdown still runs the last command of a session. What has not
 // started by then is discarded, counted in [CommandRouter.Dropped] and
 // logged once as `publisher.command.stop_discarded`, because a backlog a
-// peer built must not hold a shutdown for as long as its handlers take. A
-// handler already running is never abandoned: Stop blocks on it, which is
-// the shutdown cost [CommandHandler] names. A negative StopDrain drains
-// without a budget.
+// peer built must not hold a shutdown for as long as its handlers take. The
+// context of a handler still running is cancelled then, and one that does
+// not return within another second is left behind: Stop names its topic in
+// an [ErrHandlerRunning]. A negative StopDrain drains without a budget and
+// waits for every handler.
 //
-// The unsubscribes do not run on ctx itself but on its values with the
-// cancellation dropped, bounded to a few seconds: a shutdown context has
-// usually ended by the time Stop runs, and an unsubscribe on an ended context
-// leaves the filter registered on the client, which subscribes it again on
-// every reconnect.
+// The unsubscribes run beside the drain and do not run on ctx itself but on
+// its values with the cancellation dropped, bounded to a few seconds: a
+// shutdown context has usually ended by the time Stop runs, and an
+// unsubscribe on an ended context leaves the filter registered on the client,
+// which subscribes it again on every reconnect.
+//
+// A deadline of ctx that has not passed yet bounds both, if it is the
+// earlier one.
 //
 // Never call Stop from a [CommandHandler]: it waits for the handlers to
 // return, the calling one included, and blocks forever. A handler that
@@ -1118,28 +1167,52 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 	if r.started {
 		filters = r.routeFiltersLocked()
 	}
-	pool := r.pool
+	pool, endJobs := r.pool, r.endJobs
 	r.pool = nil
 	r.mu.Unlock()
+	if endJobs == nil { // never started
+		endJobs = func() {}
+	}
+	defer endJobs()
 
-	var errs []error
-	if len(filters) > 0 {
-		// Not on ctx: a shutdown context has usually ended by now, and
-		// the filters must come off the client all the same.
-		tctx, cancel := teardownContext(ctx)
+	// Not on ctx: a shutdown context has usually ended by now, and the
+	// filters must come off the client all the same.
+	tctx, cancel := teardownContext(ctx)
+	defer cancel()
+	drain := r.cfg.StopDrain
+	if deadline, ok := ctx.Deadline(); ok && ctx.Err() == nil {
+		left := time.Until(deadline)
+		if drain < 0 || left < drain {
+			drain = max(left, 0)
+		}
+		if left < teardownTimeout {
+			var cut context.CancelFunc
+			tctx, cut = context.WithDeadline(tctx, deadline)
+			defer cut()
+		}
+	}
+	// Beside the drain rather than before it: the gate is closed already,
+	// and a broker that stalls must not use up the time the commands have.
+	unsubscribed := make(chan []error, 1)
+	go func() {
+		var errs []error
 		for _, f := range filters {
 			if err := r.tr.Unsubscribe(tctx, f); err != nil {
 				errs = append(errs, fmt.Errorf("publisher: unsubscribe %s: %w", f, err))
 			}
 		}
-		cancel()
-	}
-	// Outside r.mu: close drains, so it blocks on whatever a handler is
-	// doing, and a handler may call the router's non-blocking methods
-	// (Route, Claims, Filters, Dropped) meanwhile.
-	if n := pool.closeWithin(r.cfg.StopDrain); n > 0 {
+		unsubscribed <- errs
+	}()
+	// Outside r.mu: a handler may call the router's non-blocking methods
+	// (Route, Claims, Filters, Dropped) while this waits for it.
+	n, running := pool.closeWithin(drain, endJobs)
+	if n > 0 {
 		r.log.Warn("publisher.command.stop_discarded",
-			slog.Int("commands", n), slog.Duration("drain", r.cfg.StopDrain))
+			slog.Int("commands", n), slog.Duration("drain", drain))
+	}
+	errs := <-unsubscribed
+	for _, t := range running {
+		errs = append(errs, fmt.Errorf("%w: %s", ErrHandlerRunning, peerText(t)))
 	}
 	return errors.Join(errs...)
 }
@@ -1428,8 +1501,9 @@ func (r *CommandRouter) deliverLocked(filter, topic string, payload []byte, reta
 	cmd.Received = time.Now()
 	// Keyed by topic, so two commands on one topic never reorder while
 	// topics on other workers proceed in parallel.
+	jobCtx := r.jobCtx
 	res := r.pool.enqueue(topic, len(topic)+len(payload), func() {
-		ctx, cancel := context.WithCancel(r.cfg.Lifecycle)
+		ctx, cancel := context.WithCancel(jobCtx)
 		defer cancel()
 		handler(ctx, cmd)
 	})

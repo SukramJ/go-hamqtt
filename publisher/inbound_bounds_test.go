@@ -472,24 +472,24 @@ func TestCommandOverflowDoesNotFlap(t *testing.T) {
 	var dropped atomic.Uint64
 	q := newCommandQueue(1, 4, 0, &dropped)
 	for range 4 {
-		q.push(func() {}, 0)
+		q.push("t", func() {}, 0)
 	}
-	if res := q.push(func() {}, 0); !res.overflow {
+	if res := q.push("t", func() {}, 0); !res.overflow {
 		t.Fatal("the first refusal must start the overflow")
 	}
 	for range 3 {
 		q.pop()
-		if res := q.push(func() {}, 0); !res.accepted || res.overflowEnded != 0 {
+		if res := q.push("t", func() {}, 0); !res.accepted || res.overflowEnded != 0 {
 			t.Fatalf("accepted at the bound %+v; the overflow must not end above half", res)
 		}
-		if res := q.push(func() {}, 0); res.accepted || res.overflow {
+		if res := q.push("t", func() {}, 0); res.accepted || res.overflow {
 			t.Fatalf("refusal %+v; one overflow must not be reported again", res)
 		}
 	}
 	for range 3 {
 		q.pop()
 	}
-	if res := q.push(func() {}, 0); res.overflowEnded != 4 {
+	if res := q.push("t", func() {}, 0); res.overflowEnded != 4 {
 		t.Errorf("overflowEnded = %d at half the bound, want 4", res.overflowEnded)
 	}
 }

@@ -66,7 +66,7 @@ points, the documentation does not state it yet and this decision counts.
 
 | Needs | If it is gone at start | If it goes while running | Code |
 | --- | --- | --- | --- |
-| Broker, through the host's `Transport` | publishes return an error; a failed `CommandRouter.Start` is rolled back and can be tried again, unless the rollback failed | a failed write is sent again by the next publish; the host restores everything in its connect hook | `publisher/`, `publisher/gomqtt/` |
+| Broker, through the host's `Transport` | publishes return an error; a failed `CommandRouter.Start` can be tried again, and `Resubscribe` and `AnnounceOnline` make up a failed `Start` and `WatchBirth` | a failed write is sent again by the next publish or `Republish`, a failed removal by the next `Republish`; the host restores everything in its connect hook | `publisher/`, `publisher/gomqtt/` |
 | Home Assistant | documents and states wait on the broker | its birth message starts a replay of the discovery documents, not of the states; births within `BirthCooldown` (10 s) become one more replay | `WatchBirth` in `publisher/birth.go` |
 | The device side of the bridge | the host reports it with `SetConnected` and device availability | as at start | `publisher/birth.go` |
 | A supervisor that starts the process again | a restart command is refused unless `Supervised` is set | as at start | `DetectSupervised` in `publisher/supervised.go` |
@@ -84,8 +84,8 @@ points, the documentation does not state it yet and this decision counts.
 | Leftovers of an earlier process | `Sweep` after the boot snapshot, with the host's ownership rule; `SelfClaimed` covers only topics of this process | `SweepRequest` doc |
 | Retained command | not delivered, unless `DeliverRetained` is set | `CommandConfig` doc |
 | Too many commands | refused, counted in `Dropped` and logged; order is kept per topic | `CommandConfig` doc |
-| Stop with commands waiting | they run for up to `StopDrain` (5 s), then the rest is dropped and counted | `CommandRouter.Stop` doc |
-| Months of running | not stated | |
+| Stop with commands waiting | they run with a live context for up to `StopDrain` (5 s), then the rest is dropped and counted; a handler that hangs is left behind a second later with `ErrHandlerRunning` | `CommandRouter.Stop` doc |
+| Months of running | log limits start anew after an hour | `noiseBurst` in `publisher/peer.go` |
 
 ## Growth
 
@@ -110,7 +110,8 @@ uses a real broker or Home Assistant, or that runs for hours.
 | `test` job: `TestPublishBundleRetractsTheStatedLegacyForm`, `TestPublishBundleAbortsOnFailedRetraction` | the order and the abort of the move to the device document | documents that an older release really wrote |
 | `test` job: `TestSlugIsUnchanged`, `TestValidateIsUnchanged` | fixed results of `Slug`; `Validate` against a frozen copy of its older code | whole ids, topics and documents over a release |
 | `test` job: `TestConformanceBirthReplaysDiscoveryAndNotState`, `TestBirthReplayRestsForTheCooldown` | the replay after a birth, and its pause | how Home Assistant reacts |
-| `test` job: `TestCommandQueueIsBoundedAndCounts`, `TestStopDrainsOnABudget`, `TestCommandRouterFailedStartReclaimsItsWorkers` | limits, stop and failed start of the command queue | a handler that never returns |
+| `test` job: `TestCommandQueueIsBoundedAndCounts`, `TestStopDrainsOnABudget`, `TestCommandRouterFailedStartReclaimsItsWorkers` | limits, stop and failed start of the command queue | |
+| `test` job: `publisher/resilience_recovery_test.go`, `publisher/resilience_shutdown_test.go` | failed publishes, subscribes and removals during an outage; drain with an ended lifecycle; a handler that never returns | a real broker |
 | `lint`, `cover-check`, `vuln`, `fuzz-smoke` jobs | static checks, coverage gate, known vulnerabilities, short fuzz runs | behaviour in an outage or an upgrade |
 
 ## Accepted by decision
@@ -121,6 +122,10 @@ uses a real broker or Home Assistant, or that runs for hours.
 | Waiting commands have no maximum age; the handler can read `Command.Received` | `Command` doc |
 | `lc` starts again with the process | `PublishStatus` doc |
 | A short sweep window only leaves leftovers for the next start | `SweepRequest` doc |
+| A component a document omits is removed by Home Assistant from 2027.1 on; no last good version is kept | `discovery.Contain` doc |
+| The old configs are cleared before it is known that a document fits the broker's packet limit | `PublishBundle` doc |
+| `Republish` does not finish a migration; the host calls `PublishBundle` after `Reset` | `README.md`, `Runtime` doc |
+| A failed removal is forgotten with its `Runtime` | `Retract` doc |
 
 ## Slices
 

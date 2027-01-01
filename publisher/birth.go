@@ -135,8 +135,9 @@ func (r *Runtime) deathPayload() string {
 // §11); a repeat of the current level publishes nothing.
 //
 // The level is remembered, so [Runtime.AnnounceOnline] republishes it on
-// every (re)connect as the spec requires. It starts at
-// [discovery.ConnectedBroker]: until the consumer says its upstream is
+// every (re)connect as the spec requires. Only this Runtime remembers it: a
+// consumer that builds a new one per connection sets the level again on each.
+// It starts at [discovery.ConnectedBroker]: until the consumer says its upstream is
 // usable, nothing claims it is, and entities stay unavailable rather than
 // showing values nobody is refreshing.
 //

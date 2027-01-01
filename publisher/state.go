@@ -336,6 +336,10 @@ type StatePublisher struct {
 	// the broker in that order, as [Runtime]'s retracting mark orders the
 	// sweep's retraction.
 	reEvicting map[string]chan struct{}
+	// owed holds the topics whose eviction failed: [StatePublisher.Republish]
+	// clears them instead of sending the value of something that is gone. A
+	// publish or a Forget of the topic takes it out.
+	owed map[string]bool
 	// reEvictWait is a test seam: called, when set, just before a publish
 	// waits for a re-eviction's mark (as [Runtime]'s retractWait).
 	reEvictWait func(topic string)
@@ -422,6 +426,7 @@ func newStatePublisher(tr Transport, cfg StateConfig, inherited bool) *StatePubl
 		writes:    map[string]uint64{},
 
 		reEvicting: map[string]chan struct{}{},
+		owed:       map[string]bool{},
 	}
 }
 
@@ -511,6 +516,7 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 		p.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
+	delete(p.owed, topic) // wanted again
 	previous := p.published[topic]
 	if previous.gated && bytes.Equal(previous.payload, payload) {
 		p.mu.Unlock()
@@ -747,34 +753,73 @@ func (p *StatePublisher) Pulse(ctx context.Context, topic string, payload []byte
 // rest of a removed device's datapoints standing. Every failure is joined so
 // the caller sees the whole picture, and a cancelled context stops the walk
 // rather than turning every remaining topic into its own error.
+//
+// An eviction that fails, or is not reached because ctx has ended, is made
+// up by the next [StatePublisher.Republish], unless the topic is published or
+// forgotten before.
+//
+// Evict has no gate: every call sends a message, also for a topic it has just
+// cleared, because the broker may hold what an earlier process left there. A
+// consumer that evicts an item for having no value does so once, not on
+// every poll. And it keeps a few bytes per topic, which only
+// [StatePublisher.Forget] releases: a consumer whose topics come and go under
+// fresh names calls it after an eviction that succeeded.
 func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 	var errs []error
-	for _, t := range topics {
+	for i, t := range topics {
 		if t == "" {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
+			p.owe(topics[i:])
 			break
 		}
 		if err := p.guard(t); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		p.mu.Lock()
-		p.stampLocked(t)
-		p.mu.Unlock()
-		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
-			p.openGate(t)
-			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
-			continue
+		if err := p.evict(ctx, t); err != nil {
+			errs = append(errs, err)
 		}
-		p.mu.Lock()
-		delete(p.published, t)
-		delete(p.status, t)
-		p.mu.Unlock()
 	}
 	return errors.Join(errs...)
+}
+
+// evict clears one topic the guard has let through.
+func (p *StatePublisher) evict(ctx context.Context, t string) error {
+	p.mu.Lock()
+	stamp := p.stampLocked(t)
+	p.mu.Unlock()
+	err := p.tr.Publish(ctx, t, nil, p.qos, true)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil {
+		if e, ok := p.published[t]; ok {
+			e.gated = false
+			p.published[t] = e
+		}
+		if p.writes[t] == stamp {
+			p.owed[t] = true
+		}
+		return fmt.Errorf("publisher: evict %s: %w", t, err)
+	}
+	delete(p.published, t)
+	delete(p.status, t)
+	delete(p.owed, t)
+	return nil
+}
+
+// owe records the evictions an ended context kept from being sent.
+func (p *StatePublisher) owe(topics []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, t := range topics {
+		if t != "" {
+			p.stampLocked(t)
+			p.owed[t] = true
+		}
+	}
 }
 
 // EvictPrefix clears every remembered state topic under prefix and reports
@@ -808,7 +853,8 @@ func (p *StatePublisher) Evict(ctx context.Context, topics ...string) error {
 // the eviction walk echo empty commands to itself.
 //
 // Best-effort like [StatePublisher.Evict]: a topic the broker refuses stays
-// in the index, so a later call retries it rather than declaring it gone.
+// in the index, so a later call retries it rather than declaring it gone, and
+// the next [StatePublisher.Republish] does.
 func (p *StatePublisher) EvictPrefix(ctx context.Context, prefix string) (int, error) {
 	if prefix == "" {
 		return 0, errors.New("publisher: empty state topic prefix")
@@ -827,27 +873,20 @@ func (p *StatePublisher) EvictPrefix(ctx context.Context, prefix string) (int, e
 
 	var errs []error
 	cleared := 0
-	for _, t := range matched {
+	for i, t := range matched {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
+			p.owe(matched[i:])
 			break
 		}
 		if err := p.guard(t); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		p.mu.Lock()
-		p.stampLocked(t)
-		p.mu.Unlock()
-		if err := p.tr.Publish(ctx, t, nil, p.qos, true); err != nil {
-			p.openGate(t)
-			errs = append(errs, fmt.Errorf("publisher: evict %s: %w", t, err))
+		if err := p.evict(ctx, t); err != nil {
+			errs = append(errs, err)
 			continue
 		}
-		p.mu.Lock()
-		delete(p.published, t)
-		delete(p.status, t)
-		p.mu.Unlock()
 		cleared++
 	}
 	return cleared, errors.Join(errs...)
@@ -895,12 +934,19 @@ func hasFoldedPrefix(t, prefix string) bool {
 // than turning every remaining topic into an error. A topic the replay did
 // not write has its gate open afterwards, so the next publish of the same
 // value goes out.
+//
+// An eviction that failed since is made up here and not counted.
 func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 	p.checkGeneration()
 	p.mu.Lock()
-	topics := make([]string, 0, len(p.published))
+	topics := make([]string, 0, len(p.published)+len(p.owed))
 	for t := range p.published {
 		topics = append(topics, t)
+	}
+	for t := range p.owed {
+		if _, ok := p.published[t]; !ok {
+			topics = append(topics, t)
+		}
 	}
 	p.mu.Unlock()
 	sort.Strings(topics)
@@ -922,6 +968,12 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 		// The entry is read just before its send, not from a snapshot taken
 		// at the start of the walk: a value published or evicted since then
 		// is what the broker must end up with.
+		if owed, err := p.evictOwed(ctx, t); owed {
+			if err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
 		p.mu.Lock()
 		entry, ok := p.published[t]
 		var stamp uint64
@@ -951,6 +1003,30 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 		sent++
 	}
 	return sent, errors.Join(errs...)
+}
+
+// evictOwed sends the eviction of topic again if one is owed, marked as a
+// replay's re-eviction is, so a publish beside it waits and lands after it.
+func (p *StatePublisher) evictOwed(ctx context.Context, topic string) (owed bool, err error) {
+	p.mu.Lock()
+	if p.owed[topic] && p.awaitReEvictLocked(ctx, topic) != nil {
+		p.mu.Unlock()
+		return true, ctx.Err()
+	}
+	if !p.owed[topic] { // never was, or settled or published while this waited
+		p.mu.Unlock()
+		return false, nil
+	}
+	done := make(chan struct{})
+	p.reEvicting[topic] = done
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.reEvicting, topic)
+		close(done)
+		p.mu.Unlock()
+	}()
+	return true, p.evict(ctx, topic)
 }
 
 // settleReplay reconciles one replayed entry with the writes that may have
@@ -1075,6 +1151,7 @@ func (p *StatePublisher) Forget(topics ...string) {
 		delete(p.published, t)
 		delete(p.status, t)
 		delete(p.writes, t)
+		delete(p.owed, t)
 	}
 }
 

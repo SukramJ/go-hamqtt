@@ -417,6 +417,11 @@ type Runtime struct {
 	// that still exists, so the sweep spares it. A success or a retraction
 	// takes the topic out.
 	attempted map[string]bool
+	// owed holds the topics whose retraction failed. The entry stays in
+	// declared, since the broker may still hold the config, but it is no
+	// longer wanted: [Runtime.Republish] clears it instead of sending it, and
+	// the sweep does not spare it. A publish of the topic takes it out.
+	owed map[string]bool
 	// retracting marks a topic the sweep is retracting right now; the channel
 	// is closed once the retraction has settled. A publish of the topic waits
 	// for it, so the sweep's empty retained message and a document published
@@ -602,6 +607,7 @@ func New(tr Transport, cfg Config) *Runtime {
 		announced:    map[string]int{},
 		attempted:    map[string]bool{},
 		retracting:   map[string]chan struct{}{},
+		owed:         map[string]bool{},
 		uniqueRefs:   map[string]int{},
 		observedSeed: maphash.MakeSeed(),
 		superseded:   map[string]bool{},
@@ -692,6 +698,7 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 			r.mu.Unlock()
 			return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 		}
+		delete(r.owed, topic) // wanted again
 	}
 	previous, declared := r.declared[topic]
 	if declared && previous.gated && bytes.Equal(previous.payload, payload) {
@@ -725,6 +732,8 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 			if r.observed != nil {
 				r.observed[maphash.String(r.observedSeed, topic)] = struct{}{}
 			}
+		} else {
+			r.oweLocked(topic, stamp)
 		}
 		// What the broker holds is unknown after a failed write, and a retraction
 		// beside it may have cleared the topic: the next publish of the remembered
@@ -802,6 +811,10 @@ func (r *Runtime) Publish(ctx context.Context, topic string, payload []byte) (bo
 // 2026.12.3); a renamed entity_id, a custom name and the device_id were kept
 // in the measurement.
 //
+// One case leaves the device without a config: the old configs are cleared
+// and the document can never be sent, because it exceeds the broker's maximum
+// packet size. Where that is possible, measure the document first.
+//
 // A superseded topic is retracted once per connection (see [Runtime]) rather
 // than on every change of the document. After the first retraction the
 // broker holds nothing there, so a second is a message for nothing — and a
@@ -862,6 +875,7 @@ func (r *Runtime) PublishBundle(ctx context.Context, b *discovery.Bundle) (sent 
 		return false, fmt.Errorf("publisher: publish %s: %w", topic, err)
 	}
 	r.announced[topic]++
+	delete(r.owed, topic) // wanted again, before a replay beside this clears it
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
@@ -1379,9 +1393,19 @@ func (r *Runtime) settleRetractionLocked(topic string, stamp uint64) bool {
 	}
 	delete(r.declared, topic)
 	delete(r.attempted, topic)
+	delete(r.owed, topic)
 	r.keepLocked(topic, nil)
 	r.releaseOwnerLocked(topic)
 	return true
+}
+
+// oweLocked records that topic's retraction, stamped stamp, did not get
+// through. A write that started since decides about the topic instead. mu is
+// held.
+func (r *Runtime) oweLocked(topic string, stamp uint64) {
+	if r.writes[topic] == stamp {
+		r.owed[topic] = true
+	}
 }
 
 // openGateLocked lets the next publish of topic through whatever it carries
@@ -1796,9 +1820,15 @@ func (r *Runtime) observedHolds(held map[uint64]struct{}, topic string) bool {
 // failure is joined so the caller sees the whole picture. An empty topic is
 // skipped. Retracting a device document also releases the per-entity topics
 // its withheld components kept from the sweep ([Runtime.Kept]).
+//
+// A retraction that fails, or is not reached because ctx has ended, is
+// remembered: the next [Runtime.Republish] makes it up, unless the topic is
+// published again before. Only this Runtime remembers it. A consumer that
+// builds a new one per connection keeps the topics Retract failed for and
+// retracts them on the new one.
 func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 	var errs []error
-	for _, t := range topics {
+	for i, t := range topics {
 		if t == "" {
 			// Skipped, as [StatePublisher.Evict] skips it: there is no such topic to
 			// clear.
@@ -1807,6 +1837,14 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		if err := ctx.Err(); err != nil {
 			// A cancelled context is a shutdown, not a per-topic failure.
 			errs = append(errs, err)
+			r.mu.Lock()
+			for _, rest := range topics[i:] {
+				if rest != "" {
+					delete(r.attempted, rest)
+					r.oweLocked(rest, r.stampLocked(rest))
+				}
+			}
+			r.mu.Unlock()
 			break
 		}
 		r.mu.Lock()
@@ -1816,6 +1854,7 @@ func (r *Runtime) Retract(ctx context.Context, topics ...string) error {
 		if err := r.tr.Publish(ctx, t, nil, r.qos, true); err != nil {
 			r.mu.Lock()
 			r.openGateLocked(t)
+			r.oweLocked(t, stamp)
 			r.mu.Unlock()
 			errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
 			continue
@@ -1964,12 +2003,20 @@ func (r *Runtime) checkGeneration() {
 // replay for the fleet behind it, which would leave most of it unavailable
 // after a broker restart. A cancelled context stops the walk rather than
 // turning every remaining topic into an error.
+//
+// A retraction that failed since ([Runtime.Retract]) is made up here and not
+// counted.
 func (r *Runtime) Republish(ctx context.Context) (int, error) {
 	r.checkGeneration()
 	r.mu.Lock()
-	topics := make([]string, 0, len(r.declared))
+	topics := make([]string, 0, len(r.declared)+len(r.owed))
 	for t := range r.declared {
 		topics = append(topics, t)
+	}
+	for t := range r.owed {
+		if _, ok := r.declared[t]; !ok {
+			topics = append(topics, t)
+		}
 	}
 	r.mu.Unlock()
 	sort.Strings(topics)
@@ -1989,6 +2036,12 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 		// Read just before the send, not from a snapshot of the walk's
 		// start: a config published or retracted since is what the broker
 		// must end up with.
+		if owed, err := r.retractOwed(ctx, t); owed {
+			if err != nil {
+				errs = append(errs, fmt.Errorf("publisher: retract %s: %w", t, err))
+			}
+			continue
+		}
 		r.mu.Lock()
 		entry, ok := r.declared[t]
 		var stamp uint64
@@ -2018,6 +2071,25 @@ func (r *Runtime) Republish(ctx context.Context) (int, error) {
 		sent++
 	}
 	return sent, errors.Join(errs...)
+}
+
+// retractOwed sends the retraction of topic again if one is owed, marked as
+// the sweep's are, so a publish beside it waits and lands after it.
+func (r *Runtime) retractOwed(ctx context.Context, topic string) (owed bool, err error) {
+	r.mu.Lock()
+	if r.owed[topic] && r.awaitRetractionLocked(ctx, topic) != nil {
+		r.mu.Unlock()
+		return true, ctx.Err()
+	}
+	if !r.owed[topic] { // never was, or settled or published while this waited
+		r.mu.Unlock()
+		return false, nil
+	}
+	done := make(chan struct{})
+	r.retracting[topic] = done
+	stamp := r.stampLocked(topic)
+	r.mu.Unlock()
+	return true, r.sweepRetract(ctx, topic, stamp, done)
 }
 
 // settleReplay is [StatePublisher.settleReplay] for config topics: the gate

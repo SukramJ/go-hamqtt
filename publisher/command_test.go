@@ -877,19 +877,19 @@ func TestCommandRouterPreservesOrderPerTopic(t *testing.T) {
 
 func TestCommandRouterHandlerContextDerivesFromLifecycle(t *testing.T) {
 	t.Parallel()
-	lifecycle, cancel := context.WithCancel(context.Background())
-	cancel()
+	type key struct{}
+	lifecycle := context.WithValue(context.Background(), key{}, "life")
 
 	b := newCmdBroker()
 	var (
 		mu     sync.Mutex
-		ctxErr error
+		value  any
 		called bool
 	)
 	r := quietRouter(t, b, CommandConfig{Lifecycle: lifecycle})
 	if err := r.Handle("gh/+/set", func(ctx context.Context, _ Command) {
 		mu.Lock()
-		ctxErr, called = ctx.Err(), true
+		value, called = ctx.Value(key{}), true
 		mu.Unlock()
 	}); err != nil {
 		t.Fatalf("handle: %v", err)
@@ -909,8 +909,8 @@ func TestCommandRouterHandlerContextDerivesFromLifecycle(t *testing.T) {
 	if !called {
 		t.Fatal("handler never ran")
 	}
-	if ctxErr == nil {
-		t.Error("the handler's ctx was live; it must derive from CommandConfig.Lifecycle")
+	if value != "life" {
+		t.Error("the handler's ctx lacks the lifecycle's value; it must derive from CommandConfig.Lifecycle")
 	}
 }
 

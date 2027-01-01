@@ -146,6 +146,7 @@ func (p *StatePublisher) PublishStatus(ctx context.Context, topic string, obs Ob
 		p.mu.Unlock()
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
+	delete(p.owed, topic) // wanted again
 	previous := p.published[topic]
 	memo, known := p.status[topic]
 	sameVal := known && bytes.Equal(memo.val, val)

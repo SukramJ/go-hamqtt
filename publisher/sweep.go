@@ -84,6 +84,11 @@ type SweepRequest struct {
 	// Owns, log [SweepResult.Unclaimed], and leave the retraction to an
 	// operator.
 	//
+	// One case is left: a device that moved to another instance under the same
+	// topic. An instance that published and retracted it still owns the topic
+	// by this rule, and a later pass of the same process clears what the other
+	// one publishes there now. Sweep once per start, or set Owns as well.
+	//
 	// Setting both is legal and means both must agree, which only ever
 	// narrows the pass.
 	SelfClaimed bool
@@ -438,6 +443,8 @@ func (r *Runtime) hasClaimed(topic string) bool {
 // containment withheld from its device document is still what describes that
 // entity, and clearing it would delete the entity — see [WithheldTopics].
 //
+// A declared config whose retraction failed is an orphan like any other.
+//
 // `attempted` is consulted because a config this process failed to renew is
 // the last good one of an entity that exists. Clearing it would delete the
 // entity, for good when the new document is refused rather than lost.
@@ -450,7 +457,7 @@ func (r *Runtime) claims(topic string) bool {
 // claimsLocked is [Runtime.claims] for a caller that holds mu.
 func (r *Runtime) claimsLocked(topic string) bool {
 	_, declared := r.declared[topic]
-	return declared || r.announced[topic] > 0 || r.keptCount[topic] > 0 || r.attempted[topic]
+	return declared && !r.owed[topic] || r.announced[topic] > 0 || r.keptCount[topic] > 0 || r.attempted[topic]
 }
 
 // snapshot installs filters for the length of window, feeds every delivery

@@ -53,39 +53,42 @@ func Example_runtime() {
 	// loop and the breaker, which is what lets it publish through the breaker
 	// and subscribe around it: breaking the subscribe path would only delay
 	// resubscription after a reconnect without preventing anything.
-	client := mqtt.NewTCPClient(mqtt.TCPConfig{
+	conn := mqtt.TCPConfig{
 		BrokerURL: "tcp://broker.local:1883",
 		ClientID:  "go-daikin2mqtt",
-	})
-	breaker := mqtt.NewBreaker(client, mqtt.BreakerConfig{})
-
-	run := publisher.New(gomqtt.Split(breaker, client), publisher.Config{
+	}
+	config := publisher.Config{
 		// The same string the layout wrote into every config's bridge-level
 		// availability entry. Anything else and the will is inert: the broker
 		// writes `offline` on a hard crash and every entity stays available
 		// forever, showing the last value it ever saw.
 		StatusTopic: layout.Bridge(),
-	})
-	defer run.Close()
+	}
 
 	// The will belongs to CONNECT, so it is returned as data rather than
 	// applied. Handing it over as a value is what makes the two halves agree
 	// by construction — same topic, same payloads as AnnounceOnline.
-	will, err := run.Will()
+	//
+	// It has to be known before the client is built, and the runtime that
+	// publishes needs the client, so a first runtime that never publishes
+	// answers the question. There is one client: a runtime over another one
+	// than the lifecycle below connects would publish into nothing.
+	will, err := publisher.New(gomqtt.Transport(mqtt.NewTCPClient(conn)), config).Will()
 	if err != nil {
 		slog.Error("no status topic", slog.String("err", err.Error()))
 		return
 	}
-	client = mqtt.NewTCPClient(mqtt.TCPConfig{
-		BrokerURL: "tcp://broker.local:1883",
-		ClientID:  "go-daikin2mqtt",
-		Will: &mqtt.Will{
-			Topic:   will.Topic,
-			Payload: will.Payload,
-			QoS:     mqtt.QoS(will.QoS),
-			Retain:  will.Retain,
-		},
-	})
+	conn.Will = &mqtt.Will{
+		Topic:   will.Topic,
+		Payload: will.Payload,
+		QoS:     mqtt.QoS(will.QoS),
+		Retain:  will.Retain,
+	}
+	client := mqtt.NewTCPClient(conn)
+	breaker := mqtt.NewBreaker(client, mqtt.BreakerConfig{})
+
+	run := publisher.New(gomqtt.Split(breaker, client), config)
+	defer run.Close()
 
 	// ── the three publishing planes ────────────────────────────────────────
 	//
@@ -160,6 +163,16 @@ func Example_runtime() {
 	}
 	bundle = contained.Bundle
 
+	// ── connect ────────────────────────────────────────────────────────────
+	//
+	// Before the first publish. Start's ctx governs the whole reconnect loop,
+	// not just the first connect. A bridge whose broker may come up after it
+	// keeps trying here, with mqtt.ConnectWithRetry.
+	lc := mqtt.NewLifecycle(mqtt.DefaultLifecycle(), client)
+	if err := lc.Start(ctx); err != nil {
+		return
+	}
+
 	// ── boot, in this order ────────────────────────────────────────────────
 	//
 	// Availability before discovery, so no entity is briefly claimed
@@ -227,14 +240,17 @@ func Example_runtime() {
 
 	// ── reconnect ──────────────────────────────────────────────────────────
 	//
-	// Start's ctx governs the whole loop, not just the first connect.
-	lc := mqtt.NewLifecycle(mqtt.DefaultLifecycle(), client)
+	// Registered after the boot, so it runs on every connect but the first.
 	lc.OnConnect(func(ctx context.Context) {
 		// The drop may have opened the breaker; "online" would be refused and
 		// the will's "offline" would stay until the next reconnect.
 		breaker.Reset()
 		// All three planes, and they are not interchangeable. The discovery
-		// and state planes replay their caches; the availability plane's gate
+		// plane publishes its documents again rather than replaying them: a
+		// move to device documents that the drop cut off is only finished
+		// that way, because a replay sends the document without clearing
+		// the old configs. Its Republish stays, for a removal that failed
+		// meanwhile. The state plane replays its cache; the availability plane's gate
 		// has to be CLEARED first, because it still believes every device is
 		// online and would otherwise suppress the republish — after which
 		// every entity sits unavailable until the daemon restarts.
@@ -242,13 +258,13 @@ func Example_runtime() {
 			slog.Warn("announce", slog.String("err", err.Error()))
 		}
 		run.Reset()
+		_, _ = run.PublishBundle(ctx, bundle) // every device
 		_, _ = run.Republish(ctx)
 		avail.Reset()
 		_, _ = avail.Publish(ctx, deviceAvailability, []byte("online"))
 		_, _ = state.Republish(ctx)
 		_ = router.Resubscribe(ctx)
 	})
-	_ = lc.Start(ctx)
 
 	// ── removing a device ──────────────────────────────────────────────────
 	//
@@ -259,10 +275,15 @@ func Example_runtime() {
 	// config, and a later config on its topic shows the old state at once.
 	_ = run.Retract(ctx, bundle.Topic(run.Prefix()))
 	_ = avail.Evict(ctx, deviceAvailability)
-	_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: dev.UID()}))
+	//
+	// The prefix is built from the same slot as the availability topic, so it
+	// carries the scope where the consumer has one.
+	slot := publisher.DeviceSlot(dev, power)
+	_, _ = state.EvictPrefix(ctx, layout.State(model.Slot{Address: slot.Address, Scope: slot.Scope}))
 
-	// Stop drains: no handler starts after it is entered, but one already
-	// accepted runs to completion, because abandoning a queued write is how a
-	// consumer loses the last command of a session with nothing to say so.
+	// Stop drains: no command is accepted after it is entered, but those
+	// accepted before still run, for StopDrain at most, because abandoning a
+	// queued write is how a consumer loses the last command of a session with
+	// nothing to say so.
 	_ = router.Stop(ctx)
 }
