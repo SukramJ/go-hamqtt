@@ -30,6 +30,10 @@ func Transport(c mqtt.Client) publisher.Transport { return Split(c, c) }
 // resubscription after a reconnect without preventing anything. That leaves
 // two values where one interface is wanted, and [mqtt.SplitClient] joining
 // them again would hide which half is decorated.
+//
+// Reset the breaker first in the connect hook ([mqtt.Breaker.Reset]): a drop
+// can open it, and a reconnect within its cooldown would find every publish
+// refused, the "online" marker included.
 func Split(p mqtt.Publisher, s mqtt.Subscriber) publisher.Transport {
 	return adapter{pub: p, sub: s}
 }

@@ -230,12 +230,18 @@ func Example_runtime() {
 	// Start's ctx governs the whole loop, not just the first connect.
 	lc := mqtt.NewLifecycle(mqtt.DefaultLifecycle(), client)
 	lc.OnConnect(func(ctx context.Context) {
+		// The drop may have opened the breaker; "online" would be refused and
+		// the will's "offline" would stay until the next reconnect.
+		breaker.Reset()
 		// All three planes, and they are not interchangeable. The discovery
 		// and state planes replay their caches; the availability plane's gate
 		// has to be CLEARED first, because it still believes every device is
 		// online and would otherwise suppress the republish — after which
 		// every entity sits unavailable until the daemon restarts.
-		_ = run.AnnounceOnline(ctx)
+		if err := run.AnnounceOnline(ctx); err != nil {
+			slog.Warn("announce", slog.String("err", err.Error()))
+		}
+		run.Reset()
 		_, _ = run.Republish(ctx)
 		avail.Reset()
 		_, _ = avail.Publish(ctx, deviceAvailability, []byte("online"))

@@ -137,8 +137,11 @@ func (e *unpublishableError) Is(target error) bool { return target == ErrUnpubli
 //
 // # What withholding costs, and what it must never become
 //
-// A withheld component is omitted from the document, which Home Assistant
-// reads as "no change": an entity it already had keeps its last good config
+// A withheld component is omitted from the document. Home Assistant 2027.1
+// (read at 2027.1.0b0, core #189762) removes an omitted component: the
+// entity is gone until a document carries it again, and its entity id, name
+// and area then return with the same unique id. Up to 2026.12 it reads the
+// omission as "no change": an entity it already had keeps its last good config
 // until it restarts, and is then not rediscovered (its registry entry stays,
 // and the entity shows as unavailable) until a document carrying it again
 // is published. A component that never was valid simply does not appear.

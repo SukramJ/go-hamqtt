@@ -376,8 +376,9 @@ type Bundle struct {
 	//
 	// A withheld component is NOT removed, and the difference is the whole
 	// reason this field exists. Omitting a key from a device document
-	// leaves Home Assistant's entity as it was (discovery.py only removes
-	// what an entry with nothing but a platform names), while a tombstone
+	// leaves the entity as it was up to Home Assistant 2026.12 (discovery.py
+	// only removes what an entry with nothing but a platform names; 2027.1
+	// removes an omitted component too, see [Contain]), while a tombstone
 	// deletes the entity together with its registry entry — its entity id,
 	// its name, the automations and dashboards that reference it. So
 	// [Bundle.Remove] and [Bundle.RemoveComponents] skip a key listed here,

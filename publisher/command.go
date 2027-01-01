@@ -587,6 +587,13 @@ type CommandRouter struct {
 	routes  []route
 	started bool
 	stopped bool
+	// startFailed records that the last start failed, for Resubscribe to
+	// make up for; startMadeUp that it did, so a Start the consumer still
+	// retries reports success once. leftover lists the filters that start
+	// could not take down again.
+	startFailed bool
+	startMadeUp bool
+	leftover    []string
 	// attributed records that at least one overlapping pair was accepted,
 	// so every route must go out with an identifier. Every route, not only
 	// the overlapping ones: a copy forwarded for an UNSTAMPED subscription
@@ -851,18 +858,17 @@ func (r *CommandRouter) Filters() []string {
 //
 // The rollback itself can fail — a broker may refuse an UNSUBSCRIBE, and a
 // broker that just refused a SUBSCRIBE is in exactly the state where it
-// might. A subscription that could not be taken down stays live, so Start
-// then closes the router for good rather than leaving its gate open: the
-// live filter would otherwise deliver commands into a consumer that has
-// been told its start failed and has not finished wiring itself, which is
-// the hazard [CommandRouter.Stop] promises cannot happen. The returned
-// error names each filter still on the broker, because that is the only
-// thing an operator can act on; [CommandRouter.Start] cannot be retried
-// afterwards and [CommandRouter.Stop] has nothing left to do.
+// might; a connection lost between two SUBACKs fails it too. The returned
+// error then names each filter that may still be on the broker. Nothing it
+// delivers runs: a router that is not started has no worker and drops every
+// command, so a consumer that has been told its start failed is not
+// commanded while it has not finished wiring itself.
 //
-// When every rollback succeeded the router is merely un-started and Start
-// can be retried once the broker recovers — a partial start that could
-// never be retried would be the worse of the two failure modes. The
+// After a failure the router is un-started, and Start can be retried once
+// the broker recovers: a subscription that was still live is replaced by the
+// repeated SUBSCRIBE. [CommandRouter.Resubscribe] retries it as well, and a
+// Start called after that succeeded returns nil. [CommandRouter.Stop]
+// unsubscribes what a rollback left behind. The
 // rollback runs on a context of its own (the caller's values, its
 // cancellation dropped, bounded to a few seconds), because the end of ctx is
 // the likeliest reason the subscribe failed, and an unsubscribe on an ended
@@ -894,9 +900,22 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 		return fmt.Errorf("%w: cannot restart a stopped router", ErrRouterStarted)
 	}
 	if r.started {
+		made := r.startMadeUp
+		r.startMadeUp = false
 		r.mu.Unlock()
+		if made {
+			return nil
+		}
 		return ErrRouterStarted
 	}
+	r.mu.Unlock()
+	return r.start(ctx)
+}
+
+// start is [CommandRouter.Start] for a router that is neither started nor
+// stopped. lifeMu is held.
+func (r *CommandRouter) start(ctx context.Context) error {
+	r.mu.Lock()
 	// Before anything is on the wire and before the router counts as
 	// started, so an exhausted identifier space is a Start that can be
 	// retried rather than a router stuck half-open.
@@ -935,10 +954,10 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 			cancel()
 			r.mu.Lock()
 			r.started = false
-			// A subscription still on the broker is a live route into
-			// a consumer whose start just failed, so the gate closes
-			// permanently rather than pretending the rollback worked.
-			r.stopped = len(live) > 0
+			r.startFailed = true
+			// A subscription still on the broker delivers into a router
+			// without a pool, which drops it; Stop takes it down.
+			r.leftover = live
 			r.pool = nil
 			r.mu.Unlock()
 			// Nothing will be enqueued now, so the workers this Start
@@ -950,13 +969,16 @@ func (r *CommandRouter) Start(ctx context.Context) error {
 					slog.Int("commands", n), slog.String("filter", f))
 			}
 			if len(live) > 0 {
-				return fmt.Errorf("publisher: subscribe %s: %w (rollback failed, still subscribed: %s; router closed)",
+				return fmt.Errorf("publisher: subscribe %s: %w (rollback failed, still subscribed: %s)",
 					f, err, strings.Join(live, ", "))
 			}
 			return fmt.Errorf("publisher: subscribe %s: %w", f, err)
 		}
 		done = append(done, f)
 	}
+	r.mu.Lock()
+	r.startFailed, r.leftover = false, nil
+	r.mu.Unlock()
 	pool.release()
 	return nil
 }
@@ -1006,15 +1028,29 @@ func (r *CommandRouter) rollback(ctx context.Context, done []string) (live []str
 // [CommandConfig.DeliverRetained] — and why turning them on makes every
 // reconnect re-issue them.
 //
+// A router whose [CommandRouter.Start] failed is started now: the client
+// replays only what the broker once acknowledged, so nothing else would
+// bring the commands back.
+//
 // A router that was never started, or has been stopped, subscribes nothing
-// and reports no error: a reconnect callback firing during shutdown is
-// ordinary, not a fault.
+// and reports no error: a reconnect callback firing during boot or shutdown
+// is ordinary, not a fault.
 func (r *CommandRouter) Resubscribe(ctx context.Context) error {
 	r.lifeMu.Lock()
 	defer r.lifeMu.Unlock()
 
 	r.mu.Lock()
 	if !r.started || r.stopped {
+		retry := r.startFailed && !r.stopped
+		r.mu.Unlock()
+		if !retry {
+			return nil
+		}
+		if err := r.start(ctx); err != nil {
+			return err
+		}
+		r.mu.Lock()
+		r.startMadeUp = true
 		r.mu.Unlock()
 		return nil
 	}
@@ -1078,14 +1114,16 @@ func (r *CommandRouter) Stop(ctx context.Context) error {
 	// Set before the first unsubscribe: an in-flight delivery must not
 	// find an open gate.
 	r.stopped = true
-	started := r.started
-	filters := r.routeFiltersLocked()
+	filters := r.leftover
+	if r.started {
+		filters = r.routeFiltersLocked()
+	}
 	pool := r.pool
 	r.pool = nil
 	r.mu.Unlock()
 
 	var errs []error
-	if started {
+	if len(filters) > 0 {
 		// Not on ctx: a shutdown context has usually ended by now, and
 		// the filters must come off the client all the same.
 		tctx, cancel := teardownContext(ctx)

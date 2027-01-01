@@ -140,7 +140,8 @@ func (r *Runtime) deathPayload() string {
 // usable, nothing claims it is, and entities stay unavailable rather than
 // showing values nobody is refreshing.
 //
-// A failed publish keeps the new level, so the next announce sends it.
+// A failed publish keeps the new level: the next announce sends it, and so
+// does the next SetConnected of the same level, which then reports true.
 func (r *Runtime) SetConnected(ctx context.Context, level int) (bool, error) {
 	if !r.smartHome {
 		return false, ErrNotSmartHome
@@ -151,16 +152,34 @@ func (r *Runtime) SetConnected(ctx context.Context, level int) (bool, error) {
 	r.mu.Lock()
 	previous := r.connected
 	r.connected = level
+	unsent := r.connectedUnsent
 	r.mu.Unlock()
-	if previous == level {
+	if previous == level && !unsent {
 		return false, nil
 	}
-	r.log.Info("publisher.connected",
-		slog.Int("from", previous), slog.Int("to", level))
-	if err := r.announce(ctx, strconv.Itoa(level)); err != nil {
-		return true, err
+	if previous != level {
+		r.log.Info("publisher.connected",
+			slog.Int("from", previous), slog.Int("to", level))
 	}
-	return true, nil
+	return true, r.announceLevel(ctx)
+}
+
+// announceLevel publishes the current level, and again when it changed
+// meanwhile: two callers may reach the broker in either order, and the last
+// write has to carry the current level.
+func (r *Runtime) announceLevel(ctx context.Context) error {
+	for {
+		level := r.Connected()
+		err := r.announce(ctx, strconv.Itoa(level))
+		r.mu.Lock()
+		current := r.connected == level
+		if err != nil || current {
+			r.connectedUnsent = err != nil
+			r.mu.Unlock()
+			return err
+		}
+		r.mu.Unlock()
+	}
 }
 
 // Connected is the level [Runtime.AnnounceOnline] publishes under a
@@ -180,11 +199,30 @@ func (r *Runtime) Connected() int {
 //
 // Under a [topic.SmartHomeLayout] it publishes the current
 // [Runtime.Connected] level instead.
+//
+// On a transport that publishes through a circuit breaker, reset the breaker
+// first: the drop may have opened it, the marker would be refused, and the
+// will's "offline" would stay until the next reconnect.
+//
+// It also makes up for a [Runtime.WatchBirth] that failed, which a client
+// does not repeat on its own after a reconnect; a further failure is logged
+// and tried again at the next call.
 func (r *Runtime) AnnounceOnline(ctx context.Context) error {
+	var err error
 	if r.smartHome {
-		return r.announce(ctx, strconv.Itoa(r.Connected()))
+		err = r.announceLevel(ctx)
+	} else {
+		err = r.announce(ctx, BirthPayload)
 	}
-	return r.announce(ctx, BirthPayload)
+	r.mu.Lock()
+	watch := r.birthFailed && !r.closed
+	r.mu.Unlock()
+	if watch {
+		if werr := r.WatchBirth(ctx); werr != nil {
+			r.log.Warn("publisher.birth.subscribe", slog.String("err", werr.Error()))
+		}
+	}
+	return err
 }
 
 // AnnounceOffline publishes the retained "offline" marker — the same payload
@@ -234,6 +272,9 @@ func (r *Runtime) announce(ctx context.Context, payload string) error {
 // buy nothing. Births that arrive while a replay runs, or within
 // [Config.BirthCooldown] of the last one's end, collapse onto one trailing
 // replay that runs when the cooldown ends.
+//
+// A WatchBirth that failed can be called again, and the next
+// [Runtime.AnnounceOnline] does so.
 func (r *Runtime) WatchBirth(ctx context.Context) error {
 	r.mu.Lock()
 	if r.closed {
@@ -279,7 +320,11 @@ func (r *Runtime) WatchBirth(ctx context.Context) error {
 			}
 		})
 	}
-	if err := r.tr.Subscribe(ctx, r.cfg.BirthTopic, r.qos, handler); err != nil {
+	err := r.tr.Subscribe(ctx, r.cfg.BirthTopic, r.qos, handler)
+	r.mu.Lock()
+	r.birthFailed = err != nil
+	r.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	// A Close that ran while the subscribe was in flight unsubscribed

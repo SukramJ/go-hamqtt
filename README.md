@@ -238,7 +238,8 @@ Reconnect restores all four, and they are not interchangeable:
 
 ```go
 lc.OnConnect(func(ctx context.Context) {
-    _ = run.AnnounceOnline(ctx)
+    breaker.Reset()             // the drop may have opened it: "online" would be refused
+    _ = run.AnnounceOnline(ctx) // log the errors of this hook; none of its steps is repeated before the next connect
     run.Reset()                 // its memos describe the connection that just died
     _, _ = run.Republish(ctx)   // cached bytes: HA does not always re-read retained configs
     avail.Reset()               // the gate still believes every device is online
@@ -405,10 +406,11 @@ Three entry points follow from that:
   own keys, or when nothing is left. `publisher.Config.Contain` applies it
   inside `Runtime.PublishBundle`, opt-in.
 
-**A withheld component is not a removed one.** Omitting a key from a device
-document leaves Home Assistant's entity as it was; a tombstone — the
-platform-only entry `RemoveComponents` writes — deletes it with its registry
-entry. The contained bundle records what it withheld in `Bundle.Withheld`,
+**A withheld component is not a removed one.** Up to Home Assistant 2026.12
+omitting a key from a device document leaves the entity as it was; a tombstone —
+the platform-only entry `RemoveComponents` writes — deletes it with its registry
+entry. Home Assistant 2027.1 (read at 2027.1.0b0, core #189762) removes an
+omitted component as well. The contained bundle records what it withheld in `Bundle.Withheld`,
 `Remove`/`RemoveComponents` skip those keys, and `Bundle.KeepSet()` counts them
 as declared. The order:
 
@@ -422,7 +424,9 @@ prev = b.KeepSet()                                   // 4. NOT b.Components
 
 Steps 1 and 2 may be swapped. What withholding costs: an entity Home Assistant
 already had keeps its last good config until Home Assistant restarts, and is
-then not rediscovered until a document carrying it again is published.
+then not rediscovered until a document carrying it again is published. On Home
+Assistant 2027.1 it is gone at once; its entity id, name and area come back with
+a later document that carries the same unique id.
 
 ## Composite entities
 

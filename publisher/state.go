@@ -244,9 +244,14 @@ type StateConfig struct {
 // to open the gate would make a Reset followed by a Republish — the two
 // calls a reader pairs on a reconnect — send nothing at all.
 type cachedWrite struct {
-	// payload is the exact bytes the broker accepted, for the byte
-	// comparison and for a republish.
+	// payload is the exact bytes of the write the entry describes, for the
+	// byte comparison and for a republish. A config's entry holds what the
+	// broker accepted; a state's holds what the caller offered last, ungated
+	// while no acknowledgement has come for it.
 	payload []byte
+	// stamp is that write's, so an older write that returns late does not
+	// replace what a newer one left. Only the state publisher sets it.
+	stamp uint64
 	// gated says the comparison may suppress a repeat. A Reset clears it
 	// and keeps the payload, so the next write of the same value goes out
 	// once and the entry is gated again afterwards.
@@ -303,8 +308,8 @@ type StatePublisher struct {
 	pulseQoS byte
 
 	mu sync.Mutex
-	// published maps a retained state topic to the exact bytes the broker
-	// accepted. It is both halves of the job: the dedup comparison, and the
+	// published maps a retained state topic to the bytes the caller offered
+	// last, gated once the broker accepted them. It is both halves of the job: the dedup comparison, and the
 	// index [StatePublisher.EvictPrefix] walks to clear a removed device
 	// whose datapoints no longer exist anywhere to be enumerated from.
 	published map[string]cachedWrite
@@ -514,30 +519,63 @@ func (p *StatePublisher) Publish(ctx context.Context, topic string, payload []by
 	stamp, epoch := p.stampLocked(topic), p.epoch
 	p.mu.Unlock()
 
+	// Bytes written past the status-object path describe nothing the value
+	// memory could compare against, hence no memo.
 	if err := p.send(ctx, topic, payload, p.qos, true); err != nil {
-		p.openGate(topic)
+		p.settleFailed(topic, bytes.Clone(payload), stamp, nil)
 		return false, fmt.Errorf("publisher: publish state %s: %w", topic, err)
 	}
-
-	// Recorded only once the broker accepted it, never when it was merely
-	// attempted. A consumer publishing through a circuit breaker fails every
-	// value of an outage; caching them anyway would make the next identical
-	// one hit the gate and publish nothing, leaving the entity blank until
-	// the value changes again.
-	//
-	// The failure path above removes nothing either, and that is a rule
-	// both dedup gates in this package follow: this one and [Runtime.Publish]
-	// each keep the last payload the broker accepted, decline to record the
-	// failed one and open the gate ([StatePublisher.openGate]). Deleting the
-	// entry instead would cost index membership, and each of these maps is
-	// also its plane's topic list, republish worklist and ownership set.
-	p.mu.Lock()
-	p.published[topic] = cachedWrite{payload: bytes.Clone(payload), gated: p.writes[topic] == stamp && p.epoch == epoch}
-	// Bytes written past the status-object path describe nothing the value
-	// memory could compare against.
-	delete(p.status, topic)
-	p.mu.Unlock()
+	p.settleSent(topic, bytes.Clone(payload), stamp, epoch, nil)
 	return true, nil
+}
+
+// settleSent records a write the broker accepted. The gate closes only when
+// no other write started since. One that did and has settled already keeps
+// its bytes, which are the newer ones; the order the two reached the broker
+// in is unknown, so its gate opens.
+func (p *StatePublisher) settleSent(topic string, payload []byte, stamp, epoch uint64, memo *statusMemo) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e, ok := p.published[topic]; ok && e.stamp > stamp {
+		e.gated = false
+		p.published[topic] = e
+		return
+	}
+	p.recordLocked(topic, cachedWrite{
+		payload: payload, stamp: stamp, gated: p.writes[topic] == stamp && p.epoch == epoch,
+	}, memo)
+}
+
+// settleFailed records a write that ended with an error, ungated: the next
+// publish goes out whatever it carries, and a [StatePublisher.Republish]
+// sends the value offered during an outage and not the one from before it,
+// which the broker may even hold already when only the acknowledgement was
+// lost. Gating it instead would suppress the next identical value as already
+// published.
+//
+// A write, an eviction or a Forget that started since decides about the
+// topic; then only the gate opens.
+func (p *StatePublisher) settleFailed(topic string, payload []byte, stamp uint64, memo *statusMemo) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.writes[topic] != stamp {
+		if e, ok := p.published[topic]; ok {
+			e.gated = false
+			p.published[topic] = e
+		}
+		return
+	}
+	p.recordLocked(topic, cachedWrite{payload: payload, stamp: stamp}, memo)
+}
+
+// recordLocked stores an entry and its value memory together. p.mu is held.
+func (p *StatePublisher) recordLocked(topic string, e cachedWrite, memo *statusMemo) {
+	p.published[topic] = e
+	if memo != nil {
+		p.status[topic] = *memo
+	} else {
+		delete(p.status, topic)
+	}
 }
 
 // ComponentStateTopic is the topic a rendered discovery component actually
@@ -849,9 +887,14 @@ func hasFoldedPrefix(t, prefix string) bool {
 // commands would echo a state payload into its own handler. Such a topic is
 // reported as [ErrStateCommandCollision] and skipped.
 //
+// A value whose publish failed is sent as well: it is the newest one the
+// consumer knew.
+//
 // Best-effort per topic: a breaker open for one datapoint must not abort the
 // replay for the fleet behind it. A cancelled context stops the walk rather
-// than turning every remaining topic into an error.
+// than turning every remaining topic into an error. A topic the replay did
+// not write has its gate open afterwards, so the next publish of the same
+// value goes out.
 func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 	p.checkGeneration()
 	p.mu.Lock()
@@ -864,9 +907,12 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 
 	var errs []error
 	sent := 0
-	for _, t := range topics {
+	for i, t := range topics {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
+			for _, rest := range topics[i:] {
+				p.openGate(rest)
+			}
 			break
 		}
 		if err := p.guard(t); err != nil {
@@ -887,8 +933,9 @@ func (p *StatePublisher) Republish(ctx context.Context) (int, error) {
 			continue
 		}
 		if err := p.send(ctx, t, entry.payload, p.qos, true); err != nil {
-			// Nothing reached the broker, so nothing to reconcile: the gate
-			// stays as it was and a racing write keeps its own outcome.
+			// The replay runs because the broker may have lost the value, and
+			// it may hold it or not now.
+			p.openGate(t)
 			errs = append(errs, fmt.Errorf("publisher: republish state %s: %w", t, err))
 			continue
 		}
@@ -989,7 +1036,7 @@ func (p *StatePublisher) awaitReEvictLocked(ctx context.Context, topic string) e
 }
 
 // openGate lets the next publish of topic through whatever it carries, and
-// keeps the entry. It is what a failed write or eviction leaves behind: an
+// keeps the entry. It is what a failed replay or eviction leaves behind: an
 // error can also mean that only the acknowledgement was lost, so the broker
 // may hold the new bytes, and the remembered ones must go out again when they
 // are true again.
@@ -1085,7 +1132,8 @@ func (p *StatePublisher) checkGeneration() {
 }
 
 // Published lists the retained state topics this process currently holds a
-// value for, sorted.
+// value for, sorted. A topic whose only publish failed is one of them: the
+// broker may hold the value, and [StatePublisher.Republish] sends it.
 //
 // Sorted rather than map order because the two things that read it — an
 // operator's diagnostic dump and a test — both compare one run against

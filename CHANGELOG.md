@@ -32,6 +32,34 @@ fine, because a change here moves them.
 
 ## [Unreleased]
 
+### Changed
+
+- `publisher.Runtime.Sweep` spares a config topic whose publish failed or was
+  refused, and the per-entity configs such a document would have replaced,
+  until it is published or retracted. It used to clear them, and with them the
+  last good document of a device that exists.
+- `publisher.CommandRouter.Start` can be called again after a failure in every
+  case. When the connection was lost between two SUBACKs, the router used to be
+  closed for good.
+- `publisher.CommandRouter.Resubscribe` starts a router whose `Start` failed,
+  and `publisher.Runtime.AnnounceOnline` repeats a `WatchBirth` that failed.
+  Before, nothing subscribed them after the broker was back.
+- `publisher.StatePublisher` remembers the value offered last, also when its
+  publish failed: `Republish` sends that one and not the value from before the
+  outage, and `Published` lists the topic.
+
+### Fixed
+
+- A topic `Republish` could not write (of states and of configs) is no longer
+  deduplicated: the next publish of the same value goes out.
+- `publisher.Runtime.SetConnected` sends a level again that the broker did not
+  accept, and the last write carries the current level when `AnnounceOnline`
+  runs beside it.
+- The README's connect hook and the example reset the circuit breaker first.
+- The texts on withheld components name what Home Assistant 2027.1 does with a
+  component a device document omits: it removes the entity until a document
+  carries it again.
+
 ## [0.46.0] - 2026-12-30
 
 ### Added

@@ -1320,19 +1320,43 @@ func TestCommandRouterFailedStartRunsNoHandlerEvenWhenRollbackFails(t *testing.T
 			"because a command now runs against half-initialised dependencies", got)
 	}
 
-	// And the router is closed for good, not merely un-started. Asserted
-	// separately because the two are told apart only here: the nil pool
-	// independently stops deliveries, so `stopped` being left false is
-	// invisible to the assertion above. A retryable Start is exactly what
-	// must not be offered while a subscription the rollback could not take
-	// down is still live on the broker.
+	// The router is un-started, not closed: a link lost during Start fails
+	// the rollback too, and a router that could never start again would take
+	// the commands away until the process restarts.
 	b.failSubscribe = nil
-	if err := r.Start(context.Background()); !errors.Is(err, ErrRouterStarted) {
-		t.Fatalf("Start after a failed rollback = %v, want ErrRouterStarted — "+
-			"a live subscription plus a re-startable router is the hazard Stop forbids", err)
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatalf("Start after a failed rollback = %v", err)
 	}
-	if live := b.filters(); len(live) != 1 {
-		t.Fatalf("the refused Start went to the broker anyway: %v", live)
+	b.failUnsubscribe = nil
+	if err := r.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if live := b.filters(); len(live) != 0 {
+		t.Fatalf("still subscribed after Stop: %v", live)
+	}
+}
+
+// A filter a failed Start could not take down is unsubscribed by Stop.
+func TestCommandRouterStopTakesDownWhatARollbackLeft(t *testing.T) {
+	t.Parallel()
+	b := newCmdBroker()
+	b.failSubscribe = failOnly("gh/b/set")
+	b.failUnsubscribe = func(string) error { return errBrokerSlow }
+	r := quietRouter(t, b, CommandConfig{})
+	for _, f := range []string{"gh/a/set", "gh/b/set"} {
+		if err := r.Handle(f, (&recorder{}).handle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Start(context.Background()); err == nil {
+		t.Fatal("no error")
+	}
+	b.failUnsubscribe = nil
+	if err := r.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if live := b.filters(); len(live) != 0 {
+		t.Fatalf("still subscribed after Stop: %v", live)
 	}
 }
 

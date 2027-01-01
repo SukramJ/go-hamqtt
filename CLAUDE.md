@@ -104,7 +104,9 @@ change that makes `model` depend on `topic` breaks the whole premise.
   consumer; `TestValidateIsUnchanged` compares it with the v0.36.0 copy.
   New rules go into `Inspect` (each with a core file:line), and `Contain`
   is the publish-path answer. A withheld component must never become a tombstone:
-  a platform-only entry deletes the entity and its registry entry.
+  a platform-only entry deletes the entity and its registry entry. Home
+  Assistant 2027.1 removes an omitted component as well; that is accepted
+  (owner, 2027-01-01): the entity returns with the next valid document.
 - **Suppression hides the entity, not the datapoint.** The suppressed slots
   must keep publishing, because the suppressing entity's discovery references
   those topics.
